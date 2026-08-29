@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String         @id @default(uuid())
+  username     String         @unique
+  email        String         @unique
+  passwordHash String         @map("password_hash")
+  experience   Int            @default(0)
+  level        Int            @default(1)
+  pokemon      UserPokemon[]
+  pokedex      PokedexEntry[]
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+enum RoomStatus {
+  WAITING
+  IN_PROGRESS
+  FINISHED
+}
+
+model Room {
+  id        String     @id @default(uuid())
+  code      String     @unique
+  status    RoomStatus @default(WAITING)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("rooms")
+}
+
+model Pokemon {
+  id             Int            @id
+  name           String
+  frontSpriteUrl String?        @map("front_sprite_url")
+  backSpriteUrl  String?        @map("back_sprite_url")
+  types          Json
+  stats          Json
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  moves          PokemonMove[]
+  owners         UserPokemon[]
+  pokedexEntries PokedexEntry[]
+
+  @@map("pokemon")
+}
+
+model Move {
+  id          Int           @id
+  name        String
+  power       Int?
+  accuracy    Int?
+  pp          Int?
+  type        String
+  damageClass String        @map("damage_class")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  pokemon     PokemonMove[]
+
+  @@map("moves")
+}
+
+model PokemonMove {
+  pokemonId           Int
+  moveId              Int
+  versionGroupDetails Json
+  pokemon             Pokemon @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
+  move                Move    @relation(fields: [moveId], references: [id], onDelete: Cascade)
+
+  @@id([pokemonId, moveId])
+  @@map("pokemon_moves")
+}
+
+model UserPokemon {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  pokemonId  Int      @map("pokemon_id")
+  inParty    Boolean  @default(false) @map("in_party")
+  partySlot  Int?     @map("party_slot")
+  experience Int      @default(0)
+  level      Int      @default(1)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pokemon    Pokemon  @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, partySlot])
+  @@index([userId, inParty])
+  @@map("user_pokemon")
+}
+
+model PokedexEntry {
+  userId     String   @map("user_id")
+  pokemonId  Int      @map("pokemon_id")
+  caught     Boolean  @default(false)
+  seen       Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pokemon    Pokemon  @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
+
+  @@id([userId, pokemonId])
+  @@index([userId, caught])
+  @@map("pokedex_entries")
+}

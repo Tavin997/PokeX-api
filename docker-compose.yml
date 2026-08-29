@@ -1,0 +1,44 @@
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: pokex-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pokex
+      POSTGRES_PASSWORD: pokex
+      POSTGRES_DB: pokex
+    ports:
+      - "5432:5432"
+    volumes:
+      - pokex_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pokex -d pokex"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    container_name: pokex-backend
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://pokex:pokex@database:5432/pokex?schema=public
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+    ports:
+      - "3000:3000"
+    command: npm run start:dev && npm run prisma:generate && npm run prisma:migrate && npm run prisma:seed
+    volumes:
+      - .:/app
+      - pokex_backend_node_modules:/app/node_modules
+
+volumes:
+  pokex_postgres_data:
+  pokex_backend_node_modules:

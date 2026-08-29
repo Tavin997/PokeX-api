@@ -1,0 +1,56 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { hash } from 'bcryptjs';
+import { User } from '@prisma/client';
+import { UserRepository } from '../../domain/repositories/user.repository';
+
+export interface RegisterInput {
+	username: string;
+	email: string;
+	password: string;
+}
+
+export type RegisterOutput = {
+	accessToken: string;
+	user: Omit<User, 'passwordHash'>;
+};
+
+@Injectable()
+export class RegisterUseCase {
+	constructor(
+		private readonly userRepository: UserRepository,
+		private readonly jwtService: JwtService,
+	) {}
+
+	async execute(input: RegisterInput): Promise<RegisterOutput> {
+		const [usernameExists, emailExists] = await Promise.all([
+			this.userRepository.findByUsername(input.username),
+			this.userRepository.findByEmail(input.email),
+		]);
+
+		if (usernameExists) {
+			throw new ConflictException('Username já está em uso');
+		}
+
+		if (emailExists) {
+			throw new ConflictException('E-mail já está em uso');
+		}
+
+		const passwordHash = await hash(input.password, 12);
+		const user = await this.userRepository.create({
+			username: input.username,
+			email: input.email,
+			passwordHash,
+		});
+
+		const { passwordHash: _passwordHash, ...safeUser } = user;
+		return {
+			accessToken: await this.jwtService.signAsync({
+				sub: user.id,
+				username: user.username,
+				email: user.email,
+			}),
+			user: safeUser,
+		};
+	}
+}
