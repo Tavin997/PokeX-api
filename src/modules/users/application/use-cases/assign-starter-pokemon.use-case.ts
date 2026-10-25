@@ -7,6 +7,7 @@ import {
 	BasicPokemon,
 	PokemonRepository,
 } from '../../../pokemon/domain/repositories/pokemon.repository';
+import { BasicPokemonDto } from '../../../pokemon/presentation/dto/starter-pokemon.dto';
 import { UsersRepository } from '../../domain/repositories/users.repository';
 
 @Injectable()
@@ -16,7 +17,7 @@ export class AssignStarterPokemonUseCase {
 		private readonly pokemonRepository: PokemonRepository,
 	) {}
 
-	async execute(userId: string, pokemonId: number): Promise<BasicPokemon> {
+	async execute(userId: string, pokemonId: number): Promise<BasicPokemonDto> {
 		const pokemon = await this.pokemonRepository.findById(pokemonId);
 
 		if (!pokemon) {
@@ -32,6 +33,6 @@ export class AssignStarterPokemonUseCase {
 			throw error;
 		}
 
-		return pokemon;
+		return Object.assign(new BasicPokemonDto(), pokemon);
 	}
 }

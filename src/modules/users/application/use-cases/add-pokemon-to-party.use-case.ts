@@ -1,12 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { UsersRepository } from '../../domain/repositories/users.repository';
+import { UserPokemonDto } from '../../presentation/dto/user-pokemon.dto';
 
 @Injectable()
 export class AddPokemonToPartyUseCase {
 	constructor(private readonly usersRepository: UsersRepository) {}
 
-	async execute(userId: string, userPokemonId: string) {
+	async execute(userId: string, userPokemonId: string): Promise<UserPokemonDto> {
 		try {
 			const pokemon = await this.usersRepository.findUserPokemonById(userPokemonId);
 			if (!pokemon) {
@@ -19,7 +20,8 @@ export class AddPokemonToPartyUseCase {
 				throw new BadRequestException('Esse Pokémon já está na party');
 			}
 
-			return await this.usersRepository.addPokemonToParty(userId, userPokemonId);
+			const updatedPokemon = await this.usersRepository.addPokemonToParty(userId, userPokemonId);
+			return Object.assign(new UserPokemonDto(), updatedPokemon);
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
 				throw new NotFoundException('Usuário não encontrado');

@@ -4,22 +4,23 @@ import {
 	UserPokemonWithPokemon,
 	UsersRepository,
 } from '../../domain/repositories/users.repository';
+import {
+	UserPokemonListResponseDto,
+	UserPokemonWithPokemonDto,
+} from '../../presentation/dto/user-pokemon.dto';
 
 @Injectable()
 export class GetUserPokemonUseCase {
 	constructor(private readonly usersRepository: UsersRepository) {}
 
-	async execute(userId: string): Promise<{
-		pokemon: UserPokemonWithPokemon[];
-		party: UserPokemonWithPokemon[];
-	}> {
+	async execute(userId: string): Promise<UserPokemonListResponseDto> {
 		try {
 			const pokemon = await this.usersRepository.findPokemon(userId);
-
-			return {
-				pokemon,
-				party: pokemon.filter(({ inParty }) => inParty),
-			};
+			const pokemonDto = pokemon.map((item) => Object.assign(new UserPokemonWithPokemonDto(), item));
+			const response = new UserPokemonListResponseDto();
+			response.pokemon = pokemonDto;
+			response.party = pokemonDto.filter(({ inParty }) => inParty);
+			return response;
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
 				throw new NotFoundException('Usuário não encontrado');

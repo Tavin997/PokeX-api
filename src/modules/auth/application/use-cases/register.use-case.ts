@@ -1,8 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { hash } from 'bcryptjs';
-import { User } from '@prisma/client';
 import { UserRepository } from '../../domain/repositories/user.repository';
+import {
+	AuthResponseDto,
+	AuthUserDto,
+} from '../../presentation/dto/auth-response.dto';
 
 export interface RegisterInput {
 	username: string;
@@ -10,10 +13,7 @@ export interface RegisterInput {
 	password: string;
 }
 
-export type RegisterOutput = {
-	accessToken: string;
-	user: Omit<User, 'passwordHash'>;
-};
+export type RegisterOutput = AuthResponseDto;
 
 @Injectable()
 export class RegisterUseCase {
@@ -44,13 +44,13 @@ export class RegisterUseCase {
 		});
 
 		const { passwordHash: _passwordHash, ...safeUser } = user;
-		return {
-			accessToken: await this.jwtService.signAsync({
-				sub: user.id,
-				username: user.username,
-				email: user.email,
-			}),
-			user: safeUser,
-		};
+		const response = new AuthResponseDto();
+		response.accessToken = await this.jwtService.signAsync({
+			sub: user.id,
+			username: user.username,
+			email: user.email,
+		});
+		response.user = Object.assign(new AuthUserDto(), safeUser);
+		return response;
 	}
 }

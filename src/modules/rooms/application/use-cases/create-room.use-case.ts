@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
-import { Room } from '@prisma/client';
 import { RoomRepository } from '../../domain/repositories/room.repository';
+import { RoomResponseDto } from '../../presentation/dto/room-response.dto';
 
-export type CreateRoomOutput = Pick<Room, 'id' | 'code' | 'status' | 'createdAt'>;
+export type CreateRoomOutput = RoomResponseDto;
 
 @Injectable()
 export class CreateRoomUseCase {
@@ -13,12 +13,12 @@ export class CreateRoomUseCase {
 		for (let attempt = 0; attempt < 3; attempt += 1) {
 			try {
 				const room = await this.roomRepository.create(this.generateCode());
-				return {
-					id: room.id,
-					code: room.code,
-					status: room.status,
-					createdAt: room.createdAt,
-				};
+				const response = new RoomResponseDto();
+				response.id = room.id;
+				response.code = room.code;
+				response.status = room.status;
+				response.createdAt = room.createdAt;
+				return response;
 			} catch (error) {
 				if (!this.isUniqueConstraintError(error) || attempt === 2) {
 					throw error;

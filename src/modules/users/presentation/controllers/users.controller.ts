@@ -33,12 +33,6 @@ export class UsersController {
 		return this.getUserProfileUseCase.execute(request.user.sub);
 	}
 
-	@Get('profile')
-	@UseGuards(JwtAuthGuard)
-	getProfileAlias(@Req() request: { user: AuthenticatedUser }) {
-		return this.getUserProfileUseCase.execute(request.user.sub);
-	}
-
 	@Get('pokemon')
 	@UseGuards(JwtAuthGuard)
 	getPokemon(@Req() request: { user: AuthenticatedUser }) {

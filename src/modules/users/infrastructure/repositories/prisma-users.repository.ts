@@ -67,21 +67,30 @@ export class PrismaUsersRepository implements UsersRepository {
 			orderBy: { id: 'asc' },
 		});
 
-		const userEntries = await this.prisma.pokedexEntry.findMany({
-			where: { userId },
-			select: {
-				pokemonId: true,
-				seen: true,
-				caught: true,
+		const user = await this.prisma.user.findUnique({
+			where: { id: userId },
+			include: {
+				pokedex: {
+					select: {
+						pokemonId: true,
+						seen: true,
+						caught: true,
+					},
+				},
 			},
 		});
 
-		const entryMap = new Map(
-			userEntries.map((entry) => [entry.pokemonId, { seen: entry.seen, caught: entry.caught }]),
+		const userEntries = user?.pokedex ?? [];
+		const entryMap = new Map<number, { seen: boolean; caught: boolean }>(
+			userEntries.map((entry: { pokemonId: number; seen: boolean; caught: boolean }) => [
+				entry.pokemonId,
+				{ seen: entry.seen, caught: entry.caught },
+			]),
 		);
 
 		return allPokemon.map((pokemon) => {
-			const status = entryMap.get(pokemon.id) ?? { seen: false, caught: false };
+			const status: { seen: boolean; caught: boolean } =
+				entryMap.get(pokemon.id) ?? { seen: false, caught: false };
 
 			return {
 				pokemonId: pokemon.id,
