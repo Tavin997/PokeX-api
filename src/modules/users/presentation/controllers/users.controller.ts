@@ -3,6 +3,7 @@ import {
 	Controller,
 	Get,
 	Param,
+	ParseIntPipe,
 	Post,
 	Req,
 	UseGuards,
@@ -49,9 +50,9 @@ export class UsersController {
 	@UseGuards(JwtAuthGuard)
 	capturePokemon(
 		@Req() request: { user: AuthenticatedUser },
-		@Param('pokemonId') pokemonId: string,
+		@Param('pokemonId', ParseIntPipe) pokemonId: number,
 	) {
-		return this.capturePokemonUseCase.execute(request.user.sub, Number(pokemonId));
+		return this.capturePokemonUseCase.execute(request.user.sub, pokemonId);
 	}
 
 	@Post('party/:userPokemonId')

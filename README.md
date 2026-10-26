@@ -18,21 +18,21 @@ Implementado:
 - Criação de salas online
 - Código de sala numérico e único
 - Handshake WebSocket com Socket.IO
-- Importação sequencial dos 151 Pokémon da primeira geração pela PokéAPI
-- Rota para sortear três Pokémon iniciais
-- Vínculo do Pokémon inicial com o usuário autenticado
+- Carga local dos dados dos 151 Pokémon da primeira geração
+- Rota dos três iniciais fixos: Bulbasaur, Charmander e Squirtle
+- Vínculo do inicial com a coleção e a party do usuário autenticado
+- Listagem dos Pokémon capturados por usuário
+- Captura atualiza a Pokédex e pode ser chamada sem body
 - Reinício automático do backend durante o desenvolvimento
 
 Ainda planejado:
 
-- Emissão de JWT no login
-- Escolha e persistência do Pokémon inicial
 - Integração com a PokéAPI
 - Modo offline e evolução dos Pokémon
 - Entrada completa de jogadores nas salas
 - Regras e estado das batalhas
 - Comunicação dos turnos em tempo real
-- Testes automatizados
+- Ampliação dos testes automatizados de integração e regras de negócio
 
 ## Stack
 
@@ -43,7 +43,7 @@ Ainda planejado:
 - **Banco de dados:** PostgreSQL 16
 - **ORM:** Prisma 6
 - **Validação:** class-validator e class-transformer
-- **Autenticação futura:** JWT
+- **Autenticação:** JWT
 - **Execução local:** Docker e Docker Compose
 
 ## Arquitetura
@@ -216,9 +216,11 @@ npx prisma generate
 
 Modelos atuais:
 
-- `User`: username, e-mail, hash da senha e Pokémon inicial opcional.
+- `User`: username, e-mail, hash da senha, experiência, nível e relações com Pokémon e Pokédex.
 - `Room`: código único, status e datas de criação/atualização.
-- `Pokemon`: dados da primeira geração importados da PokéAPI, incluindo tipos, habilidades, estatísticas e sprites frontal e traseiro.
+- `Pokemon`: dados da primeira geração, incluindo tipos, estatísticas e sprites frontal e traseiro.
+- `UserPokemon`: Pokémon capturados pelo usuário, nível, experiência e posição opcional na party.
+- `PokedexEntry`: estado de visto e capturado por usuário e espécie.
 
 Importar os Pokémon da primeira geração:
 
@@ -226,9 +228,11 @@ Importar os Pokémon da primeira geração:
 npm run prisma:seed
 ```
 
-O seed consulta `https://pokeapi.co/api/v2/pokemon/:id` para cada ID de `1` a `151` de forma sequencial. Cada requisição é aguardada com `await fetch`; o próximo ID só é requisitado depois que a resposta anterior foi persistida. A operação usa `upsert`, portanto pode ser executada novamente sem criar duplicatas.
+O seed carrega o dataset local de Pokémon e movimentos, sem consultar a PokéAPI durante a inicialização. Cada Pokémon da primeira geração é vinculado a seis movimentos; os detalhes do movimento (`power`, `accuracy`, `pp`, `type` e `damageClass`) são carregados na tabela `Move`, e associações antigas que não fazem parte da seleção são removidas ao executar o seed novamente.
 
-Essa importação fica fora da migration de banco. A migration cria a estrutura da tabela `pokemon`; o seed faz a comunicação com a API externa e a carga dos dados.
+Os seis movimentos por Pokémon seguem a seleção do arquivo `pokemon-gen1-selected-moves.json`, gerada a partir de `pokemon_gen1_151_movimentos.json`. O arquivo de origem descreve a seleção como curada e ilustrativa, não como um learnset oficial da PokéAPI. Os atributos usados para cada movimento são os do dataset local de movimentos obtido da PokéAPI, identificados pelo nome original do movimento.
+
+Essa carga fica fora da migration de banco. A migration cria a estrutura das tabelas; o seed popula os dados locais.
 
 Status possíveis de uma sala:
 
@@ -293,6 +297,23 @@ Respostas importantes:
 O retorno não expõe `passwordHash`.
 O retorno contém `accessToken` e `user`. O token possui `sub` igual ao `id` do usuário.
 
+Resposta `201 Created`:
+
+```json
+{
+  "accessToken": "jwt-token",
+  "user": {
+    "id": "uuid-do-usuario",
+    "username": "ash",
+    "email": "ash@example.com",
+    "experience": 0,
+    "level": 1,
+    "createdAt": "2026-08-22T19:57:28.075Z",
+    "updatedAt": "2026-08-22T19:57:28.075Z"
+  }
+}
+```
+
 ### Login
 
 ```http
@@ -330,7 +351,7 @@ O retorno contém `accessToken` e `user`. O login pode usar username ou e-mail c
 
 ### JWT
 
-A chave de assinatura é lida de `JWT_SECRET` e o tempo de expiração de `JWT_EXPIRES_IN`. O token usa o identificador do usuário no claim `sub`, permitindo que futuras rotas identifiquem o usuário autenticado sem receber o `userId` no corpo da requisição.
+A chave de assinatura é lida de `JWT_SECRET` e o tempo de expiração de `JWT_EXPIRES_IN`. O token usa o identificador do usuário no claim `sub`. Nas rotas protegidas, envie o `accessToken` no cabeçalho `Authorization`, usando o esquema `Bearer`. O backend identifica o usuário pelo token; não envie `userId` no corpo.
 
 ### Criar sala
 
@@ -364,7 +385,7 @@ O código é gerado no backend, possui 6 dígitos e é único no banco.
 GET /api/pokemon/starters
 ```
 
-Retorna três Pokémon aleatórios da primeira geração para o usuário escolher como inicial. A resposta contém somente as informações básicas persistidas:
+Retorna sempre os três Pokémon iniciais, em ordem de ID: Bulbasaur (`1`), Charmander (`4`) e Squirtle (`7`). A resposta contém somente as informações básicas:
 
 - `id`
 - `name`
@@ -380,14 +401,48 @@ Exemplo de resposta:
 ```json
 [
   {
-    "id": 25,
-    "name": "pikachu",
-    "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png",
-    "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/25.png",
-    "types": ["electric"],
+    "id": 1,
+    "name": "bulbasaur",
+    "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/1.png",
+    "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/1.png",
+    "types": ["grass", "poison"],
     "stats": [
-      { "name": "hp", "baseStat": 35 },
-      { "name": "attack", "baseStat": 55 }
+      { "name": "hp", "baseStat": 45 },
+      { "name": "attack", "baseStat": 49 },
+      { "name": "defense", "baseStat": 49 },
+      { "name": "special-attack", "baseStat": 65 },
+      { "name": "special-defense", "baseStat": 65 },
+      { "name": "speed", "baseStat": 45 }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "charmander",
+    "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/4.png",
+    "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/4.png",
+    "types": ["fire"],
+    "stats": [
+      { "name": "hp", "baseStat": 39 },
+      { "name": "attack", "baseStat": 52 },
+      { "name": "defense", "baseStat": 43 },
+      { "name": "special-attack", "baseStat": 60 },
+      { "name": "special-defense", "baseStat": 50 },
+      { "name": "speed", "baseStat": 65 }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "squirtle",
+    "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/7.png",
+    "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/7.png",
+    "types": ["water"],
+    "stats": [
+      { "name": "hp", "baseStat": 44 },
+      { "name": "attack", "baseStat": 48 },
+      { "name": "defense", "baseStat": 65 },
+      { "name": "special-attack", "baseStat": 50 },
+      { "name": "special-defense", "baseStat": 64 },
+      { "name": "speed", "baseStat": 43 }
     ]
   }
 ]
@@ -405,11 +460,157 @@ Corpo:
 
 ```json
 {
-  "pokemonId": 25
+  "pokemonId": 1
 }
 ```
 
-A rota usa o `sub` do JWT para identificar o usuário, valida se o Pokémon existe e grava a relação na coluna `starter_pokemon`. O retorno contém os dados básicos do Pokémon vinculado, sem os movimentos. Requisições sem token retornam `401 Unauthorized`; um Pokémon inexistente retorna `404 Not Found`.
+A rota aceita somente os IDs `1`, `4` e `7`; qualquer outro ID retorna `400 Bad Request`. Ela usa o `sub` do JWT para identificar o usuário e cria um registro em `UserPokemon`, já marcado como integrante da party e como capturado na Pokédex. O retorno contém os dados básicos do Pokémon, sem os movimentos. Requisições sem token retornam `401 Unauthorized`. O backend ainda não impede escolher mais de um inicial; o frontend deve permitir essa ação apenas uma vez.
+
+### Rotas do usuário autenticado
+
+Todas as rotas abaixo exigem o cabeçalho `Authorization` com o esquema `Bearer` e o `accessToken`. O usuário é obtido pelo token e não deve ser informado na URL ou no corpo.
+
+#### Consultar perfil
+
+```http
+GET /api/users/me
+```
+
+Resposta `200 OK`:
+
+```json
+{
+  "id": "uuid-do-usuario",
+  "username": "ash",
+  "email": "ash@example.com",
+  "experience": 0,
+  "level": 1,
+  "createdAt": "2026-08-22T19:57:28.075Z",
+  "updatedAt": "2026-08-22T19:57:28.075Z"
+}
+```
+
+O hash da senha nunca é retornado. Um token ausente ou inválido retorna `401 Unauthorized`.
+
+#### Consultar Pokémon e party
+
+```http
+GET /api/users/me/pokemon
+```
+
+Resposta `200 OK`:
+
+```json
+{
+  "pokemon": [
+    {
+      "id": "uuid-do-pokemon-do-usuario",
+      "userId": "uuid-do-usuario",
+      "pokemonId": 25,
+      "inParty": true,
+      "partySlot": 1,
+      "experience": 0,
+      "level": 1,
+      "pokemon": {
+        "id": 25,
+        "name": "pikachu",
+        "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png",
+        "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/25.png",
+        "types": ["electric"],
+        "stats": [],
+        "createdAt": "2026-08-22T19:57:28.075Z",
+        "updatedAt": "2026-08-22T19:57:28.075Z"
+      }
+    }
+  ],
+  "party": [
+    {
+      "id": "uuid-do-pokemon-do-usuario",
+      "userId": "uuid-do-usuario",
+      "pokemonId": 25,
+      "inParty": true,
+      "partySlot": 1,
+      "experience": 0,
+      "level": 1,
+      "pokemon": {
+        "id": 25,
+        "name": "pikachu",
+        "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png",
+        "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/25.png",
+        "types": ["electric"],
+        "stats": [],
+        "createdAt": "2026-08-22T19:57:28.075Z",
+        "updatedAt": "2026-08-22T19:57:28.075Z"
+      }
+    }
+  ]
+}
+```
+
+`pokemon` contém todos os Pokémon do usuário; `party` é a lista filtrada dos que têm `inParty: true`. Cada registro inclui os dados do Pokémon associado. As listas podem estar vazias.
+
+#### Consultar Pokédex
+
+```http
+GET /api/users/me/pokedex
+```
+
+Resposta `200 OK`: lista dos Pokémon cadastrados no banco, ordenada por `pokemonId`. Cada item contém `pokemonId`, `name`, `frontSpriteUrl`, `backSpriteUrl`, `types`, `stats`, `seen` e `caught`.
+
+```json
+[
+  {
+    "pokemonId": 25,
+    "name": "pikachu",
+    "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png",
+    "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/25.png",
+    "types": ["electric"],
+    "stats": [],
+    "seen": false,
+    "caught": false
+  }
+]
+```
+
+Pokémon sem registro de Pokédex para o usuário aparecem com `seen: false` e `caught: false`. Capturar um Pokémon ou escolher um Pokémon inicial define ambos os campos como `true`.
+
+#### Adicionar Pokémon à coleção
+
+```http
+POST /api/users/me/capture/{pokemonId}
+```
+
+Não exige corpo; pode ser chamado sem payload mesmo que o cliente envie `Content-Type: application/json`. Substitua `{pokemonId}` pelo ID numérico do Pokémon. A resposta `201 Created` contém o registro de `UserPokemon` criado, por exemplo:
+
+```json
+{
+  "id": "uuid-do-pokemon-do-usuario",
+  "userId": "uuid-do-usuario",
+  "pokemonId": 25,
+  "inParty": false,
+  "partySlot": null,
+  "experience": 0,
+  "level": 1
+}
+```
+
+Se o usuário já tiver esse Pokémon na coleção, a rota retorna o registro existente.
+
+#### Adicionar Pokémon à party
+
+```http
+POST /api/users/me/party/{userPokemonId}
+```
+
+Não exige corpo. `{userPokemonId}` é o `id` de um registro retornado em `pokemon`, não o ID da espécie. Só é possível adicionar Pokémon já capturados pelo usuário. A resposta `201 Created` contém o registro atualizado com `inParty: true` e `partySlot`.
+
+Respostas de erro:
+
+- `400 Bad Request`: Pokémon já está na party.
+- `404 Not Found`: Pokémon não capturado pelo usuário.
+- `400 Bad Request`: party já contém seis Pokémon.
+
+O limite da party é seis Pokémon. Não existe atualmente uma rota para remover Pokémon da party.
 
 ## WebSocket
 
@@ -422,6 +623,8 @@ import { io } from 'socket.io-client';
 
 const socket = io('http://localhost:3000/rooms');
 ```
+
+O namespace `/rooms` usa Socket.IO. A entrada em sala não requer autenticação atualmente.
 
 Solicitar entrada em uma sala:
 
@@ -446,6 +649,8 @@ Eventos atuais:
 - `room:join`: solicita entrada usando o código da sala.
 - `room:joined`: confirma a entrada do socket na sala.
 - `room:error`: informa sala inexistente ou indisponível.
+
+O campo `code` enviado em `room:join` deve conter exatamente seis dígitos. O evento `room:joined` confirma somente a entrada do socket no canal da sala; não registra uma entidade de jogador nem inicia uma partida.
 
 Erros possíveis:
 

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	BasicPokemon,
 	PokemonRepository,
+	STARTER_POKEMON_IDS,
 } from '../../domain/repositories/pokemon.repository';
 
 @Injectable()
@@ -24,18 +24,18 @@ export class PrismaPokemonRepository implements PokemonRepository {
 		});
 	}
 
-	findRandomStarters(quantity: number): Promise<BasicPokemon[]> {
-		return this.prisma.$queryRaw<BasicPokemon[]>(Prisma.sql`
-			SELECT
-				id,
-				name,
-				front_sprite_url AS "frontSpriteUrl",
-				back_sprite_url AS "backSpriteUrl",
-				types,
-				stats
-			FROM pokemon
-			ORDER BY RANDOM()
-			LIMIT ${quantity}
-		`);
+	findStarters(): Promise<BasicPokemon[]> {
+		return this.prisma.pokemon.findMany({
+			where: { id: { in: [...STARTER_POKEMON_IDS] } },
+			select: {
+				id: true,
+				name: true,
+				frontSpriteUrl: true,
+				backSpriteUrl: true,
+				types: true,
+				stats: true,
+			},
+			orderBy: { id: 'asc' },
+		});
 	}
 }

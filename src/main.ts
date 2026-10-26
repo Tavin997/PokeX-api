@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
+import { allowEmptyJsonBodies } from './shared/utils/fastify-json-parser';
 
 async function bootstrap(): Promise<void> {
 	const app = await NestFactory.create<NestFastifyApplication>(
@@ -9,6 +10,7 @@ async function bootstrap(): Promise<void> {
 		new FastifyAdapter(),
 	);
 
+	allowEmptyJsonBodies(app);
 	app.enableCors({ origin: '*' });
 	app.setGlobalPrefix('api');
 	app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

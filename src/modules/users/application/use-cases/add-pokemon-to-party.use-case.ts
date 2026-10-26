@@ -9,15 +9,17 @@ export class AddPokemonToPartyUseCase {
 
 	async execute(userId: string, userPokemonId: string): Promise<UserPokemonDto> {
 		try {
-			const pokemon = await this.usersRepository.findUserPokemonById(userPokemonId);
+			const capturedPokemon = await this.usersRepository.findPokemon(userId);
+			const pokemon = capturedPokemon.find((entry) => entry.id === userPokemonId);
+
 			if (!pokemon) {
-				throw new NotFoundException('Pokémon do usuário não encontrado');
-			}
-			if (pokemon.userId !== userId) {
-				throw new NotFoundException('Pokémon não pertence ao usuário');
+				throw new NotFoundException('Pokémon capturado pelo usuário não encontrado');
 			}
 			if (pokemon.inParty) {
 				throw new BadRequestException('Esse Pokémon já está na party');
+			}
+			if (capturedPokemon.filter((entry) => entry.inParty).length >= 6) {
+				throw new BadRequestException('A party já está cheia');
 			}
 
 			const updatedPokemon = await this.usersRepository.addPokemonToParty(userId, userPokemonId);

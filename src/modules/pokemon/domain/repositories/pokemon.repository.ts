@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 
+export const STARTER_POKEMON_IDS = [1, 4, 7] as const;
+
 export type BasicPokemon = {
 	id: number;
 	name: string;
@@ -12,5 +14,5 @@ export type BasicPokemon = {
 export abstract class PokemonRepository {
 	abstract findById(id: number): Promise<BasicPokemon | null>;
 
-	abstract findRandomStarters(quantity: number): Promise<BasicPokemon[]>;
+	abstract findStarters(): Promise<BasicPokemon[]>;
 }

@@ -1,11 +1,12 @@
 import {
+	BadRequestException,
 	Injectable,
 	NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-	BasicPokemon,
 	PokemonRepository,
+	STARTER_POKEMON_IDS,
 } from '../../../pokemon/domain/repositories/pokemon.repository';
 import { BasicPokemonDto } from '../../../pokemon/presentation/dto/starter-pokemon.dto';
 import { UsersRepository } from '../../domain/repositories/users.repository';
@@ -18,6 +19,12 @@ export class AssignStarterPokemonUseCase {
 	) {}
 
 	async execute(userId: string, pokemonId: number): Promise<BasicPokemonDto> {
+		if (!STARTER_POKEMON_IDS.some((starterId) => starterId === pokemonId)) {
+			throw new BadRequestException(
+				`Pokémon inicial inválido. IDs permitidos: ${STARTER_POKEMON_IDS.join(', ')}`,
+			);
+		}
+
 		const pokemon = await this.pokemonRepository.findById(pokemonId);
 
 		if (!pokemon) {

@@ -14,35 +14,45 @@ export class PrismaUsersRepository implements UsersRepository {
 	}
 
 	async assignStarterPokemon(userId: string, pokemonId: number): Promise<User> {
-		const user = await this.prisma.user.findUnique({
-			where: { id: userId },
-			select: { id: true, pokemon: { select: { partySlot: true } } },
-		});
+		return this.prisma.$transaction(async (transaction) => {
+			const user = await transaction.user.findUnique({
+				where: { id: userId },
+				select: { id: true, pokemon: { select: { partySlot: true } } },
+			});
 
-		if (!user) {
-			throw new Error('Usuário não encontrado');
-		}
+			if (!user) {
+				throw new Error('Usuário não encontrado');
+			}
 
-		const occupiedSlots = new Set(user.pokemon.map((entry) => entry.partySlot).filter((slot): slot is number => slot !== null));
-		let nextPartySlot = 1;
+			const occupiedSlots = new Set(user.pokemon.map((entry) => entry.partySlot).filter((slot): slot is number => slot !== null));
+			let nextPartySlot = 1;
 
-		while (occupiedSlots.has(nextPartySlot)) {
-			nextPartySlot += 1;
-		}
+			while (occupiedSlots.has(nextPartySlot)) {
+				nextPartySlot += 1;
+			}
 
-		return this.prisma.user.update({
-			where: { id: userId },
-			data: {
-				pokemon: {
-					create: {
-						pokemonId,
-						inParty: true,
-						partySlot: nextPartySlot,
-						experience: 0,
-						level: 1,
+			const updatedUser = await transaction.user.update({
+				where: { id: userId },
+				data: {
+					pokemon: {
+						create: {
+							pokemonId,
+							inParty: true,
+							partySlot: nextPartySlot,
+							experience: 0,
+							level: 1,
+						},
 					},
 				},
-			},
+			});
+
+			await transaction.pokedexEntry.upsert({
+				where: { userId_pokemonId: { userId, pokemonId } },
+				create: { userId, pokemonId, seen: true, caught: true },
+				update: { seen: true, caught: true },
+			});
+
+			return updatedUser;
 		});
 	}
 
@@ -106,47 +116,38 @@ export class PrismaUsersRepository implements UsersRepository {
 	}
 
 	async addPokemonToCollection(userId: string, pokemonId: number) {
-		const existing = await this.prisma.userPokemon.findFirst({
-			where: { userId, pokemonId },
-		});
+		return this.prisma.$transaction(async (transaction) => {
+			const existing = await transaction.userPokemon.findFirst({
+				where: { userId, pokemonId },
+			});
 
-		if (existing) {
-			return existing;
-		}
+			const userPokemon = existing ?? await transaction.userPokemon.create({
+				data: {
+					userId,
+					pokemonId,
+					inParty: false,
+					experience: 0,
+					level: 1,
+				},
+			});
 
-		const user = await this.prisma.user.findUnique({
-			where: { id: userId },
-			select: { id: true },
-		});
+			await transaction.pokedexEntry.upsert({
+				where: { userId_pokemonId: { userId, pokemonId } },
+				create: { userId, pokemonId, seen: true, caught: true },
+				update: { seen: true, caught: true },
+			});
 
-		if (!user) {
-			throw new Error('Usuário não encontrado');
-		}
-
-		return this.prisma.userPokemon.create({
-			data: {
-				userId,
-				pokemonId,
-				inParty: false,
-				experience: 0,
-				level: 1,
-			},
-		});
-	}
-
-	findUserPokemonById(userPokemonId: string) {
-		return this.prisma.userPokemon.findUnique({
-			where: { id: userPokemonId },
-			include: { pokemon: true },
+			return userPokemon;
 		});
 	}
 
 	async addPokemonToParty(userId: string, userPokemonId: string) {
-		const currentPartyCount = await this.prisma.userPokemon.count({
+		const partyPokemon = await this.prisma.userPokemon.findMany({
 			where: { userId, inParty: true },
+			select: { partySlot: true },
 		});
 
-		if (currentPartyCount >= 6) {
+		if (partyPokemon.length >= 6) {
 			throw new Error('A party já está cheia. Remove um Pokémon antes de adicionar outro.');
 		}
 
@@ -158,13 +159,16 @@ export class PrismaUsersRepository implements UsersRepository {
 			throw new Error('Pokémon não pertence ao usuário');
 		}
 
-		const nextPartySlot = await this.prisma.userPokemon.findFirst({
-			where: { userId, inParty: true },
-			orderBy: { partySlot: 'asc' },
-			select: { partySlot: true },
-		});
+		const occupiedSlots = new Set(
+			partyPokemon
+				.map(({ partySlot }) => partySlot)
+				.filter((slot): slot is number => slot !== null),
+		);
+		let partySlot = 1;
 
-		const partySlot = nextPartySlot?.partySlot ? Math.max(nextPartySlot.partySlot + 1, 1) : 1;
+		while (occupiedSlots.has(partySlot)) {
+			partySlot += 1;
+		}
 
 		return this.prisma.userPokemon.update({
 			where: { id: userPokemonId },

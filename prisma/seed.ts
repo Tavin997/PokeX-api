@@ -1,13 +1,49 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 const { loadPokemonSeedData } = require('./pokemon-seed-data.js');
+const pokemonMoveSelections = require('./pokemon-gen1-selected-moves.json') as Array<{
+	pokemonId: number;
+	moveIds: number[];
+}>;
+
+type PokemonSeedData = {
+	pokemon: Array<{
+		id: number;
+		name: string;
+		frontSpriteUrl: string | null;
+		backSpriteUrl: string | null;
+		types: Prisma.InputJsonValue;
+		stats: Prisma.InputJsonValue;
+	}>;
+	moves: Array<{
+		id: number;
+		name: string;
+		power: number | null;
+		accuracy: number | null;
+		pp: number;
+		type: string;
+		damageClass: string;
+	}>;
+};
 
 const prisma = new PrismaClient();
 const FIRST_GENERATION_SIZE = 151;
 
 async function seed(): Promise<void> {
-	const seedData = loadPokemonSeedData();
+	const seedData = loadPokemonSeedData() as PokemonSeedData;
+	const selectionsByPokemonId = new Map(
+		pokemonMoveSelections.map(({ pokemonId, moveIds }) => [pokemonId, moveIds]),
+	);
+
+	if (selectionsByPokemonId.size !== FIRST_GENERATION_SIZE) {
+		throw new Error(`Esperadas seleções de movimentos para ${FIRST_GENERATION_SIZE} Pokémon`);
+	}
 
 	for (const pokemon of seedData.pokemon.slice(0, FIRST_GENERATION_SIZE)) {
+		const moveIds = selectionsByPokemonId.get(pokemon.id);
+		if (!moveIds || moveIds.length !== 6 || new Set(moveIds).size !== 6) {
+			throw new Error(`Esperados seis movimentos distintos para o Pokémon ${pokemon.name}`);
+		}
+
 		await prisma.pokemon.upsert({
 			where: { id: pokemon.id },
 			create: {
@@ -27,11 +63,11 @@ async function seed(): Promise<void> {
 			},
 		});
 
-		for (const pokemonMove of pokemon.moves) {
-			const move = seedData.moves.find((candidate) => candidate.id === pokemonMove.moveId);
+		for (const moveId of moveIds) {
+			const move = seedData.moves.find((candidate) => candidate.id === moveId);
 
 			if (!move) {
-				throw new Error(`Golpe não encontrado para o Pokémon ${pokemon.name}: ${pokemonMove.moveId}`);
+				throw new Error(`Golpe não encontrado para o Pokémon ${pokemon.name}: ${moveId}`);
 			}
 
 			await prisma.move.upsert({
@@ -70,8 +106,15 @@ async function seed(): Promise<void> {
 			});
 		}
 
+		await prisma.pokemonMove.deleteMany({
+			where: {
+				pokemonId: pokemon.id,
+				moveId: { notIn: moveIds },
+			},
+		});
+
 		console.log(
-			`Pokémon ${pokemon.id}/${FIRST_GENERATION_SIZE} armazenado: ${pokemon.name} (${pokemon.moves.length} golpes)`,
+			`Pokémon ${pokemon.id}/${FIRST_GENERATION_SIZE} armazenado: ${pokemon.name} (${moveIds.length} golpes)`,
 		);
 	}
 }
