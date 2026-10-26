@@ -16,6 +16,7 @@ Implementado:
 - Geração de JWT no registro e login
 - Hash de senhas com bcryptjs
 - Criação de salas online
+- Geração sob demanda de mapas roguelike com caminhos conectados e chefe final
 - Código de sala numérico e único
 - Handshake WebSocket com Socket.IO
 - Carga local dos dados dos 151 Pokémon da primeira geração
@@ -378,6 +379,60 @@ Resposta:
 ```
 
 O código é gerado no backend, possui 6 dígitos e é único no banco.
+
+### Gerar mapa roguelike
+
+```http
+POST /api/rooms/map
+```
+
+Gera e retorna um mapa em JSON, sem salvar no banco. Cada chamada cria um mapa novo; como não há persistência, o frontend deve manter a resposta durante a run. Se os jogadores de uma mesma sala precisarem compartilhar o mapa, o frontend deve solicitar uma vez e distribuir a resposta aos participantes.
+
+O mapa tem 12 camadas: início (`0`), dez camadas jogáveis (`1` a `10`) e chefe final (`11`). Cada camada jogável contém de duas a quatro casas. A primeira camada é de batalha; evento, loja e cura são garantidos no percurso; as demais casas são sorteadas com pesos maiores para batalha. Todas as conexões avançam exatamente uma camada, cada casa intermediária pode ser alcançada e tem pelo menos uma saída, e todos os caminhos chegam ao chefe.
+
+Tipos de casa: `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL` e `BOSS`. O campo `x` indica a posição horizontal em percentual (`0`–`100`); o frontend pode usar `index` da camada como coordenada vertical. `nextNodeIds` define os caminhos desenhados e as casas que podem ser escolhidas a seguir.
+
+Exemplo de resposta:
+
+```json
+{
+  "mapId": "id-unico-do-mapa",
+  "startNodeId": "floor-0-node-0",
+  "bossNodeId": "floor-11-node-0",
+  "floors": [
+    {
+      "index": 0,
+      "nodes": [
+        {
+          "id": "floor-0-node-0",
+          "type": "START",
+          "x": 50,
+          "nextNodeIds": ["floor-1-node-0", "floor-1-node-1"]
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "nodes": [
+        {
+          "id": "floor-1-node-0",
+          "type": "BATTLE",
+          "x": 33,
+          "nextNodeIds": ["floor-2-node-0"]
+        },
+        {
+          "id": "floor-1-node-1",
+          "type": "BATTLE",
+          "x": 67,
+          "nextNodeIds": ["floor-2-node-1"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+O exemplo mostra apenas as duas primeiras camadas; a resposta real inclui todas as 12.
 
 ### Pokémon iniciais
 
