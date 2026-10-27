@@ -6,8 +6,12 @@ import { PrismaPokemonRepository } from '../src/modules/pokemon/infrastructure/r
 import { AddPokemonToPartyUseCase } from '../src/modules/users/application/use-cases/add-pokemon-to-party.use-case';
 import { AssignStarterPokemonUseCase } from '../src/modules/users/application/use-cases/assign-starter-pokemon.use-case';
 import { CapturePokemonUseCase } from '../src/modules/users/application/use-cases/capture-pokemon.use-case';
+import { GetUserPartyUseCase } from '../src/modules/users/application/use-cases/get-user-party.use-case';
 import { GetUserPokemonUseCase } from '../src/modules/users/application/use-cases/get-user-pokemon.use-case';
+import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/use-cases/remove-pokemon-from-party.use-case';
+import { PokemonInActiveBattleError } from '../src/modules/users/domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../src/modules/users/domain/repositories/users.repository';
+import { PrismaUsersRepository } from '../src/modules/users/infrastructure/repositories/prisma-users.repository';
 
 describe('starter Pokémon and captured Pokémon flows', () => {
 	it('queries only the three fixed starter IDs', async () => {
@@ -90,7 +94,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
-	it('returns all captured Pokémon and the party from the existing Pokémon endpoint', async () => {
+	it('returns all captured Pokémon without duplicating the party list', async () => {
 		const starter = {
 			id: 'user-pokemon-1',
 			userId: 'user-1',
@@ -113,8 +117,35 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 			moduleRef.get(GetUserPokemonUseCase).execute('user-1'),
 		).resolves.toEqual({
 			pokemon: [expect.objectContaining(starter)],
+		});
+		await moduleRef.close();
+	});
+
+	it('returns only party Pokémon from the party endpoint', async () => {
+		const starter = {
+			id: 'user-pokemon-1',
+			userId: 'user-1',
+			pokemonId: 1,
+			inParty: true,
+			partySlot: 1,
+			experience: 0,
+			level: 1,
+			pokemon: { id: 1, name: 'bulbasaur' },
+		};
+		const findParty = jest.fn().mockResolvedValue([starter]);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				GetUserPartyUseCase,
+				{ provide: UsersRepository, useValue: { findParty } },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(GetUserPartyUseCase).execute('user-1'),
+		).resolves.toEqual({
 			party: [expect.objectContaining(starter)],
 		});
+		expect(findParty).toHaveBeenCalledWith('user-1');
 		await moduleRef.close();
 	});
 
@@ -158,4 +189,71 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		expect(addPokemonToParty).not.toHaveBeenCalled();
 		await moduleRef.close();
 	});
+
+	it('removes an owned Pokémon from the party while keeping it in the collection', async () => {
+		const removed = {
+			id: 'owned-pokemon-1',
+			userId: 'user-1',
+			pokemonId: 1,
+			inParty: false,
+			partySlot: null,
+			experience: 0,
+			level: 1,
+			currentHp: 12,
+		};
+		const removePokemonFromParty = jest.fn().mockResolvedValue(removed);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RemovePokemonFromPartyUseCase,
+				{
+					provide: UsersRepository,
+					useValue: { removePokemonFromParty },
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(RemovePokemonFromPartyUseCase).execute('user-1', removed.id),
+		).resolves.toMatchObject({ inParty: false, partySlot: null });
+		expect(removePokemonFromParty).toHaveBeenCalledWith('user-1', removed.id);
+		await moduleRef.close();
+	});
+
+	it.each(['ACTIVE', 'PLAYER_FAINTED'])(
+		'does not remove the current battle Pokémon when battle status is %s',
+		async (status) => {
+			const transaction = {
+				$queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
+				userMapProgress: {
+					findUnique: jest.fn().mockResolvedValue({
+						activeBattleData: {
+							status,
+							playerUserPokemonId: 'owned-pokemon-1',
+						},
+					}),
+				},
+				userPokemon: { findUnique: jest.fn() },
+			};
+			const prisma = {
+				$transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
+					callback(transaction),
+				),
+			};
+			const moduleRef = await Test.createTestingModule({
+				providers: [
+					PrismaUsersRepository,
+					{ provide: PrismaService, useValue: prisma },
+				],
+			}).compile();
+
+			await expect(
+				moduleRef.get(PrismaUsersRepository).removePokemonFromParty(
+					'user-1',
+					'owned-pokemon-1',
+				),
+			).rejects.toBeInstanceOf(PokemonInActiveBattleError);
+			expect(transaction.userPokemon.findUnique).not.toHaveBeenCalled();
+			await moduleRef.close();
+		},
+	);
 });

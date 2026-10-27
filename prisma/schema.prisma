@@ -17,6 +17,7 @@ model User {
   pokemon      UserPokemon[]
   pokedex      PokedexEntry[]
   mapProgress  UserMapProgress?
+  roomMemberships RoomMember[]
   createdAt    DateTime          @default(now()) @map("created_at")
   updatedAt    DateTime          @updatedAt @map("updated_at")
 
@@ -30,13 +31,28 @@ enum RoomStatus {
 }
 
 model Room {
-  id          String            @id @default(uuid())
-  code        String            @unique
-  status      RoomStatus        @default(WAITING)
-  createdAt   DateTime          @default(now()) @map("created_at")
-  updatedAt   DateTime          @updatedAt @map("updated_at")
+  id          String       @id @default(uuid())
+  code        String       @unique
+  status      RoomStatus   @default(WAITING)
+  members     RoomMember[]
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
 
   @@map("rooms")
+}
+
+model RoomMember {
+  id        String   @id @default(uuid())
+  roomId    String   @map("room_id")
+  userId    String   @map("user_id")
+  slot      Int
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([roomId, userId])
+  @@unique([roomId, slot])
+  @@map("room_members")
 }
 
 model Pokemon {
@@ -63,6 +79,7 @@ model UserMapProgress {
   currentNodeId            String?  @map("current_node_id")
   visitedNodeIds           String[] @default([]) @map("visited_node_ids")
   activeEncounterPokemonId Int?     @map("active_encounter_pokemon_id")
+  activeBattleData         Json?    @map("active_battle_data")
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeEncounterPokemon   Pokemon? @relation("ActiveEncounterPokemon", fields: [activeEncounterPokemonId], references: [id], onDelete: SetNull)
   createdAt                DateTime @default(now()) @map("created_at")
@@ -105,6 +122,7 @@ model UserPokemon {
   partySlot  Int?     @map("party_slot")
   experience Int      @default(0)
   level      Int      @default(1)
+  currentHp  Int?     @map("current_hp")
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   pokemon    Pokemon  @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
   createdAt  DateTime @default(now()) @map("created_at")

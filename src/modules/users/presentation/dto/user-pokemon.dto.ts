@@ -15,14 +15,18 @@ export class UserPokemonDto {
 	partySlot!: number | null;
 	experience!: number;
 	level!: number;
+	currentHp!: number | null;
 }
 
 export class UserPokemonWithPokemonDto extends UserPokemonDto {
 	pokemon!: PokemonSummaryDto;
 }
 
-export class UserPokemonListResponseDto {
+export class UserPokemonCollectionResponseDto {
 	pokemon!: UserPokemonWithPokemonDto[];
+}
+
+export class UserPartyResponseDto {
 	party!: UserPokemonWithPokemonDto[];
 }
 

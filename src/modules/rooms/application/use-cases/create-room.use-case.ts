@@ -9,15 +9,16 @@ export type CreateRoomOutput = RoomResponseDto;
 export class CreateRoomUseCase {
 	constructor(private readonly roomRepository: RoomRepository) {}
 
-	async execute(): Promise<CreateRoomOutput> {
+	async execute(userId: string): Promise<CreateRoomOutput> {
 		for (let attempt = 0; attempt < 3; attempt += 1) {
 			try {
-				const room = await this.roomRepository.create(this.generateCode());
+				const room = await this.roomRepository.create(this.generateCode(), userId);
 				const response = new RoomResponseDto();
 				response.id = room.id;
 				response.code = room.code;
 				response.status = room.status;
 				response.createdAt = room.createdAt;
+				response.members = room.members.map(({ user, slot }) => ({ ...user, slot }));
 				return response;
 			} catch (error) {
 				if (!this.isUniqueConstraintError(error) || attempt === 2) {

@@ -1,6 +1,8 @@
 # PokeX Backend
 
-Backend do PokeX, um jogo web online inspirado em batalhas Pokémon. O projeto será responsável por contas de usuários, progresso no modo offline, salas e partidas online.
+Backend do PokeX, um jogo web inspirado em batalhas Pokémon, com contas de usuário, coleção de Pokémon, salas online e campanha roguelike single-player.
+
+O contrato de integração HTTP e WebSocket voltado ao frontend está em [docs/frontend-integration.md](./docs/frontend-integration.md).
 
 ## Status Atual
 
@@ -26,14 +28,12 @@ Implementado:
 - Captura atualiza a Pokédex e pode ser chamada sem body
 - Reinício automático do backend durante o desenvolvimento
 
-Ainda planejado:
+Limitações conhecidas:
 
-- Integração com a PokéAPI
-- Modo offline e evolução dos Pokémon
-- Entrada completa de jogadores nas salas
-- Regras e estado das batalhas
-- Comunicação dos turnos em tempo real
-- Ampliação dos testes automatizados de integração e regras de negócio
+- Batalhas single-player não concedem experiência/recompensas nem aplicam efetividade de tipos.
+- Casas `EVENT` e `SHOP` são visitáveis, mas ainda não aplicam efeitos.
+- Salas online persistem até dois membros, mas ainda não possuem batalhas/eventos de combate.
+- A carga de Pokémon e movimentos é local; o backend não consulta a PokéAPI em tempo real.
 
 ## Stack
 
@@ -142,10 +142,10 @@ O banco usa o volume `pokex_postgres_data`, portanto os dados persistem enquanto
 
 ### Desenvolvimento com hot reload
 
-O Compose executa o backend com:
+Toda inicialização do backend executa `prisma generate` e aplica as migrations pendentes com `prisma migrate deploy` antes de iniciar a API. No modo de desenvolvimento, o seed também é sincronizado automaticamente. O Compose faz isso ao subir o serviço:
 
 ```bash
-npm run start:dev
+docker compose up -d --build
 ```
 
 O diretório do projeto é montado no container e alterações em `src/` são detectadas pelo NestJS Watch, que recompila e reinicia o processo automaticamente.
@@ -164,17 +164,13 @@ Instalar dependências:
 npm install
 ```
 
-Gerar o Prisma Client:
-
-```bash
-npm run prisma:generate
-```
-
-Iniciar em desenvolvimento:
+Iniciar em desenvolvimento (gera o Prisma Client, aplica migrations pendentes e sincroniza o seed automaticamente):
 
 ```bash
 npm run start:dev
 ```
+
+Para produção, `npm run start:prod` também gera o Prisma Client e aplica as migrations pendentes antes de iniciar o servidor.
 
 ## Variáveis de Ambiente
 
@@ -359,6 +355,7 @@ A chave de assinatura é lida de `JWT_SECRET` e o tempo de expiração de `JWT_E
 
 ```http
 POST /api/rooms
+Authorization: Bearer <accessToken>
 Content-Type: application/json
 ```
 
@@ -379,7 +376,9 @@ Resposta:
 }
 ```
 
-O código é gerado no backend, possui 6 dígitos e é único no banco.
+O usuário autenticado passa a ser o anfitrião no espaço 1. O código é gerado no backend, possui 6 dígitos e é único no banco. A sala aceita no máximo dois usuários autenticados; a entrada do segundo usuário altera o status para `IN_PROGRESS`.
+
+`GET /api/rooms/{roomCode}` retorna os dados e membros para quem já participa da sala.
 
 ### Gerar mapa roguelike
 
@@ -487,7 +486,35 @@ A resposta contém a casa selecionada e, quando ela é `BATTLE` ou `BOSS`, um en
 }
 ```
 
-`encounter` é `null` para `START`, `EVENT`, `SHOP` e `HEAL`. Os dados dos ataques vêm dos movimentos vinculados ao Pokémon e incluem poder, precisão, PP, tipo e categoria de dano. A resolução da batalha e os efeitos das casas de evento/loja/cura ainda não são processados pelo backend.
+`encounter` é `null` para `START`, `EVENT`, `SHOP` e `HEAL`. Os dados dos ataques vêm dos movimentos vinculados ao Pokémon e incluem poder, precisão, PP, tipo e categoria de dano. A casa `HEAL` recupera o HP da party; evento e loja ainda não aplicam efeitos.
+
+#### Batalha single-player
+
+Ao entrar em uma casa `BATTLE` ou `BOSS`, use o encontro da resposta e inicie a batalha com um Pokémon da party:
+
+```http
+POST /api/game/map/battle/start
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+```
+
+```json
+{ "userPokemonId": "uuid-do-pokemon-na-party" }
+```
+
+`GET /api/game/map/battle` recupera a batalha ativa. Para enviar um turno, escolha um dos movimentos do Pokémon ativo:
+
+```http
+POST /api/game/map/battle/turn
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+```
+
+```json
+{ "moveId": 84 }
+```
+
+O servidor valida movimento e PP, determina a ordem por velocidade, calcula precisão e dano, atualiza HP e retorna `ACTIVE`, `PLAYER_FAINTED`, `VICTORY` ou `DEFEAT`. Se um Pokémon desmaiar mas outro estiver saudável, inicie novamente com o próximo Pokémon da party. Vitória e derrota encerram o encontro; depois, o frontend pode consultar o progresso e seguir os caminhos disponíveis. Nenhuma recompensa de experiência é concedida por enquanto.
 
 Para recuperar a posição e os caminhos disponíveis do usuário após reconectar:
 
@@ -613,7 +640,7 @@ Resposta `200 OK`:
 
 O hash da senha nunca é retornado. Um token ausente ou inválido retorna `401 Unauthorized`.
 
-#### Consultar Pokémon e party
+#### Consultar Pokémon capturados
 
 ```http
 GET /api/users/me/pokemon
@@ -643,7 +670,22 @@ Resposta `200 OK`:
         "updatedAt": "2026-08-22T19:57:28.075Z"
       }
     }
-  ],
+  ]
+}
+```
+
+`pokemon` contém todos os Pokémon capturados pelo usuário, incluindo o indicador `inParty`. Cada registro inclui os dados do Pokémon associado. A lista pode estar vazia.
+
+#### Consultar party
+
+```http
+GET /api/users/me/party
+```
+
+Resposta `200 OK`:
+
+```json
+{
   "party": [
     {
       "id": "uuid-do-pokemon-do-usuario",
@@ -668,7 +710,7 @@ Resposta `200 OK`:
 }
 ```
 
-`pokemon` contém todos os Pokémon do usuário; `party` é a lista filtrada dos que têm `inParty: true`. Cada registro inclui os dados do Pokémon associado. As listas podem estar vazias.
+Retorna apenas Pokémon com `inParty: true`, ordenados pelo espaço (`partySlot`). A lista pode estar vazia.
 
 #### Consultar Pokédex
 
@@ -731,18 +773,28 @@ Respostas de erro:
 - `404 Not Found`: Pokémon não capturado pelo usuário.
 - `400 Bad Request`: party já contém seis Pokémon.
 
-O limite da party é seis Pokémon. Não existe atualmente uma rota para remover Pokémon da party.
+O limite da party é seis Pokémon.
+
+Para remover um integrante sem liberá-lo da coleção:
+
+```http
+DELETE /api/users/me/party/{userPokemonId}
+```
+
+A resposta contém o registro atualizado com `inParty: false` e `partySlot: null`. Os espaços restantes são compactados. Não é possível remover o Pokémon ativo em uma batalha; a rota retorna `400 Bad Request`.
 
 ## WebSocket
 
-A aplicação usa Socket.IO no namespace `/rooms`.
+A aplicação usa Socket.IO no namespace `/rooms`. A conexão exige o token JWT:
 
 Conectar:
 
 ```typescript
 import { io } from 'socket.io-client';
 
-const socket = io('http://localhost:3000/rooms');
+const socket = io('http://localhost:3000/rooms', {
+  auth: { token: accessToken },
+});
 ```
 
 O namespace `/rooms` usa Socket.IO. A entrada em sala não requer autenticação atualmente.
@@ -765,13 +817,14 @@ Resposta de sucesso no evento `room:joined`:
 }
 ```
 
-Eventos atuais:
+Eventos:
 
 - `room:join`: solicita entrada usando o código da sala.
-- `room:joined`: confirma a entrada do socket na sala.
-- `room:error`: informa sala inexistente ou indisponível.
+- `room:joined`: confirma a entrada e inclui membros, slots e status.
+- `room:player-joined`: informa aos participantes existentes que o segundo usuário entrou.
+- `room:error`: informa token ausente/inválido, sala inexistente, cheia ou indisponível.
 
-O campo `code` enviado em `room:join` deve conter exatamente seis dígitos. O evento `room:joined` confirma somente a entrada do socket no canal da sala; não registra uma entidade de jogador nem inicia uma partida.
+O campo `code` enviado em `room:join` deve conter exatamente seis dígitos. O criador é o anfitrião (espaço 1); o segundo usuário autenticado ocupa o espaço 2 e altera o status para `IN_PROGRESS`. A associação é persistida e permite reconexão. Ainda não existem eventos de batalha online.
 
 Erros possíveis:
 
@@ -817,16 +870,12 @@ Healthcheck manual:
 curl http://localhost:3000/api/health
 ```
 
-## Decisões e Próximos Passos
+## Próximos passos
 
-1. Implementar JWT para que o login gere um token.
-2. Associar a sala ao usuário que a criou.
-3. Criar a entidade de jogador e limitar a sala a dois participantes.
-4. Implementar a entrada do segundo jogador e a transição para `IN_PROGRESS`.
-5. Integrar a PokéAPI com cache ou dados persistidos para evitar dependência em tempo real durante as batalhas.
-6. Implementar as regras do modo offline.
-7. Criar testes unitários para casos de uso e testes de integração para as rotas e eventos.
-8. Adicionar documentação OpenAPI/Swagger.
+- Implementar recompensas/progressão e efetividade de tipos nas batalhas single-player.
+- Definir efeitos de casas `EVENT` e `SHOP`.
+- Implementar batalhas e eventos de combate online.
+- Adicionar documentação OpenAPI/Swagger.
 
 ## Observações
 

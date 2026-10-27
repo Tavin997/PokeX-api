@@ -35,11 +35,12 @@ describe('entering roguelike map nodes', () => {
 			currentNodeId: string | null;
 			visitedNodeIds: string[];
 			activeEncounterPokemonId: number | null;
+			activeBattleData?: null;
 		} | null,
 	) {
 		const userMapRepository = {
 			findByUserId: jest.fn().mockResolvedValue(
-				mapProgress === null ? null : { ...mapProgress, mapData: map },
+				mapProgress === null ? null : { activeBattleData: null, ...mapProgress, mapData: map },
 			),
 			startProgress: jest.fn().mockResolvedValue(true),
 			advanceProgress: jest.fn().mockResolvedValue(true),
@@ -122,6 +123,7 @@ describe('entering roguelike map nodes', () => {
 			battleNode.id,
 			[startNode.id, battleNode.id],
 			25,
+			false,
 		);
 		await context.close();
 	});

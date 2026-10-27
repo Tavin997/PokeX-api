@@ -82,6 +82,10 @@ export class EnterMapNodeUseCase {
 			return { mapId: map.mapId, node, encounter };
 		}
 
+		if (progress.activeBattleData !== null || progress.activeEncounterPokemonId !== null) {
+			throw new BadRequestException('Conclua o encontro atual antes de avançar no mapa');
+		}
+
 		if (progress.visitedNodeIds.includes(node.id)) {
 			throw new BadRequestException('Esta casa já foi visitada');
 		}
@@ -101,6 +105,7 @@ export class EnterMapNodeUseCase {
 			node.id,
 			[...progress.visitedNodeIds, node.id],
 			encounter?.id ?? null,
+			node.type === 'HEAL',
 		);
 		if (!updated) {
 			throw new ConflictException('O progresso do mapa foi atualizado em outra requisição');

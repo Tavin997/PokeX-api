@@ -7,6 +7,7 @@ import { EnterMapNodeUseCase } from './application/use-cases/enter-map-node.use-
 import { GenerateRoguelikeMapUseCase } from './application/use-cases/generate-roguelike-map.use-case';
 import { GetMapProgressUseCase } from './application/use-cases/get-map-progress.use-case';
 import { GetUserMapUseCase } from './application/use-cases/get-user-map.use-case';
+import { RoguelikeBattleUseCase } from './application/use-cases/roguelike-battle.use-case';
 import { PrismaRoomRepository } from './infrastructure/repositories/prisma-room.repository';
 import { PrismaUserMapRepository } from './infrastructure/repositories/prisma-user-map.repository';
 import { RoomRepository } from './domain/repositories/room.repository';
@@ -25,6 +26,7 @@ import { UserMapRepository } from './domain/repositories/user-map.repository';
 		GenerateRoguelikeMapUseCase,
 		GetMapProgressUseCase,
 		GetUserMapUseCase,
+		RoguelikeBattleUseCase,
 		PrismaRoomRepository,
 		PrismaUserMapRepository,
 		RoomsGateway,

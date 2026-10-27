@@ -5,7 +5,7 @@ import {
 	UsersRepository,
 } from '../../domain/repositories/users.repository';
 import {
-	UserPokemonListResponseDto,
+	UserPokemonCollectionResponseDto,
 	UserPokemonWithPokemonDto,
 } from '../../presentation/dto/user-pokemon.dto';
 
@@ -13,13 +13,13 @@ import {
 export class GetUserPokemonUseCase {
 	constructor(private readonly usersRepository: UsersRepository) {}
 
-	async execute(userId: string): Promise<UserPokemonListResponseDto> {
+	async execute(userId: string): Promise<UserPokemonCollectionResponseDto> {
 		try {
 			const pokemon = await this.usersRepository.findPokemon(userId);
-			const pokemonDto = pokemon.map((item) => Object.assign(new UserPokemonWithPokemonDto(), item));
-			const response = new UserPokemonListResponseDto();
-			response.pokemon = pokemonDto;
-			response.party = pokemonDto.filter(({ inParty }) => inParty);
+			const response = new UserPokemonCollectionResponseDto();
+			response.pokemon = pokemon.map((item) =>
+				Object.assign(new UserPokemonWithPokemonDto(), item),
+			);
 			return response;
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {

@@ -34,7 +34,7 @@ services:
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
     ports:
       - "3000:3000"
-    command: npm run start:dev && npm run prisma:generate && npm run prisma:migrate && npm run prisma:seed
+    command: npm run start:dev
     volumes:
       - .:/app
       - pokex_backend_node_modules:/app/node_modules
