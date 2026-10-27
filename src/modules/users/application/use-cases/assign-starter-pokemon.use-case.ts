@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+	UserAlreadyHasPokemonError,
+	UserNotFoundError,
+} from '../../domain/errors/user-pokemon.errors';
+import {
 	PokemonRepository,
 	STARTER_POKEMON_IDS,
 } from '../../../pokemon/domain/repositories/pokemon.repository';
@@ -25,6 +29,10 @@ export class AssignStarterPokemonUseCase {
 			);
 		}
 
+		if ((await this.usersRepository.findPokemon(userId)).length > 0) {
+			throw new BadRequestException('O usuário já possui um Pokémon e não pode escolher outro inicial');
+		}
+
 		const pokemon = await this.pokemonRepository.findById(pokemonId);
 
 		if (!pokemon) {
@@ -34,6 +42,12 @@ export class AssignStarterPokemonUseCase {
 		try {
 			await this.usersRepository.assignStarterPokemon(userId, pokemonId);
 		} catch (error) {
+			if (error instanceof UserAlreadyHasPokemonError) {
+				throw new BadRequestException('O usuário já possui um Pokémon e não pode escolher outro inicial');
+			}
+			if (error instanceof UserNotFoundError) {
+				throw new NotFoundException('Usuário não encontrado');
+			}
 			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
 				throw new NotFoundException('Usuário não encontrado');
 			}

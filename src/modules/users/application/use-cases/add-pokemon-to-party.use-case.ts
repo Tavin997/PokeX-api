@@ -10,6 +10,9 @@ export class AddPokemonToPartyUseCase {
 	async execute(userId: string, userPokemonId: string): Promise<UserPokemonDto> {
 		try {
 			const capturedPokemon = await this.usersRepository.findPokemon(userId);
+			if (capturedPokemon.length === 0) {
+				throw new BadRequestException('Escolha um Pokémon inicial antes de montar sua party');
+			}
 			const pokemon = capturedPokemon.find((entry) => entry.id === userPokemonId);
 
 			if (!pokemon) {

@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
+import {
+	StarterPokemonRequiredError,
+	UserAlreadyHasPokemonError,
+	UserNotFoundError,
+} from '../../domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../../domain/repositories/users.repository';
 
 @Injectable()
@@ -15,13 +20,26 @@ export class PrismaUsersRepository implements UsersRepository {
 
 	async assignStarterPokemon(userId: string, pokemonId: number): Promise<User> {
 		return this.prisma.$transaction(async (transaction) => {
+			const lockedUsers = await transaction.$queryRaw<Array<{ id: string }>>`
+				SELECT id FROM users WHERE id = ${userId} FOR UPDATE
+			`;
+			if (lockedUsers.length === 0) {
+				throw new UserNotFoundError();
+			}
+
 			const user = await transaction.user.findUnique({
 				where: { id: userId },
-				select: { id: true, pokemon: { select: { partySlot: true } } },
+				select: {
+					id: true,
+					pokemon: { select: { id: true, partySlot: true } },
+				},
 			});
 
 			if (!user) {
-				throw new Error('Usuário não encontrado');
+				throw new UserNotFoundError();
+			}
+			if (user.pokemon.length > 0) {
+				throw new UserAlreadyHasPokemonError();
 			}
 
 			const occupiedSlots = new Set(user.pokemon.map((entry) => entry.partySlot).filter((slot): slot is number => slot !== null));
@@ -117,6 +135,21 @@ export class PrismaUsersRepository implements UsersRepository {
 
 	async addPokemonToCollection(userId: string, pokemonId: number) {
 		return this.prisma.$transaction(async (transaction) => {
+			const lockedUsers = await transaction.$queryRaw<Array<{ id: string }>>`
+				SELECT id FROM users WHERE id = ${userId} FOR UPDATE
+			`;
+			if (lockedUsers.length === 0) {
+				throw new UserNotFoundError();
+			}
+
+			const starter = await transaction.userPokemon.findFirst({
+				where: { userId },
+				select: { id: true },
+			});
+			if (!starter) {
+				throw new StarterPokemonRequiredError();
+			}
+
 			const existing = await transaction.userPokemon.findFirst({
 				where: { userId, pokemonId },
 			});

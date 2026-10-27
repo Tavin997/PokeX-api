@@ -583,7 +583,9 @@ Corpo:
 }
 ```
 
-A rota aceita somente os IDs `1`, `4` e `7`; qualquer outro ID retorna `400 Bad Request`. Ela usa o `sub` do JWT para identificar o usuário e cria um registro em `UserPokemon`, já marcado como integrante da party e como capturado na Pokédex. O retorno contém os dados básicos do Pokémon, sem os movimentos. Requisições sem token retornam `401 Unauthorized`. O backend ainda não impede escolher mais de um inicial; o frontend deve permitir essa ação apenas uma vez.
+A rota aceita somente os IDs `1`, `4` e `7`; qualquer outro ID retorna `400 Bad Request`. Ela usa o `sub` do JWT para identificar o usuário e cria um registro em `UserPokemon`, já marcado como integrante da party e como capturado na Pokédex. O retorno contém os dados básicos do Pokémon, sem os movimentos. Requisições sem token retornam `401 Unauthorized`. O usuário só pode escolher um inicial enquanto não possuir Pokémon; tentativas posteriores retornam `400 Bad Request`.
+
+As rotas de captura de outros Pokémon e de inclusão na party também exigem que o usuário já possua pelo menos um Pokémon. Assim, é necessário escolher um inicial antes de capturar outros Pokémon ou gerenciar a party.
 
 ### Rotas do usuário autenticado
 
