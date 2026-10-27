@@ -11,8 +11,16 @@ export type BasicPokemon = {
 	stats: Prisma.JsonValue;
 };
 
+export type PokemonBattleEncounter = Prisma.PokemonGetPayload<{
+	include: { moves: { include: { move: true } } };
+}>;
+
 export abstract class PokemonRepository {
 	abstract findById(id: number): Promise<BasicPokemon | null>;
 
 	abstract findStarters(): Promise<BasicPokemon[]>;
+
+	abstract findRandomBattleEncounter(): Promise<PokemonBattleEncounter | null>;
+
+	abstract findBattleEncounterById(id: number): Promise<PokemonBattleEncounter | null>;
 }

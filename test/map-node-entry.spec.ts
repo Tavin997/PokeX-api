@@ -1,0 +1,161 @@
+import { BadRequestException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { PokemonRepository } from '../src/modules/pokemon/domain/repositories/pokemon.repository';
+import { EnterMapNodeUseCase } from '../src/modules/rooms/application/use-cases/enter-map-node.use-case';
+import { GenerateRoguelikeMapUseCase } from '../src/modules/rooms/application/use-cases/generate-roguelike-map.use-case';
+import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user-map.repository';
+
+const encounterPokemon = {
+	id: 25,
+	name: 'pikachu',
+	frontSpriteUrl: 'front.png',
+	backSpriteUrl: 'back.png',
+	types: ['electric'],
+	stats: [],
+	moves: Array.from({ length: 6 }, (_, index) => ({
+		move: {
+			id: 84 + index,
+			name: `thunder-move-${index + 1}`,
+			power: 40,
+			accuracy: 100,
+			pp: 30,
+			type: 'electric',
+			damageClass: 'special',
+		},
+	})),
+};
+
+describe('entering roguelike map nodes', () => {
+	const map = new GenerateRoguelikeMapUseCase().execute();
+	const startNode = map.floors[0].nodes[0];
+	const battleNode = map.floors[1].nodes[0];
+
+	function createUseCase(
+		mapProgress: {
+			currentNodeId: string | null;
+			visitedNodeIds: string[];
+			activeEncounterPokemonId: number | null;
+		} | null,
+	) {
+		const userMapRepository = {
+			findByUserId: jest.fn().mockResolvedValue(
+				mapProgress === null ? null : { ...mapProgress, mapData: map },
+			),
+			startProgress: jest.fn().mockResolvedValue(true),
+			advanceProgress: jest.fn().mockResolvedValue(true),
+		};
+		const pokemonRepository = {
+			findRandomBattleEncounter: jest.fn().mockResolvedValue(encounterPokemon),
+			findBattleEncounterById: jest.fn().mockResolvedValue(encounterPokemon),
+		};
+
+		return Test.createTestingModule({
+			providers: [
+				EnterMapNodeUseCase,
+				{ provide: UserMapRepository, useValue: userMapRepository },
+				{ provide: PokemonRepository, useValue: pokemonRepository },
+			],
+		}).compile().then((module) => ({
+			useCase: module.get(EnterMapNodeUseCase),
+			userMapRepository,
+			pokemonRepository,
+			close: () => module.close(),
+		}));
+	}
+
+	it('starts each user journey at the map start node', async () => {
+		const context = await createUseCase({
+			currentNodeId: null,
+			visitedNodeIds: [],
+			activeEncounterPokemonId: null,
+		});
+
+		await expect(
+			context.useCase.execute('user-1', startNode.id),
+		).resolves.toEqual({
+			mapId: map.mapId,
+			node: startNode,
+			encounter: null,
+		});
+		expect(context.userMapRepository.startProgress).toHaveBeenCalledWith(
+			'user-1',
+			startNode.id,
+		);
+		await context.close();
+	});
+
+	it('returns a random Pokémon with its move data when entering a battle node', async () => {
+		const context = await createUseCase({
+			currentNodeId: startNode.id,
+			visitedNodeIds: [startNode.id],
+			activeEncounterPokemonId: null,
+		});
+
+		const result = await context.useCase.execute('user-1', battleNode.id);
+
+		expect(result.node).toEqual(battleNode);
+		expect(result.encounter).toMatchObject({
+			id: 25,
+			name: 'pikachu',
+			frontSpriteUrl: 'front.png',
+			backSpriteUrl: 'back.png',
+			types: ['electric'],
+			stats: [],
+		});
+		expect(result.encounter?.moves).toEqual(
+			expect.arrayContaining([
+				{
+					id: 84,
+					name: 'thunder-move-1',
+					power: 40,
+					accuracy: 100,
+					pp: 30,
+					type: 'electric',
+					damageClass: 'special',
+				},
+			]),
+		);
+		expect(result.encounter?.moves).toHaveLength(6);
+		expect(context.userMapRepository.advanceProgress).toHaveBeenCalledWith(
+			'user-1',
+			startNode.id,
+			battleNode.id,
+			[startNode.id, battleNode.id],
+			25,
+		);
+		await context.close();
+	});
+
+	it('rejects nodes that are not connected to the user current position', async () => {
+		const context = await createUseCase({
+			currentNodeId: startNode.id,
+			visitedNodeIds: [startNode.id],
+			activeEncounterPokemonId: null,
+		});
+		const disconnectedNode = map.floors[2].nodes[0];
+
+		await expect(
+			context.useCase.execute('user-1', disconnectedNode.id),
+		).rejects.toBeInstanceOf(BadRequestException);
+		expect(context.pokemonRepository.findRandomBattleEncounter).not.toHaveBeenCalled();
+		expect(context.userMapRepository.advanceProgress).not.toHaveBeenCalled();
+		await context.close();
+	});
+
+	it('returns the saved encounter again when the current battle node is re-entered', async () => {
+		const context = await createUseCase({
+			currentNodeId: battleNode.id,
+			visitedNodeIds: [startNode.id, battleNode.id],
+			activeEncounterPokemonId: encounterPokemon.id,
+		});
+
+		const result = await context.useCase.execute('user-1', battleNode.id);
+
+		expect(result.encounter?.id).toBe(encounterPokemon.id);
+		expect(context.pokemonRepository.findRandomBattleEncounter).not.toHaveBeenCalled();
+		expect(context.pokemonRepository.findBattleEncounterById).toHaveBeenCalledWith(
+			encounterPokemon.id,
+		);
+		await context.close();
+	});
+});

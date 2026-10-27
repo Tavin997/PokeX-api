@@ -16,7 +16,7 @@ Implementado:
 - Geração de JWT no registro e login
 - Hash de senhas com bcryptjs
 - Criação de salas online
-- Geração sob demanda de mapas roguelike com caminhos conectados e chefe final
+- Campanha roguelike single-player por usuário, com mapa persistido, encontros e chefe final
 - Código de sala numérico e único
 - Handshake WebSocket com Socket.IO
 - Carga local dos dados dos 151 Pokémon da primeira geração
@@ -218,7 +218,8 @@ npx prisma generate
 Modelos atuais:
 
 - `User`: username, e-mail, hash da senha, experiência, nível e relações com Pokémon e Pokédex.
-- `Room`: código único, status e datas de criação/atualização.
+- `Room`: código único, status e datas de criação/atualização para partidas online.
+- `UserMapProgress`: mapa e progresso da campanha roguelike single-player, vinculados a um usuário.
 - `Pokemon`: dados da primeira geração, incluindo tipos, estatísticas e sprites frontal e traseiro.
 - `UserPokemon`: Pokémon capturados pelo usuário, nível, experiência e posição opcional na party.
 - `PokedexEntry`: estado de visto e capturado por usuário e espécie.
@@ -383,10 +384,20 @@ O código é gerado no backend, possui 6 dígitos e é único no banco.
 ### Gerar mapa roguelike
 
 ```http
-POST /api/rooms/map
+POST /api/game/map
+Authorization: Bearer <accessToken>
 ```
 
-Gera e retorna um mapa em JSON, sem salvar no banco. Cada chamada cria um mapa novo; como não há persistência, o frontend deve manter a resposta durante a run. Se os jogadores de uma mesma sala precisarem compartilhar o mapa, o frontend deve solicitar uma vez e distribuir a resposta aos participantes.
+Gera e salva uma campanha individual para o usuário autenticado. Chamadas posteriores retornam o mapa existente, permitindo retomar a mesma run. A rota não exige body nem participação ou código de sala.
+
+Para recuperar o mapa salvo:
+
+```http
+GET /api/game/map
+Authorization: Bearer <accessToken>
+```
+
+Retorna `404 Not Found` se o usuário ainda não tiver iniciado uma campanha.
 
 O mapa tem 12 camadas: início (`0`), dez camadas jogáveis (`1` a `10`) e chefe final (`11`). Cada camada jogável contém de duas a quatro casas. A primeira camada é de batalha; evento, loja e cura são garantidos no percurso; as demais casas são sorteadas com pesos maiores para batalha. Todas as conexões avançam exatamente uma camada, cada casa intermediária pode ser alcançada e tem pelo menos uma saída, e todos os caminhos chegam ao chefe.
 
@@ -433,6 +444,59 @@ Exemplo de resposta:
 ```
 
 O exemplo mostra apenas as duas primeiras camadas; a resposta real inclui todas as 12.
+
+#### Entrar em uma casa do mapa
+
+```http
+POST /api/game/map/nodes/{nodeId}/enter
+Authorization: Bearer <accessToken>
+```
+
+O progresso é vinculado exclusivamente ao usuário autenticado. A primeira casa visitada deve ser o início (`startNodeId`); depois, só é possível entrar em uma casa listada em `nextNodeIds` da casa atual. Casas já visitadas ou desconectadas retornam `400 Bad Request`. É necessário iniciar a campanha antes de entrar em uma casa.
+
+A resposta contém a casa selecionada e, quando ela é `BATTLE` ou `BOSS`, um encontro aleatório. O encontro permanece associado à casa caso a mesma chamada seja repetida:
+
+```json
+{
+  "mapId": "id-unico-do-mapa",
+  "node": {
+    "id": "floor-1-node-0",
+    "type": "BATTLE",
+    "x": 33,
+    "nextNodeIds": ["floor-2-node-0"]
+  },
+  "encounter": {
+    "id": 25,
+    "name": "pikachu",
+    "frontSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png",
+    "backSpriteUrl": "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/25.png",
+    "types": ["electric"],
+    "stats": [],
+    "moves": [
+      {
+        "id": 84,
+        "name": "thunder-shock",
+        "power": 40,
+        "accuracy": 100,
+        "pp": 30,
+        "type": "electric",
+        "damageClass": "special"
+      }
+    ]
+  }
+}
+```
+
+`encounter` é `null` para `START`, `EVENT`, `SHOP` e `HEAL`. Os dados dos ataques vêm dos movimentos vinculados ao Pokémon e incluem poder, precisão, PP, tipo e categoria de dano. A resolução da batalha e os efeitos das casas de evento/loja/cura ainda não são processados pelo backend.
+
+Para recuperar a posição e os caminhos disponíveis do usuário após reconectar:
+
+```http
+GET /api/game/map/progress
+Authorization: Bearer <accessToken>
+```
+
+Retorna `currentNodeId`, as casas visitadas em `visitedNodeIds` e os destinos conectados em `availableNodeIds`. Antes de entrar na casa inicial, `currentNodeId` é `null` e `availableNodeIds` contém somente `startNodeId`. O estado da campanha é independente das salas online.
 
 ### Pokémon iniciais
 
