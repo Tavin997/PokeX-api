@@ -1,16 +1,33 @@
-import { Prisma, UserMapProgress } from '@prisma/client';
+import { CampaignHistory, CampaignResult, Prisma, UserMapProgress } from '@prisma/client';
 import {
 	PokemonHealth,
 	UserPokemonWithPokemon,
 } from '../../../users/domain/repositories/users.repository';
 
+export type CampaignFinishResult = 'FINISHED' | 'NOT_FOUND' | 'NOT_COMPLETE';
+
 export abstract class UserMapRepository {
 	abstract findByUserId(userId: string): Promise<UserMapProgress | null>;
 
-	abstract createIfMissing(
+	abstract createFresh(
 		userId: string,
 		map: Prisma.InputJsonValue,
+		party: Prisma.InputJsonValue,
+		startedAt: Date,
+		expiresAt: Date,
 	): Promise<UserMapProgress>;
+
+	abstract finishCampaign(
+		userId: string,
+		result: CampaignResult,
+		finishedAt: Date,
+	): Promise<CampaignFinishResult>;
+
+	abstract findHistory(userId: string): Promise<CampaignHistory[]>;
+
+	abstract restorePartyHealth(userId: string): Promise<void>;
+
+	abstract deleteExpired(now: Date): Promise<number>;
 
 	abstract startProgress(userId: string, nodeId: string): Promise<boolean>;
 

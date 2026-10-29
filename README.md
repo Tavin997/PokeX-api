@@ -18,7 +18,7 @@ Implementado:
 - Geração de JWT no registro e login
 - Hash de senhas com bcryptjs
 - Criação de salas online
-- Campanha roguelike single-player por usuário, com mapa persistido, encontros e chefe final
+- Campanha roguelike single-player com progresso temporário e histórico de vitórias e abandonos
 - Código de sala numérico e único
 - Handshake WebSocket com Socket.IO
 - Carga local dos dados dos 151 Pokémon da primeira geração

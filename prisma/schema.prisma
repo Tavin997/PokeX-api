@@ -8,18 +8,19 @@ datasource db {
 }
 
 model User {
-  id           String            @id @default(uuid())
-  username     String            @unique
-  email        String            @unique
-  passwordHash String            @map("password_hash")
-  experience   Int               @default(0)
-  level        Int               @default(1)
-  pokemon      UserPokemon[]
-  pokedex      PokedexEntry[]
-  mapProgress  UserMapProgress?
+  id              String            @id @default(uuid())
+  username        String            @unique
+  email           String            @unique
+  passwordHash    String            @map("password_hash")
+  experience      Int               @default(0)
+  level           Int               @default(1)
+  pokemon         UserPokemon[]
+  pokedex         PokedexEntry[]
+  mapProgress     UserMapProgress?
+  campaignHistory CampaignHistory[]
   roomMemberships RoomMember[]
-  createdAt    DateTime          @default(now()) @map("created_at")
-  updatedAt    DateTime          @updatedAt @map("updated_at")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
 
   @@map("users")
 }
@@ -30,13 +31,19 @@ enum RoomStatus {
   FINISHED
 }
 
+enum CampaignResult {
+  VICTORY
+  ABANDONED
+  DEFEAT
+}
+
 model Room {
-  id          String       @id @default(uuid())
-  code        String       @unique
-  status      RoomStatus   @default(WAITING)
-  members     RoomMember[]
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
+  id        String       @id @default(uuid())
+  code      String       @unique
+  status    RoomStatus   @default(WAITING)
+  members   RoomMember[]
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
 
   @@map("rooms")
 }
@@ -80,12 +87,29 @@ model UserMapProgress {
   visitedNodeIds           String[] @default([]) @map("visited_node_ids")
   activeEncounterPokemonId Int?     @map("active_encounter_pokemon_id")
   activeBattleData         Json?    @map("active_battle_data")
+  partyData                Json     @default("[]") @map("party_data")
+  expiresAt                DateTime @map("expires_at")
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeEncounterPokemon   Pokemon? @relation("ActiveEncounterPokemon", fields: [activeEncounterPokemonId], references: [id], onDelete: SetNull)
   createdAt                DateTime @default(now()) @map("created_at")
   updatedAt                DateTime @updatedAt @map("updated_at")
 
+  @@index([expiresAt])
   @@map("user_map_progress")
+}
+
+model CampaignHistory {
+  id         String         @id @default(uuid())
+  userId     String         @map("user_id")
+  mapId      String         @map("map_id")
+  result     CampaignResult
+  partyData  Json           @map("party_data")
+  startedAt  DateTime       @map("started_at")
+  finishedAt DateTime       @map("finished_at")
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, finishedAt])
+  @@map("campaign_history")
 }
 
 model Move {

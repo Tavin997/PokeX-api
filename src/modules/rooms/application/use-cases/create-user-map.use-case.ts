@@ -1,11 +1,10 @@
-import {
-	Injectable,
-	InternalServerErrorException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { GenerateRoguelikeMapUseCase } from './generate-roguelike-map.use-case';
-import { isRoguelikeMap, RoguelikeMap } from '../../domain/entities/roguelike-map.entity';
+import { RoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import { UserMapRepository } from '../../domain/repositories/user-map.repository';
+
+const CAMPAIGN_TTL_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class CreateUserMapUseCase {
@@ -15,17 +14,41 @@ export class CreateUserMapUseCase {
 	) {}
 
 	async execute(userId: string): Promise<RoguelikeMap> {
-		let progress = await this.userMapRepository.findByUserId(userId);
-		if (!progress) {
-			const generatedMap = this.generateRoguelikeMapUseCase.execute();
-			const mapData = JSON.parse(JSON.stringify(generatedMap)) as Prisma.InputJsonValue;
-			progress = await this.userMapRepository.createIfMissing(userId, mapData);
-		}
-
-		if (!isRoguelikeMap(progress.mapData)) {
-			throw new InternalServerErrorException('O mapa salvo para esta campanha é inválido');
-		}
-
-		return progress.mapData;
+		const map = this.generateRoguelikeMapUseCase.execute();
+		const mapData = JSON.parse(JSON.stringify(map)) as Prisma.InputJsonValue;
+		await this.userMapRepository.restorePartyHealth(userId);
+		const party = await this.userMapRepository.findParty(userId);
+		const partyData = JSON.parse(
+			JSON.stringify(
+				party.map(({
+					id,
+					pokemonId,
+					inParty,
+					partySlot,
+					experience,
+					level,
+					currentHp,
+					pokemon,
+				}) => ({
+					id,
+					pokemonId,
+					inParty,
+					partySlot,
+					experience,
+					level,
+					currentHp,
+					pokemon,
+				})),
+			),
+		) as Prisma.InputJsonValue;
+		const startedAt = new Date();
+		await this.userMapRepository.createFresh(
+			userId,
+			mapData,
+			partyData,
+			startedAt,
+			new Date(startedAt.getTime() + CAMPAIGN_TTL_MS),
+		);
+		return map;
 	}
 }

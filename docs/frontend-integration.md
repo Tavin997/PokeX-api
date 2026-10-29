@@ -165,16 +165,70 @@ Password hashes are never returned.
 ## Single-player campaign
 
 Campaign state belongs to the authenticated user and is independent of online
-rooms.
+rooms. The server stores the active map and progress for up to 24 hours.
 
-1. Call `POST /game/map` to create the campaign map. Repeating this request
-   returns the same saved map.
-2. Call `GET /game/map/progress` to find available nodes. Before the run starts,
+Campaign lifecycle routes (all require the authenticated user's token):
+
+| Method | Route | Response |
+|---|---|---|
+| `POST` | `/api/game/map/complete` | `204`; records a victory after the final boss is defeated |
+| `POST` | `/api/game/map/abandon` | `204`; records an abandonment |
+| `POST` | `/api/game/map/defeat` | `204`; records a defeat when the party has no Pokémon able to battle |
+| `GET` | `/api/game/map/history` | `200`; returns the user's campaign history |
+| `GET` | `/api/game/map/pending` | `200`; indicates whether the user has an active campaign |
+
+1. Call `POST /game/map` to generate and store a new campaign map. Every call
+   generates a new map and resets any active campaign for that user.
+2. Call `GET /game/map/pending` to check whether the user has an active campaign.
+   The response is `{ "hasPendingProgress": true }` or
+   `{ "hasPendingProgress": false }`. Expired campaigns are not considered active.
+3. Call `GET /game/map/progress` to find available nodes. Before the run starts,
    `currentNodeId` is `null` and `availableNodeIds` contains `startNodeId`.
-3. Enter the start node, then use `availableNodeIds` to display valid next
+4. Enter the start node, then use `availableNodeIds` to display valid next
    choices.
-4. Call `GET /game/map` or `/game/map/progress` after a reload to restore the
-   saved run.
+5. `GET /game/map` and `/game/map/progress` can restore the active run after a
+   reload, but only until it expires 24 hours after creation.
+6. When the party has no Pokémon able to battle, call `POST /game/map/defeat` to
+  finish the campaign as a defeat; it returns `204 No Content`. After the user
+  defeats the final boss, call `POST /game/map/complete`. It also returns
+  `204 No Content` and deletes the map, node progress, and active encounter or
+  battle state. Starting a new map also replaces the old campaign.
+
+Expired campaigns are unavailable and are removed from storage automatically.
+If the user does not complete the run, its saved state is deleted after 24
+hours.
+
+`POST /game/map/complete` marks the active campaign as `VICTORY` and stores it in
+the authenticated user's history. `POST /game/map/abandon` marks it as
+`ABANDONED`. `POST /game/map/defeat` marks it as `DEFEAT`. These routes return
+`204 No Content`; if there is no active unexpired campaign, they return `404`.
+All three restore the current party to maximum HP. Starting a new map also
+restores the party and records any still-active campaign as abandoned.
+
+`GET /game/map/history` returns the authenticated user's campaigns, newest
+first. Each item includes its result, the party snapshot taken when the map
+started, and the finish date:
+
+```json
+[
+  {
+    "id": "<history-uuid>",
+    "mapId": "<map-uuid>",
+    "result": "VICTORY",
+    "party": [
+      {
+        "id": "<user-pokemon-uuid>",
+        "pokemonId": 1,
+        "level": 1,
+        "currentHp": 12,
+        "pokemon": { "id": 1, "name": "bulbasaur" }
+      }
+    ],
+    "startedAt": "<ISO date>",
+    "finishedAt": "<ISO date>"
+  }
+]
+```
 
 The generated map contains floors `0` through `11`: start, ten playable floors,
 then the boss. Nodes use types `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, or
