@@ -1,0 +1,332 @@
+import { Injectable } from '@nestjs/common';
+import { CampaignHistory, CampaignResult, Prisma, UserMapProgress } from '@prisma/client';
+import { PrismaService } from '../../../../database/prisma/prisma.service';
+import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
+import {
+	PokemonHealth,
+	UserPokemonWithPokemon,
+} from '../../../users/domain/repositories/users.repository';
+import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
+import {
+	CampaignFinishResult,
+	UserMapRepository,
+} from '../../domain/repositories/user-map.repository';
+
+class CampaignUpdateRejectedError extends Error {}
+
+@Injectable()
+export class PrismaUserMapRepository implements UserMapRepository {
+	constructor(private readonly prisma: PrismaService) {}
+
+	findByUserId(userId: string): Promise<UserMapProgress | null> {
+		return this.prisma.userMapProgress.findFirst({
+			where: { userId, expiresAt: { gt: new Date() } },
+		});
+	}
+
+	createFresh(
+		userId: string,
+		map: Prisma.InputJsonValue,
+		party: Prisma.InputJsonValue,
+		startedAt: Date,
+		expiresAt: Date,
+	): Promise<UserMapProgress> {
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			const existing = await transaction.userMapProgress.findUnique({ where: { userId } });
+			if (existing && existing.expiresAt > new Date()) {
+				await transaction.campaignHistory.create({
+					data: {
+						userId,
+						mapId: this.getMapId(existing.mapData),
+						result: 'ABANDONED',
+						partyData: this.toInputJson(existing.partyData),
+						startedAt: existing.createdAt,
+						finishedAt: startedAt,
+					},
+				});
+			}
+
+			return transaction.userMapProgress.upsert({
+				where: { userId },
+				create: { userId, mapData: map, partyData: party, createdAt: startedAt, expiresAt },
+				update: {
+					mapData: map,
+					partyData: party,
+					createdAt: startedAt,
+					expiresAt,
+					currentNodeId: null,
+					visitedNodeIds: [],
+					activeEncounterPokemonId: null,
+					activeBattleData: Prisma.DbNull,
+				},
+			});
+		});
+	}
+
+	async finishCampaign(
+		userId: string,
+		result: CampaignResult,
+		finishedAt: Date,
+	): Promise<CampaignFinishResult> {
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			await transaction.$queryRaw`SELECT id FROM user_map_progress WHERE user_id = ${userId} FOR UPDATE`;
+			const progress = await transaction.userMapProgress.findUnique({ where: { userId } });
+			if (!progress || progress.expiresAt <= new Date()) {
+				return 'NOT_FOUND';
+			}
+			if (!isRoguelikeMap(progress.mapData)) {
+				throw new Error('O mapa salvo para esta campanha é inválido');
+			}
+			const map = progress.mapData;
+			const bossNode = map.floors
+				.flatMap(({ nodes }) => nodes)
+				.find(({ id }) => id === map.bossNodeId);
+			if (
+				result === 'VICTORY' &&
+				(!bossNode ||
+					bossNode.type !== 'BOSS' ||
+					progress.currentNodeId !== map.bossNodeId ||
+					progress.activeEncounterPokemonId !== null ||
+					progress.activeBattleData !== null)
+			) {
+				return 'NOT_COMPLETE';
+			}
+
+			await transaction.campaignHistory.create({
+				data: {
+					userId,
+					mapId: this.getMapId(progress.mapData),
+					result,
+					partyData: this.toInputJson(progress.partyData),
+					startedAt: progress.createdAt,
+					finishedAt,
+				},
+			});
+			await this.healParty(transaction, userId);
+			await transaction.userMapProgress.delete({ where: { userId } });
+			return 'FINISHED';
+		});
+	}
+
+	findHistory(userId: string): Promise<CampaignHistory[]> {
+		return this.prisma.campaignHistory.findMany({
+			where: { userId },
+			orderBy: { finishedAt: 'desc' },
+		});
+	}
+
+	async restorePartyHealth(userId: string): Promise<void> {
+		await this.prisma.$transaction((transaction) => this.healParty(transaction, userId));
+	}
+
+	async deleteExpired(now: Date): Promise<number> {
+		const result = await this.prisma.userMapProgress.deleteMany({
+			where: { expiresAt: { lte: now } },
+		});
+		return result.count;
+	}
+
+	async startProgress(userId: string, nodeId: string): Promise<boolean> {
+		const result = await this.prisma.userMapProgress.updateMany({
+			where: { userId, currentNodeId: null, expiresAt: { gt: new Date() } },
+			data: { currentNodeId: nodeId, visitedNodeIds: [nodeId] },
+		});
+		return result.count > 0;
+	}
+
+	async advanceProgress(
+		userId: string,
+		expectedCurrentNodeId: string,
+		nodeId: string,
+		visitedNodeIds: string[],
+		encounterPokemonId: number | null,
+		healParty: boolean,
+	): Promise<boolean> {
+		return this.prisma.$transaction(async (transaction) => {
+			const result = await transaction.userMapProgress.updateMany({
+				where: {
+					userId,
+					currentNodeId: expectedCurrentNodeId,
+					expiresAt: { gt: new Date() },
+				},
+				data: {
+					currentNodeId: nodeId,
+					visitedNodeIds,
+					activeEncounterPokemonId: encounterPokemonId,
+					activeBattleData: Prisma.DbNull,
+				},
+			});
+			if (result.count === 0) {
+				return false;
+			}
+			if (healParty) {
+				const party = await transaction.userPokemon.findMany({
+					where: { userId, inParty: true },
+					include: { pokemon: { select: { stats: true } } },
+				});
+				for (const pokemon of party) {
+					await transaction.userPokemon.update({
+						where: { id: pokemon.id },
+						data: {
+							currentHp: calculateMaxHp(pokemon.pokemon.stats, pokemon.level),
+						},
+					});
+				}
+			}
+			return true;
+		});
+	}
+
+	findPartyPokemon(userId: string, userPokemonId: string): Promise<PokemonHealth | null> {
+		return this.prisma.userPokemon.findFirst({
+			where: { userId, id: userPokemonId, inParty: true },
+			include: { pokemon: true },
+		});
+	}
+
+	findParty(userId: string): Promise<UserPokemonWithPokemon[]> {
+		return this.prisma.userPokemon.findMany({
+			where: { userId, inParty: true },
+			include: { pokemon: true },
+			orderBy: { partySlot: 'asc' },
+		});
+	}
+
+	async startBattle(
+		userId: string,
+		battleState: Prisma.InputJsonValue,
+		playerPokemonId: string,
+		playerCurrentHp: number,
+	): Promise<boolean> {
+		try {
+			return await this.prisma.$transaction(async (transaction) => {
+				await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+				const player = await transaction.userPokemon.updateMany({
+					where: { id: playerPokemonId, userId, inParty: true },
+					data: { currentHp: playerCurrentHp },
+				});
+				if (player.count !== 1) {
+					return false;
+				}
+				const progress = await transaction.userMapProgress.updateMany({
+					where: {
+						userId,
+						activeEncounterPokemonId: { not: null },
+						activeBattleData: { equals: Prisma.DbNull },
+						expiresAt: { gt: new Date() },
+					},
+					data: { activeBattleData: battleState },
+				});
+				if (progress.count !== 1) {
+					throw new CampaignUpdateRejectedError();
+				}
+				return true;
+			});
+		} catch (error) {
+			if (error instanceof CampaignUpdateRejectedError) {
+				return false;
+			}
+			throw error;
+		}
+	}
+
+	async updateBattle(
+		userId: string,
+		expectedTurn: number,
+		battleState: Prisma.InputJsonValue | null,
+		pokemonId: string,
+		currentHp: number,
+	): Promise<boolean> {
+		try {
+			return await this.prisma.$transaction(async (transaction) => {
+				await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+				await transaction.$queryRaw`
+					SELECT id FROM user_map_progress WHERE user_id = ${userId} FOR UPDATE
+				`;
+				const progress = await transaction.userMapProgress.findUnique({ where: { userId } });
+				if (
+					!progress ||
+					progress.expiresAt <= new Date() ||
+					!this.hasExpectedTurn(progress.activeBattleData, expectedTurn)
+				) {
+					return false;
+				}
+
+				const player = await transaction.userPokemon.updateMany({
+					where: { id: pokemonId, userId, inParty: true },
+					data: { currentHp },
+				});
+				if (player.count !== 1) {
+					return false;
+				}
+				const updated = await transaction.userMapProgress.updateMany({
+					where: { userId, expiresAt: { gt: new Date() } },
+					data: {
+						activeBattleData: battleState ?? Prisma.DbNull,
+						...(battleState === null
+							? { activeEncounterPokemonId: null }
+							: {}),
+					},
+				});
+				if (updated.count !== 1) {
+					throw new CampaignUpdateRejectedError();
+				}
+				return true;
+			});
+		} catch (error) {
+			if (error instanceof CampaignUpdateRejectedError) {
+				return false;
+			}
+			throw error;
+		}
+	}
+
+	private hasExpectedTurn(value: Prisma.JsonValue | null, expectedTurn: number): boolean {
+		return (
+			typeof value === 'object' &&
+			value !== null &&
+			!Array.isArray(value) &&
+			'turn' in value &&
+			value.turn === expectedTurn
+		);
+	}
+
+	private getMapId(mapData: Prisma.JsonValue): string {
+		if (
+			typeof mapData !== 'object' ||
+			mapData === null ||
+			Array.isArray(mapData) ||
+			!('mapId' in mapData) ||
+			typeof mapData.mapId !== 'string'
+		) {
+			throw new Error('O mapa salvo para esta campanha não possui um identificador válido');
+		}
+		return mapData.mapId;
+	}
+
+	private toInputJson(
+		value: Prisma.JsonValue,
+	): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+		return value === null ? Prisma.JsonNull : value;
+	}
+
+	private async healParty(
+		transaction: Prisma.TransactionClient,
+		userId: string,
+	): Promise<void> {
+		const party = await transaction.userPokemon.findMany({
+			where: { userId, inParty: true },
+			include: { pokemon: { select: { stats: true } } },
+		});
+		for (const pokemon of party) {
+			await transaction.userPokemon.update({
+				where: { id: pokemon.id },
+				data: {
+					currentHp: calculateMaxHp(pokemon.pokemon.stats, pokemon.level),
+				},
+			});
+		}
+	}
+}

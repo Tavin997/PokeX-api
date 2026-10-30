@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 
+export const STARTER_POKEMON_IDS = [1, 4, 7] as const;
+
 export type BasicPokemon = {
 	id: number;
 	name: string;
@@ -9,8 +11,16 @@ export type BasicPokemon = {
 	stats: Prisma.JsonValue;
 };
 
+export type PokemonBattleEncounter = Prisma.PokemonGetPayload<{
+	include: { moves: { include: { move: true } } };
+}>;
+
 export abstract class PokemonRepository {
 	abstract findById(id: number): Promise<BasicPokemon | null>;
 
-	abstract findRandomStarters(quantity: number): Promise<BasicPokemon[]>;
+	abstract findStarters(): Promise<BasicPokemon[]>;
+
+	abstract findRandomBattleEncounter(): Promise<PokemonBattleEncounter | null>;
+
+	abstract findBattleEncounterById(id: number): Promise<PokemonBattleEncounter | null>;
 }

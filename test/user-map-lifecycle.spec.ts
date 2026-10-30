@@ -1,0 +1,447 @@
+import { BadRequestException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { PrismaService } from '../src/database/prisma/prisma.service';
+import { AbandonUserMapUseCase } from '../src/modules/rooms/application/use-cases/abandon-user-map.use-case';
+import { CompleteUserMapUseCase } from '../src/modules/rooms/application/use-cases/complete-user-map.use-case';
+import { DefeatUserMapUseCase } from '../src/modules/rooms/application/use-cases/defeat-user-map.use-case';
+import { CreateUserMapUseCase } from '../src/modules/rooms/application/use-cases/create-user-map.use-case';
+import { GenerateRoguelikeMapUseCase } from '../src/modules/rooms/application/use-cases/generate-roguelike-map.use-case';
+import { PrismaUserMapRepository } from '../src/modules/rooms/infrastructure/repositories/prisma-user-map.repository';
+import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user-map.repository';
+
+describe('campaign map lifecycle', () => {
+	it('generates and stores a fresh map with a 24-hour expiration on every start', async () => {
+		const map = new GenerateRoguelikeMapUseCase().execute();
+		const createFresh = jest.fn().mockResolvedValue({});
+		const findParty = jest.fn().mockResolvedValue([{ id: 'party-pokemon' }]);
+		const restorePartyHealth = jest.fn().mockResolvedValue(undefined);
+		const generator = { execute: jest.fn().mockReturnValue(map) };
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				CreateUserMapUseCase,
+				{ provide: GenerateRoguelikeMapUseCase, useValue: generator },
+				{
+					provide: UserMapRepository,
+					useValue: { createFresh, findParty, restorePartyHealth },
+				},
+			],
+		}).compile();
+		const useCase = moduleRef.get(CreateUserMapUseCase);
+		const before = Date.now();
+
+		await expect(useCase.execute('user-1')).resolves.toEqual(map);
+		await useCase.execute('user-1');
+
+		expect(generator.execute).toHaveBeenCalledTimes(2);
+		expect(restorePartyHealth).toHaveBeenCalledTimes(2);
+		expect(createFresh).toHaveBeenCalledTimes(2);
+		const [, savedMap, partyData, startedAt, expiresAt] = createFresh.mock.calls[0];
+		expect(savedMap).toEqual(map);
+		expect(partyData).toEqual([{ id: 'party-pokemon' }]);
+		expect(startedAt.getTime()).toBeGreaterThanOrEqual(before);
+		expect(expiresAt.getTime()).toBe(startedAt.getTime() + 24 * 60 * 60 * 1000);
+		await moduleRef.close();
+	});
+
+	it('marks the active campaign as a victory when completed', async () => {
+		const finishCampaign = jest.fn().mockResolvedValue('FINISHED');
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				CompleteUserMapUseCase,
+				{ provide: UserMapRepository, useValue: { finishCampaign } },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(CompleteUserMapUseCase).execute('user-1'),
+		).resolves.toBeUndefined();
+		expect(finishCampaign).toHaveBeenCalledWith('user-1', 'VICTORY', expect.any(Date));
+		await moduleRef.close();
+	});
+
+	it('rejects victory while the final boss is not defeated', async () => {
+		const finishCampaign = jest.fn().mockResolvedValue('NOT_COMPLETE');
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				CompleteUserMapUseCase,
+				{ provide: UserMapRepository, useValue: { finishCampaign } },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(CompleteUserMapUseCase).execute('user-1'),
+		).rejects.toBeInstanceOf(BadRequestException);
+		await moduleRef.close();
+	});
+
+	it('marks the active campaign as abandoned when abandoned', async () => {
+		const finishCampaign = jest.fn().mockResolvedValue('FINISHED');
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				AbandonUserMapUseCase,
+				{ provide: UserMapRepository, useValue: { finishCampaign } },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(AbandonUserMapUseCase).execute('user-1'),
+		).resolves.toBeUndefined();
+		expect(finishCampaign).toHaveBeenCalledWith('user-1', 'ABANDONED', expect.any(Date));
+		await moduleRef.close();
+	});
+
+	it('marks the active campaign as a defeat when the party is defeated', async () => {
+		const finishCampaign = jest.fn().mockResolvedValue('FINISHED');
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				DefeatUserMapUseCase,
+				{ provide: UserMapRepository, useValue: { finishCampaign } },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(DefeatUserMapUseCase).execute('user-1'),
+		).resolves.toBeUndefined();
+		expect(finishCampaign).toHaveBeenCalledWith('user-1', 'DEFEAT', expect.any(Date));
+		await moduleRef.close();
+	});
+
+	it('replaces map and progress state and stores the expiration timestamp', async () => {
+		const upsert = jest.fn().mockResolvedValue({});
+		const findUnique = jest.fn().mockResolvedValue(null);
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: { findUnique, upsert },
+		};
+		const prisma = {
+			$transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
+				callback(transaction),
+			),
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{ provide: PrismaService, useValue: prisma },
+			],
+		}).compile();
+		const map = { mapId: 'new-map' };
+		const party = [{ id: 'pokemon-1' }];
+		const startedAt = new Date();
+		const expiresAt = new Date(startedAt.getTime() + 24 * 60 * 60 * 1000);
+
+		await moduleRef.get(PrismaUserMapRepository).createFresh(
+			'user-1',
+			map,
+			party,
+			startedAt,
+			expiresAt,
+		);
+
+		expect(upsert).toHaveBeenCalledWith({
+			where: { userId: 'user-1' },
+			create: {
+				userId: 'user-1',
+				mapData: map,
+				partyData: party,
+				createdAt: startedAt,
+				expiresAt,
+			},
+			update: {
+				mapData: map,
+				partyData: party,
+				createdAt: startedAt,
+				expiresAt,
+				currentNodeId: null,
+				visitedNodeIds: [],
+				activeEncounterPokemonId: null,
+				activeBattleData: expect.anything(),
+			},
+		});
+		await moduleRef.close();
+	});
+
+	it('records an active campaign as abandoned when a new map replaces it', async () => {
+		const previousMap = {
+			mapId: 'old-map',
+			startNodeId: 'start',
+			bossNodeId: 'boss',
+			floors: [],
+		};
+		const existing = {
+			mapData: previousMap,
+			partyData: [{ id: 'previous-party-pokemon' }],
+			createdAt: new Date(Date.now() - 60_000),
+			expiresAt: new Date(Date.now() + 60_000),
+		};
+		const createHistory = jest.fn().mockResolvedValue({});
+		const upsert = jest.fn().mockResolvedValue({});
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue(existing),
+				upsert,
+			},
+			campaignHistory: { create: createHistory },
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await moduleRef.get(PrismaUserMapRepository).createFresh(
+			'user-1',
+			{ mapId: 'new-map' },
+			[],
+			new Date(),
+			new Date(Date.now() + 24 * 60 * 60 * 1000),
+		);
+
+		expect(createHistory).toHaveBeenCalledWith({
+			data: expect.objectContaining({
+				userId: 'user-1',
+				mapId: 'old-map',
+				result: 'ABANDONED',
+				partyData: existing.partyData,
+				startedAt: existing.createdAt,
+				finishedAt: expect.any(Date),
+			}),
+		});
+		expect(upsert).toHaveBeenCalled();
+		await moduleRef.close();
+	});
+
+	it('does not return expired campaigns and removes expired records', async () => {
+		const findFirst = jest.fn().mockResolvedValue(null);
+		const deleteMany = jest.fn().mockResolvedValue({ count: 2 });
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: { userMapProgress: { findFirst, deleteMany } },
+				},
+			],
+		}).compile();
+		const repository = moduleRef.get(PrismaUserMapRepository);
+		const before = Date.now();
+
+		await expect(repository.findByUserId('user-1')).resolves.toBeNull();
+		const readFilter = findFirst.mock.calls[0][0].where;
+		expect(readFilter.userId).toBe('user-1');
+		expect(readFilter.expiresAt.gt.getTime()).toBeGreaterThanOrEqual(before);
+		await expect(repository.deleteExpired(new Date())).resolves.toBe(2);
+		expect(deleteMany).toHaveBeenCalledWith({
+			where: { expiresAt: { lte: expect.any(Date) } },
+		});
+		await moduleRef.close();
+	});
+
+	it('restores all party Pokémon to max HP before a new campaign', async () => {
+		const update = jest.fn().mockResolvedValue({});
+		const transaction = {
+			userPokemon: {
+				findMany: jest.fn().mockResolvedValue([
+					{
+						id: 'fainted-pokemon',
+						level: 1,
+						pokemon: { stats: [{ name: 'hp', baseStat: 45 }] },
+					},
+					{
+						id: 'healthy-pokemon',
+						level: 5,
+						pokemon: { stats: [{ name: 'hp', baseStat: 50 }] },
+					},
+				]),
+				update,
+			},
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await moduleRef.get(PrismaUserMapRepository).restorePartyHealth('user-1');
+
+		expect(transaction.userPokemon.findMany).toHaveBeenCalledWith({
+			where: { userId: 'user-1', inParty: true },
+			include: { pokemon: { select: { stats: true } } },
+		});
+		expect(update).toHaveBeenNthCalledWith(1, {
+			where: { id: 'fainted-pokemon' },
+			data: { currentHp: 11 },
+		});
+		expect(update).toHaveBeenNthCalledWith(2, {
+			where: { id: 'healthy-pokemon' },
+			data: { currentHp: 20 },
+		});
+		await moduleRef.close();
+	});
+
+	it('stores the victory history with its party and removes the active campaign atomically', async () => {
+		const map = {
+			mapId: 'map-1',
+			startNodeId: 'start',
+			bossNodeId: 'boss',
+			floors: [
+				{ index: 0, nodes: [{ id: 'start', type: 'START', x: 50, nextNodeIds: [] }] },
+				{ index: 1, nodes: [{ id: 'boss', type: 'BOSS', x: 50, nextNodeIds: [] }] },
+			],
+		};
+		const party = [{ id: 'party-pokemon-1' }];
+		const progress = {
+			mapData: map,
+			partyData: party,
+			currentNodeId: 'boss',
+			activeEncounterPokemonId: null,
+			activeBattleData: null,
+			createdAt: new Date(Date.now() - 60_000),
+			expiresAt: new Date(Date.now() + 60_000),
+		};
+		const create = jest.fn().mockResolvedValue({});
+		const deleteProgress = jest.fn().mockResolvedValue({});
+		const updatePokemon = jest.fn().mockResolvedValue({});
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue(progress),
+				delete: deleteProgress,
+			},
+			campaignHistory: { create },
+			userPokemon: {
+				findMany: jest.fn().mockResolvedValue([
+					{
+						id: 'party-pokemon-1',
+						level: 1,
+						pokemon: { stats: [{ name: 'hp', baseStat: 45 }] },
+					},
+				]),
+				update: updatePokemon,
+			},
+		};
+		const prisma = {
+			$transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
+				callback(transaction),
+			),
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{ provide: PrismaService, useValue: prisma },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).finishCampaign(
+				'user-1',
+				'VICTORY',
+				new Date(),
+			),
+		).resolves.toBe('FINISHED');
+		expect(create).toHaveBeenCalledWith({
+			data: {
+				userId: 'user-1',
+				mapId: 'map-1',
+				result: 'VICTORY',
+				partyData: party,
+				startedAt: expect.any(Date),
+				finishedAt: expect.any(Date),
+			},
+		});
+		expect(deleteProgress).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
+		expect(updatePokemon).toHaveBeenCalledWith({
+			where: { id: 'party-pokemon-1' },
+			data: { currentHp: 11 },
+		});
+		await moduleRef.close();
+	});
+
+	it('does not count an unfinished campaign as a victory', async () => {
+		const progress = {
+			mapData: {
+				mapId: 'map-1',
+				startNodeId: 'start',
+				bossNodeId: 'boss',
+				floors: [
+					{ index: 0, nodes: [{ id: 'start', type: 'START', x: 50, nextNodeIds: [] }] },
+					{ index: 1, nodes: [{ id: 'boss', type: 'BOSS', x: 50, nextNodeIds: [] }] },
+				],
+			},
+			partyData: [],
+			currentNodeId: 'start',
+			activeEncounterPokemonId: null,
+			activeBattleData: null,
+			createdAt: new Date(Date.now() - 60_000),
+			expiresAt: new Date(Date.now() + 60_000),
+		};
+		const create = jest.fn();
+		const deleteProgress = jest.fn();
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue(progress),
+				delete: deleteProgress,
+			},
+			campaignHistory: { create },
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).finishCampaign(
+				'user-1',
+				'VICTORY',
+				new Date(),
+			),
+		).resolves.toBe('NOT_COMPLETE');
+		expect(create).not.toHaveBeenCalled();
+		expect(deleteProgress).not.toHaveBeenCalled();
+		await moduleRef.close();
+	});
+
+	it('lists only the authenticated user history, newest first', async () => {
+		const findMany = jest.fn().mockResolvedValue([]);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: { campaignHistory: { findMany } },
+				},
+			],
+		}).compile();
+
+		await moduleRef.get(PrismaUserMapRepository).findHistory('user-1');
+
+		expect(findMany).toHaveBeenCalledWith({
+			where: { userId: 'user-1' },
+			orderBy: { finishedAt: 'desc' },
+		});
+		await moduleRef.close();
+	});
+});

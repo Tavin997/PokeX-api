@@ -1,8 +1,10 @@
 import {
 	Body,
 	Controller,
+	Delete,
 	Get,
 	Param,
+	ParseIntPipe,
 	Post,
 	Req,
 	UseGuards,
@@ -10,6 +12,8 @@ import {
 import { AddPokemonToPartyUseCase } from '../../application/use-cases/add-pokemon-to-party.use-case';
 import { AssignStarterPokemonUseCase } from '../../application/use-cases/assign-starter-pokemon.use-case';
 import { CapturePokemonUseCase } from '../../application/use-cases/capture-pokemon.use-case';
+import { GetUserPartyUseCase } from '../../application/use-cases/get-user-party.use-case';
+import { RemovePokemonFromPartyUseCase } from '../../application/use-cases/remove-pokemon-from-party.use-case';
 import { GetUserPokemonUseCase } from '../../application/use-cases/get-user-pokemon.use-case';
 import { GetUserPokedexUseCase } from '../../application/use-cases/get-user-pokedex.use-case';
 import { GetUserProfileUseCase } from '../../application/use-cases/get-user-profile.use-case';
@@ -21,10 +25,12 @@ export class UsersController {
 	constructor(
 		private readonly assignStarterPokemonUseCase: AssignStarterPokemonUseCase,
 		private readonly getUserPokemonUseCase: GetUserPokemonUseCase,
+		private readonly getUserPartyUseCase: GetUserPartyUseCase,
 		private readonly getUserProfileUseCase: GetUserProfileUseCase,
 		private readonly getUserPokedexUseCase: GetUserPokedexUseCase,
 		private readonly capturePokemonUseCase: CapturePokemonUseCase,
 		private readonly addPokemonToPartyUseCase: AddPokemonToPartyUseCase,
+		private readonly removePokemonFromPartyUseCase: RemovePokemonFromPartyUseCase,
 	) {}
 
 	@Get()
@@ -33,16 +39,16 @@ export class UsersController {
 		return this.getUserProfileUseCase.execute(request.user.sub);
 	}
 
-	@Get('profile')
-	@UseGuards(JwtAuthGuard)
-	getProfileAlias(@Req() request: { user: AuthenticatedUser }) {
-		return this.getUserProfileUseCase.execute(request.user.sub);
-	}
-
 	@Get('pokemon')
 	@UseGuards(JwtAuthGuard)
 	getPokemon(@Req() request: { user: AuthenticatedUser }) {
 		return this.getUserPokemonUseCase.execute(request.user.sub);
+	}
+
+	@Get('party')
+	@UseGuards(JwtAuthGuard)
+	getParty(@Req() request: { user: AuthenticatedUser }) {
+		return this.getUserPartyUseCase.execute(request.user.sub);
 	}
 
 	@Get('pokedex')
@@ -55,9 +61,9 @@ export class UsersController {
 	@UseGuards(JwtAuthGuard)
 	capturePokemon(
 		@Req() request: { user: AuthenticatedUser },
-		@Param('pokemonId') pokemonId: string,
+		@Param('pokemonId', ParseIntPipe) pokemonId: number,
 	) {
-		return this.capturePokemonUseCase.execute(request.user.sub, Number(pokemonId));
+		return this.capturePokemonUseCase.execute(request.user.sub, pokemonId);
 	}
 
 	@Post('party/:userPokemonId')
@@ -67,6 +73,15 @@ export class UsersController {
 		@Param('userPokemonId') userPokemonId: string,
 	) {
 		return this.addPokemonToPartyUseCase.execute(request.user.sub, userPokemonId);
+	}
+
+	@Delete('party/:userPokemonId')
+	@UseGuards(JwtAuthGuard)
+	removePokemonFromParty(
+		@Req() request: { user: AuthenticatedUser },
+		@Param('userPokemonId') userPokemonId: string,
+	) {
+		return this.removePokemonFromPartyUseCase.execute(request.user.sub, userPokemonId);
 	}
 
 	@Post('starter-pokemon')

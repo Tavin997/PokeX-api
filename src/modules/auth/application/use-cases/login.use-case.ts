@@ -1,8 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { compare } from 'bcryptjs';
-import { User } from '@prisma/client';
 import { UserRepository } from '../../domain/repositories/user.repository';
+import {
+	AuthResponseDto,
+	AuthUserDto,
+} from '../../presentation/dto/auth-response.dto';
 
 export interface LoginInput {
 	username?: string;
@@ -10,10 +13,7 @@ export interface LoginInput {
 	password: string;
 }
 
-export type LoginOutput = {
-	accessToken: string;
-	user: Omit<User, 'passwordHash'>;
-};
+export type LoginOutput = AuthResponseDto;
 
 @Injectable()
 export class LoginUseCase {
@@ -34,13 +34,13 @@ export class LoginUseCase {
 		}
 
 		const { passwordHash: _passwordHash, ...safeUser } = user;
-		return {
-			accessToken: await this.jwtService.signAsync({
-				sub: user.id,
-				username: user.username,
-				email: user.email,
-			}),
-			user: safeUser,
-		};
+		const response = new AuthResponseDto();
+		response.accessToken = await this.jwtService.signAsync({
+			sub: user.id,
+			username: user.username,
+			email: user.email,
+		});
+		response.user = Object.assign(new AuthUserDto(), safeUser);
+		return response;
 	}
 }

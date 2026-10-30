@@ -1,0 +1,40 @@
+export type BattleStatus = 'ACTIVE' | 'PLAYER_FAINTED';
+
+export interface ActiveBattle {
+	status: BattleStatus;
+	turn: number;
+	playerUserPokemonId: string;
+	enemyPokemonId: number;
+	enemyLevel: number;
+	enemyCurrentHp: number;
+	enemyMaxHp: number;
+	playerMovePp: Record<string, number>;
+	enemyMovePp: Record<string, number>;
+}
+
+export function isActiveBattle(value: unknown): value is ActiveBattle {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		return false;
+	}
+	const battle = value as Record<string, unknown>;
+	return (
+		(battle.status === 'ACTIVE' || battle.status === 'PLAYER_FAINTED') &&
+		typeof battle.turn === 'number' &&
+		typeof battle.playerUserPokemonId === 'string' &&
+		typeof battle.enemyPokemonId === 'number' &&
+		typeof battle.enemyLevel === 'number' &&
+		typeof battle.enemyCurrentHp === 'number' &&
+		typeof battle.enemyMaxHp === 'number' &&
+		isPpRecord(battle.playerMovePp) &&
+		isPpRecord(battle.enemyMovePp)
+	);
+}
+
+function isPpRecord(value: unknown): value is Record<string, number> {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		!Array.isArray(value) &&
+		Object.values(value).every((pp) => typeof pp === 'number' && pp >= 0)
+	);
+}

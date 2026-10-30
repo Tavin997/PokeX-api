@@ -1,14 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, User } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { UsersRepository } from '../../domain/repositories/users.repository';
-
-export type UserProfile = Omit<User, 'passwordHash'>;
+import { UserProfileDto } from '../../presentation/dto/user-profile.dto';
 
 @Injectable()
 export class GetUserProfileUseCase {
 	constructor(private readonly usersRepository: UsersRepository) {}
 
-	async execute(userId: string): Promise<UserProfile> {
+	async execute(userId: string): Promise<UserProfileDto> {
 		try {
 			const user = await this.usersRepository.findById(userId);
 
@@ -17,7 +16,7 @@ export class GetUserProfileUseCase {
 			}
 
 			const { passwordHash: _passwordHash, ...safeUser } = user;
-			return safeUser;
+			return Object.assign(new UserProfileDto(), safeUser);
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
 				throw new NotFoundException('Usuário não encontrado');

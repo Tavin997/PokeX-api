@@ -1,0 +1,164 @@
+import {
+	BadRequestException,
+	ConflictException,
+	Injectable,
+	InternalServerErrorException,
+	NotFoundException,
+} from '@nestjs/common';
+import { PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
+import { UserMapRepository } from '../../domain/repositories/user-map.repository';
+import {
+	isRoguelikeMap,
+	MapNode,
+	RoguelikeMap,
+} from '../../domain/entities/roguelike-map.entity';
+
+interface BattleMoveResponse {
+	id: number;
+	name: string;
+	power: number | null;
+	accuracy: number | null;
+	pp: number | null;
+	type: string;
+	damageClass: string;
+}
+
+interface BattlePokemonResponse {
+	id: number;
+	name: string;
+	frontSpriteUrl: string | null;
+	backSpriteUrl: string | null;
+	types: unknown;
+	stats: unknown;
+	moves: BattleMoveResponse[];
+}
+
+export interface EnterMapNodeResponse {
+	mapId: string;
+	node: MapNode;
+	encounter: BattlePokemonResponse | null;
+}
+
+@Injectable()
+export class EnterMapNodeUseCase {
+	constructor(
+		private readonly userMapRepository: UserMapRepository,
+		private readonly pokemonRepository: PokemonRepository,
+	) {}
+
+	async execute(
+		userId: string,
+		nodeId: string,
+	): Promise<EnterMapNodeResponse> {
+		const progress = await this.userMapRepository.findByUserId(userId);
+		if (!progress) {
+			throw new NotFoundException('A campanha ainda não foi iniciada');
+		}
+		if (!isRoguelikeMap(progress.mapData)) {
+			throw new InternalServerErrorException('O mapa salvo para esta campanha é inválido');
+		}
+		const map = progress.mapData;
+		const node = this.findNode(map, nodeId);
+		if (!node) {
+			throw new NotFoundException('Casa não encontrada neste mapa');
+		}
+
+		if (progress.currentNodeId === null) {
+			if (node.id !== map.startNodeId) {
+				throw new BadRequestException('A jornada deve começar pela casa inicial');
+			}
+
+			const started = await this.userMapRepository.startProgress(userId, node.id);
+			if (!started) {
+				throw new ConflictException('O progresso do mapa foi atualizado em outra requisição');
+			}
+			return { mapId: map.mapId, node, encounter: null };
+		}
+
+		if (progress.currentNodeId === node.id) {
+			const encounter = progress.activeEncounterPokemonId === null
+				? null
+				: await this.findEncounter(progress.activeEncounterPokemonId);
+			return { mapId: map.mapId, node, encounter };
+		}
+
+		if (progress.activeBattleData !== null || progress.activeEncounterPokemonId !== null) {
+			throw new BadRequestException('Conclua o encontro atual antes de avançar no mapa');
+		}
+
+		if (progress.visitedNodeIds.includes(node.id)) {
+			throw new BadRequestException('Esta casa já foi visitada');
+		}
+
+		const currentNode = this.findNode(map, progress.currentNodeId);
+		if (!currentNode?.nextNodeIds.includes(node.id)) {
+			throw new BadRequestException('A casa selecionada não está conectada à posição atual');
+		}
+
+		const encounter = node.type === 'BATTLE' || node.type === 'BOSS'
+			? await this.getRandomEncounter()
+			: null;
+
+		const updated = await this.userMapRepository.advanceProgress(
+			userId,
+			progress.currentNodeId,
+			node.id,
+			[...progress.visitedNodeIds, node.id],
+			encounter?.id ?? null,
+			node.type === 'HEAL',
+		);
+		if (!updated) {
+			throw new ConflictException('O progresso do mapa foi atualizado em outra requisição');
+		}
+
+		return { mapId: map.mapId, node, encounter };
+	}
+
+	private findNode(map: RoguelikeMap, nodeId: string): MapNode | undefined {
+		return map.floors.flatMap((floor) => floor.nodes).find((node) => node.id === nodeId);
+	}
+
+	private async getRandomEncounter(): Promise<BattlePokemonResponse> {
+		const pokemon = await this.pokemonRepository.findRandomBattleEncounter();
+		if (!pokemon) {
+			throw new InternalServerErrorException('Não há Pokémon disponíveis para criar um encontro');
+		}
+		return this.toBattlePokemonResponse(pokemon);
+	}
+
+	private async findEncounter(pokemonId: number): Promise<BattlePokemonResponse> {
+		const pokemon = await this.pokemonRepository.findBattleEncounterById(pokemonId);
+		if (!pokemon) {
+			throw new InternalServerErrorException('O Pokémon do encontro salvo não existe');
+		}
+		return this.toBattlePokemonResponse(pokemon);
+	}
+
+	private toBattlePokemonResponse(
+		pokemon: NonNullable<Awaited<ReturnType<PokemonRepository['findBattleEncounterById']>>>,
+	): BattlePokemonResponse {
+		if (pokemon.moves.length !== 6) {
+			throw new InternalServerErrorException(
+				`Pokémon ${pokemon.name} não possui os seis movimentos necessários para o encontro`,
+			);
+		}
+
+		return {
+			id: pokemon.id,
+			name: pokemon.name,
+			frontSpriteUrl: pokemon.frontSpriteUrl,
+			backSpriteUrl: pokemon.backSpriteUrl,
+			types: pokemon.types,
+			stats: pokemon.stats,
+			moves: pokemon.moves.map(({ move }) => ({
+				id: move.id,
+				name: move.name,
+				power: move.power,
+				accuracy: move.accuracy,
+				pp: move.pp,
+				type: move.type,
+				damageClass: move.damageClass,
+			})),
+		};
+	}
+}

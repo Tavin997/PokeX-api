@@ -1,0 +1,400 @@
+# Frontend integration guide
+
+This document describes the HTTP and Socket.IO interfaces currently exposed by
+the backend. It is the integration contract for the PokeX frontend.
+
+## Connection and authentication
+
+The HTTP API uses the `/api` prefix. For local development, set the API base
+URL to `http://localhost:3000/api`; in production, use the deployed backend
+origin followed by `/api`.
+
+Public routes are healthcheck, register, login, and starter listing. All
+`/users/me/*`, `/game/map*`, and `/rooms` routes require:
+
+```http
+Authorization: Bearer <accessToken>
+```
+
+The token is returned by registration and login. The backend derives the user
+identity from the token; never send a user ID to select the account.
+
+Send JSON with `Content-Type: application/json` when a route has a JSON body.
+Capture, party-add, room-create, map-create, and node-entry routes do not need a
+body.
+
+## Route catalog
+
+| Method | Route | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/health` | No | Backend/database health |
+| `POST` | `/auth/register` | No | Create account and receive JWT |
+| `POST` | `/auth/login` | No | Authenticate and receive JWT |
+| `GET` | `/pokemon/starters` | No | List Bulbasaur, Charmander, Squirtle |
+| `GET` | `/users/me` | Bearer | Read authenticated profile |
+| `GET` | `/users/me/pokemon` | Bearer | List the user's captured Pokémon |
+| `GET` | `/users/me/party` | Bearer | List only the party |
+| `GET` | `/users/me/pokedex` | Bearer | Read Pokédex seen/caught state |
+| `POST` | `/users/me/starter-pokemon` | Bearer | Choose the one allowed starter |
+| `POST` | `/users/me/capture/{pokemonId}` | Bearer | Add a species to the collection |
+| `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
+| `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
+| `POST` | `/game/map` | Bearer | Create or retrieve the user's campaign map |
+| `GET` | `/game/map` | Bearer | Retrieve the user's saved map |
+| `GET` | `/game/map/progress` | Bearer | Read position, visited nodes, next choices |
+| `POST` | `/game/map/nodes/{nodeId}/enter` | Bearer | Enter a valid next node and get its encounter |
+| `GET` | `/game/map/battle` | Bearer | Retrieve the current battle |
+| `POST` | `/game/map/battle/start` | Bearer | Start/restart the battle with a party Pokémon |
+| `POST` | `/game/map/battle/turn` | Bearer | Send a move; server calculates the turn |
+| `POST` | `/rooms` | Bearer | Create an online room as host |
+| `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
+
+Prefix every route above with `/api`. Example: `GET /api/users/me/party`.
+
+## Account and Pokémon
+
+### Register and login
+
+`POST /auth/register` body:
+
+```json
+{
+  "username": "ash",
+  "email": "ash@example.com",
+  "password": "senha1234"
+}
+```
+
+`POST /auth/login` accepts either username or email:
+
+```json
+{
+  "username": "ash",
+  "password": "senha1234"
+}
+```
+
+Both successful responses contain the same shape:
+
+```json
+{
+  "accessToken": "<jwt>",
+  "user": {
+    "id": "<uuid>",
+    "username": "ash",
+    "email": "ash@example.com",
+    "experience": 0,
+    "level": 1,
+    "createdAt": "<ISO date>",
+    "updatedAt": "<ISO date>"
+  }
+}
+```
+
+Registration returns `201`; duplicate username/email returns `409`, invalid
+input returns `400`. Login returns `201`; invalid credentials return `401`.
+Store the access token securely and attach it to every protected request.
+
+### Starter selection
+
+1. Call `GET /pokemon/starters` to render the fixed starter options.
+2. After selection, call `POST /users/me/starter-pokemon`:
+
+```json
+{ "pokemonId": 1 }
+```
+
+Only IDs `1`, `4`, and `7` are accepted. A user can select a starter only if
+their collection is empty; selecting another starter returns `400`. The chosen
+starter is also marked as captured and placed in the party.
+
+### Collection, party, and Pokédex
+
+- `GET /users/me/pokemon` returns `{ "pokemon": [...] }` with all captured
+  Pokémon, including each entry's `inParty`, `partySlot`, and `currentHp` values.
+- `GET /users/me/party` returns `{ "party": [...] }`, filtered to party members
+  and ordered by `partySlot`.
+- `GET /users/me/pokedex` returns an array of species and `seen`/`caught`
+  booleans. Unseen species have both values `false`.
+
+Collection item shape:
+
+```json
+{
+  "id": "<user-pokemon-uuid>",
+  "userId": "<user-uuid>",
+  "pokemonId": 25,
+  "inParty": true,
+  "partySlot": 1,
+  "experience": 0,
+  "level": 1,
+  "currentHp": 11,
+  "pokemon": {
+    "id": 25,
+    "name": "pikachu",
+    "frontSpriteUrl": "<url-or-null>",
+    "backSpriteUrl": "<url-or-null>",
+    "types": ["electric"],
+    "stats": []
+  }
+}
+```
+
+`POST /users/me/capture/{pokemonId}` adds the species to the collection without
+a request body. The user must have selected a starter first; otherwise the
+route returns `400`. If the species is already owned, the existing collection
+entry is returned.
+
+`POST /users/me/party/{userPokemonId}` also has no body. The path value is the
+collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
+added; the party limit is six. An already-present Pokémon or full party returns
+`400`; an entry not owned by the account returns `404`.
+
+`DELETE /users/me/party/{userPokemonId}` removes a member from the active party
+without releasing it from the collection. The backend sets `inParty: false`,
+clears `partySlot`, and compacts remaining party slots. The current battle
+Pokémon cannot be removed while the battle is active or awaiting a replacement
+after a faint (`400`).
+
+### Profile
+
+`GET /users/me` returns the authenticated user's profile fields (`id`,
+`username`, `email`, `experience`, `level`, `createdAt`, and `updatedAt`).
+Password hashes are never returned.
+
+## Single-player campaign
+
+Campaign state belongs to the authenticated user and is independent of online
+rooms. The server stores the active map and progress for up to 24 hours.
+
+Campaign lifecycle routes (all require the authenticated user's token):
+
+| Method | Route | Response |
+|---|---|---|
+| `POST` | `/api/game/map/complete` | `204`; records a victory after the final boss is defeated |
+| `POST` | `/api/game/map/abandon` | `204`; records an abandonment |
+| `POST` | `/api/game/map/defeat` | `204`; records a defeat when the party has no Pokémon able to battle |
+| `GET` | `/api/game/map/history` | `200`; returns the user's campaign history |
+| `GET` | `/api/game/map/pending` | `200`; indicates whether the user has an active campaign |
+
+1. Call `POST /game/map` to generate and store a new campaign map. Every call
+   generates a new map and resets any active campaign for that user.
+2. Call `GET /game/map/pending` to check whether the user has an active campaign.
+   The response is `{ "hasPendingProgress": true }` or
+   `{ "hasPendingProgress": false }`. Expired campaigns are not considered active.
+3. Call `GET /game/map/progress` to find available nodes. Before the run starts,
+   `currentNodeId` is `null` and `availableNodeIds` contains `startNodeId`.
+4. Enter the start node, then use `availableNodeIds` to display valid next
+   choices.
+5. `GET /game/map` and `/game/map/progress` can restore the active run after a
+   reload, but only until it expires 24 hours after creation.
+6. When the party has no Pokémon able to battle, call `POST /game/map/defeat` to
+  finish the campaign as a defeat; it returns `204 No Content`. After the user
+  defeats the final boss, call `POST /game/map/complete`. It also returns
+  `204 No Content` and deletes the map, node progress, and active encounter or
+  battle state. Starting a new map also replaces the old campaign.
+
+Expired campaigns are unavailable and are removed from storage automatically.
+If the user does not complete the run, its saved state is deleted after 24
+hours.
+
+`POST /game/map/complete` marks the active campaign as `VICTORY` and stores it in
+the authenticated user's history. `POST /game/map/abandon` marks it as
+`ABANDONED`. `POST /game/map/defeat` marks it as `DEFEAT`. These routes return
+`204 No Content`; if there is no active unexpired campaign, they return `404`.
+All three restore the current party to maximum HP. Starting a new map also
+restores the party and records any still-active campaign as abandoned.
+
+`GET /game/map/history` returns the authenticated user's campaigns, newest
+first. Each item includes its result, the party snapshot taken when the map
+started, and the finish date:
+
+```json
+[
+  {
+    "id": "<history-uuid>",
+    "mapId": "<map-uuid>",
+    "result": "VICTORY",
+    "party": [
+      {
+        "id": "<user-pokemon-uuid>",
+        "pokemonId": 1,
+        "level": 1,
+        "currentHp": 12,
+        "pokemon": { "id": 1, "name": "bulbasaur" }
+      }
+    ],
+    "startedAt": "<ISO date>",
+    "finishedAt": "<ISO date>"
+  }
+]
+```
+
+The generated map contains floors `0` through `11`: start, ten playable floors,
+then the boss. Nodes use types `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, or
+`BOSS`. Use `x` as the horizontal percentage and floor `index` as the vertical
+position. `nextNodeIds` contains the edges to draw and the only legal next
+choices.
+
+Enter a node with `POST /game/map/nodes/{nodeId}/enter`, with no body. The
+first node must be `startNodeId`; subsequent nodes must connect to the current
+node and may not have been visited. Invalid, disconnected, or revisited nodes
+return `400`; a node outside this map returns `404`.
+
+For `BATTLE` and `BOSS`, the response includes an encounter with Pokémon data
+and six moves (`power`, `accuracy`, `pp`, `type`, and `damageClass`). Repeating
+the request for the current node returns the same saved encounter. Other node
+types return `"encounter": null`.
+
+```json
+{
+  "mapId": "<map-uuid>",
+  "node": {
+    "id": "floor-1-node-0",
+    "type": "BATTLE",
+    "x": 33,
+    "nextNodeIds": ["floor-2-node-0"]
+  },
+  "encounter": {
+    "id": 25,
+    "name": "pikachu",
+    "frontSpriteUrl": "<url-or-null>",
+    "backSpriteUrl": "<url-or-null>",
+    "types": ["electric"],
+    "stats": [],
+    "moves": [
+      {
+        "id": 84,
+        "name": "thunder-shock",
+        "power": 40,
+        "accuracy": 100,
+        "pp": 30,
+        "type": "electric",
+        "damageClass": "special"
+      }
+    ]
+  }
+}
+```
+
+Entering a `HEAL` node restores all party members' current HP to their
+level-based maximum. Fetch `GET /users/me/party` after entering to refresh HP.
+`EVENT` and `SHOP` nodes currently have no gameplay effect.
+
+### Battle turn flow
+
+After entering `BATTLE` or `BOSS`, use the returned encounter and start a
+server-authoritative battle with a collection-entry ID that is currently in
+the party:
+
+```http
+POST /api/game/map/battle/start
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{ "userPokemonId": "<user-pokemon-uuid>" }
+```
+
+The response contains the active player's Pokémon and moves, plus opponent
+level, HP, and moves. `GET /api/game/map/battle` returns the same saved state
+after a reconnect. A fainted Pokémon may be replaced by another healthy member
+of the party by calling `battle/start` again with that member's ID.
+
+Submit a move with:
+
+```http
+POST /api/game/map/battle/turn
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{ "moveId": 84 }
+```
+
+The move must belong to the active Pokémon and have PP remaining. The server
+chooses the opponent's move and calculates turn order, accuracy, damage, HP,
+and outcome. Damage uses the move category's attack/defense stats, same-type
+attack bonus, and a small random variation; type effectiveness, critical hits,
+experience, and other rewards are not implemented.
+
+Turn response:
+
+```json
+{
+  "outcome": "ACTIVE",
+  "turn": 1,
+  "player": {
+    "userPokemonId": "<user-pokemon-uuid>",
+    "currentHp": 50,
+    "maxHp": 61,
+    "damage": 12
+  },
+  "enemy": { "id": 25, "currentHp": 49, "maxHp": 61, "damage": 12 },
+  "playerMove": { "id": 84, "name": "thunder-shock" },
+  "enemyMove": { "id": 33, "name": "tackle" },
+  "nextTurn": 2
+}
+```
+
+`outcome` can be `ACTIVE`, `PLAYER_FAINTED`, `VICTORY`, or `DEFEAT`. When all
+party Pokémon faint, the encounter ends in defeat. Victory and defeat clear
+the encounter so the player can continue to the next map node. The battle
+system does not award experience or capture the opponent.
+
+## Online rooms and Socket.IO
+
+Create a room with authenticated `POST /rooms`, no body. The creator becomes
+host in slot 1. The response includes a six-digit `code`, initial `WAITING`
+status, and the host member. `GET /rooms/{roomCode}` returns room state to
+members only. Connect to the Socket.IO
+namespace `/rooms` on the backend origin (for example
+`http://localhost:3000/rooms`) with the token in the Socket.IO auth payload:
+
+```typescript
+const socket = io('http://localhost:3000/rooms', {
+  auth: { token: accessToken },
+});
+```
+
+Then emit:
+
+```json
+{ "code": "123456" }
+```
+
+The event name is `room:join`. Listen for:
+
+- `room:joined`: `{ "roomId": "<uuid>", "code": "123456", "status": "WAITING", "members": [{ "id": "<user-uuid>", "username": "ash", "slot": 1 }] }`
+- `room:player-joined`: informs current members when slot 2 joins and status
+  becomes `IN_PROGRESS`.
+- `room:error`: includes `UNAUTHORIZED`, `ROOM_NOT_FOUND`, `ROOM_FULL`, or
+  `ROOM_UNAVAILABLE`.
+
+The second authenticated user fills slot 2. Membership persists after
+disconnect, so a member can reconnect with the same token; another user cannot
+take their slot. A third user is rejected. This room system is separate from
+the single-player campaign. Online battle events are not implemented yet.
+
+## Errors and client handling
+
+NestJS errors use the standard JSON response shape, for example:
+
+```json
+{
+  "statusCode": 400,
+  "message": "A mensagem de validação",
+  "error": "Bad Request"
+}
+```
+
+Handle `400` as invalid input or an invalid game action, `401` by asking the
+user to authenticate again, `404` as a missing resource/run/collection entry,
+and `409` as a registration conflict. Healthcheck returns `503` if the
+database is unavailable.
+
+## Current API gaps
+
+These features do not have routes yet and cannot be integrated by the frontend
+against the current backend:
+
+- effects for event and shop nodes;
+- experience/rewards, type effectiveness, and online battle events.

@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { randomInt } from 'node:crypto';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	BasicPokemon,
+	PokemonBattleEncounter,
 	PokemonRepository,
+	STARTER_POKEMON_IDS,
 } from '../../domain/repositories/pokemon.repository';
 
 @Injectable()
@@ -24,18 +26,44 @@ export class PrismaPokemonRepository implements PokemonRepository {
 		});
 	}
 
-	findRandomStarters(quantity: number): Promise<BasicPokemon[]> {
-		return this.prisma.$queryRaw<BasicPokemon[]>(Prisma.sql`
-			SELECT
-				id,
-				name,
-				front_sprite_url AS "frontSpriteUrl",
-				back_sprite_url AS "backSpriteUrl",
-				types,
-				stats
-			FROM pokemon
-			ORDER BY RANDOM()
-			LIMIT ${quantity}
-		`);
+	findStarters(): Promise<BasicPokemon[]> {
+		return this.prisma.pokemon.findMany({
+			where: { id: { in: [...STARTER_POKEMON_IDS] } },
+			select: {
+				id: true,
+				name: true,
+				frontSpriteUrl: true,
+				backSpriteUrl: true,
+				types: true,
+				stats: true,
+			},
+			orderBy: { id: 'asc' },
+		});
+	}
+
+	async findRandomBattleEncounter(): Promise<PokemonBattleEncounter | null> {
+		const pokemonIds = await this.prisma.pokemon.findMany({
+			select: { id: true },
+			orderBy: { id: 'asc' },
+		});
+
+		if (pokemonIds.length === 0) {
+			return null;
+		}
+
+		const selected = pokemonIds[randomInt(pokemonIds.length)];
+		return this.findBattleEncounterById(selected.id);
+	}
+
+	findBattleEncounterById(id: number): Promise<PokemonBattleEncounter | null> {
+		return this.prisma.pokemon.findUnique({
+			where: { id },
+			include: {
+				moves: {
+					include: { move: true },
+					orderBy: { moveId: 'asc' },
+				},
+			},
+		});
 	}
 }
