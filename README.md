@@ -170,7 +170,7 @@ Iniciar em desenvolvimento (gera o Prisma Client, aplica migrations pendentes e 
 npm run start:dev
 ```
 
-Para produção, `npm run start:prod` também gera o Prisma Client e aplica as migrations pendentes antes de iniciar o servidor.
+Na imagem de produção, o Prisma Client é gerado durante o build. Ao subir, `npm run start:prod` aplica as migrations pendentes, sincroniza o seed idempotente e só então inicia o servidor. O Dockerfile usa esse comando com um usuário não privilegiado.
 
 ## Variáveis de Ambiente
 

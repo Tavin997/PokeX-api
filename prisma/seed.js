@@ -1,41 +1,36 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+const { PrismaClient } = require('@prisma/client');
 const { loadPokemonSeedData } = require('./pokemon-seed-data.js');
-const pokemonMoveSelections = require('./pokemon-gen1-selected-moves.json') as Array<{
-	pokemonId: number;
-	moveIds: number[];
-}>;
-
-type PokemonSeedData = {
-	pokemon: Array<{
-		id: number;
-		name: string;
-		frontSpriteUrl: string | null;
-		backSpriteUrl: string | null;
-		types: Prisma.InputJsonValue;
-		stats: Prisma.InputJsonValue;
-	}>;
-	moves: Array<{
-		id: number;
-		name: string;
-		power: number | null;
-		accuracy: number | null;
-		pp: number;
-		type: string;
-		damageClass: string;
-	}>;
-};
+const pokemonMoveSelections = require('./pokemon-gen1-selected-moves.json');
 
 const prisma = new PrismaClient();
 const FIRST_GENERATION_SIZE = 151;
 
-async function seed(): Promise<void> {
-	const seedData = loadPokemonSeedData() as PokemonSeedData;
+async function seed() {
+	const seedData = loadPokemonSeedData();
 	const selectionsByPokemonId = new Map(
 		pokemonMoveSelections.map(({ pokemonId, moveIds }) => [pokemonId, moveIds]),
 	);
 
 	if (selectionsByPokemonId.size !== FIRST_GENERATION_SIZE) {
 		throw new Error(`Esperadas seleções de movimentos para ${FIRST_GENERATION_SIZE} Pokémon`);
+	}
+
+	const pokemonIds = seedData.pokemon
+		.slice(0, FIRST_GENERATION_SIZE)
+		.map(({ id }) => id);
+	const expectedMoveLinks = [...selectionsByPokemonId.values()]
+		.reduce((total, moveIds) => total + moveIds.length, 0);
+	const [existingPokemonCount, existingMoveLinkCount] = await Promise.all([
+		prisma.pokemon.count({ where: { id: { in: pokemonIds } } }),
+		prisma.pokemonMove.count({ where: { pokemonId: { in: pokemonIds } } }),
+	]);
+
+	if (
+		existingPokemonCount === FIRST_GENERATION_SIZE &&
+		existingMoveLinkCount === expectedMoveLinks
+	) {
+		console.log('Seed da primeira geração já está completo; nenhuma alteração necessária.');
+		return;
 	}
 
 	for (const pokemon of seedData.pokemon.slice(0, FIRST_GENERATION_SIZE)) {
@@ -120,7 +115,7 @@ async function seed(): Promise<void> {
 }
 
 seed()
-	.catch((error: unknown) => {
+	.catch((error) => {
 		console.error('Falha ao importar a primeira geração:', error);
 		process.exitCode = 1;
 	})

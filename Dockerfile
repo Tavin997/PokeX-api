@@ -24,5 +24,7 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma/client ./node_modules/@prisma/client
 
+USER node
+
 EXPOSE 3000
 CMD ["npm", "run", "start:prod"]

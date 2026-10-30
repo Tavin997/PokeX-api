@@ -12,14 +12,14 @@ O formato das variáveis está em [.env.production.example](.env.production.exam
 
 1. Importe este repositório como Blueprint usando [render.yaml](render.yaml), na branch que será usada para produção.
 2. Informe `DATABASE_URL` quando o Render solicitar. O Blueprint gera `JWT_SECRET`; `JWT_EXPIRES_IN` usa `1d`.
-3. O serviço usa o [Dockerfile](Dockerfile), verifica `GET /api/health` e executa `prisma migrate deploy` antes de iniciar a API. O Render fornece `PORT` automaticamente.
-4. Em um banco Supabase recém-criado, carregue os dados iniciais de Pokémon uma vez, depois da primeira migration:
+3. O serviço usa o [Dockerfile](Dockerfile), verifica `GET /api/health` e, a cada inicialização, aplica migrations pendentes e executa o seed antes de iniciar a API. O Prisma Client é gerado durante o build da imagem. O Render fornece `PORT` automaticamente.
+4. Em um banco Supabase recém-criado, o primeiro startup carrega os dados iniciais de Pokémon. Para executar essa carga manualmente em caso de necessidade:
 
    ```bash
    DATABASE_URL='postgresql://...session-pooler-uri...' npm run prisma:seed
    ```
 
-   Execute o comando na raiz do backend, com as dependências instaladas. O seed usa `upsert` e pode ser executado novamente.
+   Execute o comando na raiz do backend, com as dependências instaladas. O seed é idempotente e detecta quando a carga já está completa.
 
 O plano configurado para a API é pago e mantém o serviço disponível; o plano gratuito do Render pode suspender serviços ociosos.
 
@@ -35,6 +35,6 @@ Esses valores são incorporados durante o build; alterá-los exige um novo deplo
 ## Ordem de implantação
 
 1. Crie o projeto Supabase e configure o Blueprint da API.
-2. Aguarde a API ficar saudável, execute o seed inicial e confirme `GET /api/health`.
+2. Aguarde a API ficar saudável; o seed inicial já terá sido executado no startup. Confirme `GET /api/health`.
 3. Crie o Blueprint do frontend com as URLs públicas da API.
 4. Configure domínios próprios, se houver, e faça um fluxo de cadastro/login e uma conexão WebSocket de ponta a ponta.

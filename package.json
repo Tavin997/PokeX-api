@@ -9,14 +9,15 @@
 		"prestart": "npm run prisma:prepare",
 		"prestart:dev": "npm run prisma:prepare && npm run prisma:seed",
 		"start:dev": "nest start --watch",
-		"prestart:prod": "npm run prisma:prepare",
+		"prestart:prod": "npm run prisma:migrate:deploy && npm run prisma:seed",
 		"start:prod": "node dist/main.js",
 		"lint": "eslint \"{src,test}/**/*.ts\"",
 		"test": "jest",
 		"prisma:generate": "prisma generate",
 		"prisma:prepare": "npm run prisma:generate && prisma migrate deploy",
+		"prisma:migrate:deploy": "prisma migrate deploy",
 		"prisma:migrate": "prisma migrate dev",
-		"prisma:seed": "ts-node prisma/seed.ts"
+		"prisma:seed": "node prisma/seed.js"
 	},
 	"dependencies": {
 		"@nestjs/common": "^11.0.0",
@@ -49,6 +50,6 @@
 		"typescript": "^5.7.2"
 	},
 	"prisma": {
-		"seed": "ts-node prisma/seed.ts"
+		"seed": "node prisma/seed.js"
 	}
 }
