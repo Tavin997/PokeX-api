@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { User } from '@prisma/client';
+import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	StarterPokemonRequiredError,
@@ -11,6 +11,34 @@ import {
 } from '../../domain/errors/user-pokemon.errors';
 import { calculateMaxHp } from '../../domain/entities/pokemon-health';
 import { UsersRepository } from '../../domain/repositories/users.repository';
+
+const evolutionPokemonSelect = {
+	id: true,
+	name: true,
+	frontSpriteUrl: true,
+	backSpriteUrl: true,
+	types: true,
+	stats: true,
+} as const;
+
+const pokemonWithEvolutions = {
+	include: {
+		evolutionsFrom: {
+			include: { toPokemon: { select: evolutionPokemonSelect } },
+			orderBy: { toPokemonId: 'asc' as const },
+		},
+	},
+};
+
+function mapPokemonWithEvolutions(
+	pokemon: Prisma.PokemonGetPayload<{ include: typeof pokemonWithEvolutions.include }>,
+) {
+	const { evolutionsFrom, ...species } = pokemon;
+	return {
+		...species,
+		evolutions: evolutionsFrom.map(({ toPokemon }) => toPokemon),
+	};
+}
 
 @Injectable()
 export class PrismaUsersRepository implements UsersRepository {
@@ -86,17 +114,23 @@ export class PrismaUsersRepository implements UsersRepository {
 	findPokemon(userId: string) {
 		return this.prisma.userPokemon.findMany({
 			where: { userId },
-			include: { pokemon: true },
+			include: { pokemon: pokemonWithEvolutions },
 			orderBy: [{ inParty: 'desc' }, { partySlot: 'asc' }, { createdAt: 'asc' }],
-		});
+		}).then((entries) => entries.map(({ pokemon, ...entry }) => ({
+			...entry,
+			pokemon: mapPokemonWithEvolutions(pokemon),
+		})));
 	}
 
 	findParty(userId: string) {
 		return this.prisma.userPokemon.findMany({
 			where: { userId, inParty: true },
-			include: { pokemon: true },
+			include: { pokemon: pokemonWithEvolutions },
 			orderBy: { partySlot: 'asc' },
-		});
+		}).then((entries) => entries.map(({ pokemon, ...entry }) => ({
+			...entry,
+			pokemon: mapPokemonWithEvolutions(pokemon),
+		})));
 	}
 
 	async findPokedex(userId: string) {
@@ -108,6 +142,12 @@ export class PrismaUsersRepository implements UsersRepository {
 				backSpriteUrl: true,
 				types: true,
 				stats: true,
+				evolutionsFrom: {
+					select: {
+						toPokemon: { select: evolutionPokemonSelect },
+					},
+					orderBy: { toPokemonId: 'asc' },
+				},
 			},
 			orderBy: { id: 'asc' },
 		});
@@ -133,7 +173,7 @@ export class PrismaUsersRepository implements UsersRepository {
 			]),
 		);
 
-		return allPokemon.map((pokemon) => {
+		return allPokemon.map(({ evolutionsFrom, ...pokemon }) => {
 			const status: { seen: boolean; caught: boolean } =
 				entryMap.get(pokemon.id) ?? { seen: false, caught: false };
 
@@ -144,6 +184,7 @@ export class PrismaUsersRepository implements UsersRepository {
 				backSpriteUrl: pokemon.backSpriteUrl,
 				types: pokemon.types,
 				stats: pokemon.stats,
+				evolutions: evolutionsFrom.map(({ toPokemon }) => toPokemon),
 				seen: status.seen,
 				caught: status.caught,
 			};

@@ -1,15 +1,43 @@
-import { Prisma, User, UserPokemon } from '@prisma/client';
+import { Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
 
+type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
+	include: {
+		evolutionsFrom: {
+			include: {
+				toPokemon: {
+					select: {
+						id: true;
+						name: true;
+						frontSpriteUrl: true;
+						backSpriteUrl: true;
+						types: true;
+						stats: true;
+					};
+				};
+			};
+		};
+	};
+}>;
+type PokemonEvolutionSummary = Pick<
+	Pokemon,
+	'id' | 'name' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types' | 'stats'
+>;
+type PokemonWithEvolutions = Omit<PokemonWithEvolutionRelations, 'evolutionsFrom'> & {
+	evolutions: PokemonEvolutionSummary[];
+};
 export type UserPokemonWithPokemon = Prisma.UserPokemonGetPayload<{
 	include: { pokemon: true };
 }>;
+export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon'> & {
+	pokemon: PokemonWithEvolutions;
+};
 export type PokemonHealth = UserPokemonWithPokemon;
 
 export abstract class UsersRepository {
 	abstract findById(userId: string): Promise<User | null>;
 	abstract assignStarterPokemon(userId: string, pokemonId: number): Promise<User>;
-	abstract findPokemon(userId: string): Promise<UserPokemonWithPokemon[]>;
-	abstract findParty(userId: string): Promise<UserPokemonWithPokemon[]>;
+	abstract findPokemon(userId: string): Promise<UserPokemonWithEvolutions[]>;
+	abstract findParty(userId: string): Promise<UserPokemonWithEvolutions[]>;
 	abstract findPokedex(userId: string): Promise<
 		Array<{
 			pokemonId: number;
@@ -18,6 +46,7 @@ export abstract class UsersRepository {
 			backSpriteUrl: string | null;
 			types: unknown;
 			stats: unknown;
+			evolutions: PokemonEvolutionSummary[];
 			seen: boolean;
 			caught: boolean;
 		}>

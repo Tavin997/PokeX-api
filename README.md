@@ -21,7 +21,7 @@ Implementado:
 - Campanha roguelike single-player com progresso temporário e histórico de vitórias e abandonos
 - Código de sala numérico e único
 - Handshake WebSocket com Socket.IO
-- Carga local dos dados dos 151 Pokémon da primeira geração
+- Carga local dos dados dos 151 Pokémon da primeira geração, incluindo relações diretas de evolução
 - Rota dos três iniciais fixos: Bulbasaur, Charmander e Squirtle
 - Vínculo do inicial com a coleção e a party do usuário autenticado
 - Listagem dos Pokémon capturados por usuário

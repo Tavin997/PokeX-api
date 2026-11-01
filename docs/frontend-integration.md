@@ -108,6 +108,11 @@ Only IDs `1`, `4`, and `7` are accepted. A user can select a starter only if
 their collection is empty; selecting another starter returns `400`. The chosen
 starter is also marked as captured and placed in the party.
 
+Starter and species responses contain an `evolutions` array of directly
+reachable species. For example, Bulbasaur lists Ivysaur; Ivysaur in turn lists
+Venusaur. Branching evolutions such as Eevee list each possible next species.
+The relationship is data-only for now; no evolution trigger is implemented.
+
 ### Collection, party, and Pokédex
 
 - `GET /users/me/pokemon` returns `{ "pokemon": [...] }` with all captured
@@ -135,7 +140,8 @@ Collection item shape:
     "frontSpriteUrl": "<url-or-null>",
     "backSpriteUrl": "<url-or-null>",
     "types": ["electric"],
-    "stats": []
+    "stats": [],
+    "evolutions": []
   }
 }
 ```
@@ -143,7 +149,9 @@ Collection item shape:
 `POST /users/me/capture/{pokemonId}` adds the species to the collection without
 a request body. The user must have selected a starter first; otherwise the
 route returns `400`. If the species is already owned, the existing collection
-entry is returned.
+entry is returned. Each species in collection, party, and Pokédex responses
+also has an `evolutions` array with its directly reachable species (using the
+same species fields as the containing Pokémon, excluding nested evolutions).
 
 `POST /users/me/party/{userPokemonId}` also has no body. The path value is the
 collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be

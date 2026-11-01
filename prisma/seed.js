@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const { loadPokemonSeedData } = require('./pokemon-seed-data.js');
+const { loadPokemonEvolutionLinks } = require('./pokemon-evolution-data.js');
 const pokemonMoveSelections = require('./pokemon-gen1-selected-moves.json');
 
 const prisma = new PrismaClient();
@@ -7,6 +8,7 @@ const FIRST_GENERATION_SIZE = 151;
 
 async function seed() {
 	const seedData = loadPokemonSeedData();
+	const evolutionLinks = loadPokemonEvolutionLinks(seedData.pokemon.slice(0, FIRST_GENERATION_SIZE));
 	const selectionsByPokemonId = new Map(
 		pokemonMoveSelections.map(({ pokemonId, moveIds }) => [pokemonId, moveIds]),
 	);
@@ -20,14 +22,25 @@ async function seed() {
 		.map(({ id }) => id);
 	const expectedMoveLinks = [...selectionsByPokemonId.values()]
 		.reduce((total, moveIds) => total + moveIds.length, 0);
-	const [existingPokemonCount, existingMoveLinkCount] = await Promise.all([
+	const [existingPokemonCount, existingMoveLinkCount, existingEvolutionLinks] = await Promise.all([
 		prisma.pokemon.count({ where: { id: { in: pokemonIds } } }),
 		prisma.pokemonMove.count({ where: { pokemonId: { in: pokemonIds } } }),
+		prisma.pokemonEvolution.findMany({
+			where: { fromPokemonId: { in: pokemonIds } },
+			select: { fromPokemonId: true, toPokemonId: true },
+		}),
 	]);
+	const expectedEvolutionKeys = evolutionLinks
+		.map(({ fromPokemonId, toPokemonId }) => `${fromPokemonId}:${toPokemonId}`)
+		.sort();
+	const existingEvolutionKeys = existingEvolutionLinks
+		.map(({ fromPokemonId, toPokemonId }) => `${fromPokemonId}:${toPokemonId}`)
+		.sort();
 
 	if (
 		existingPokemonCount === FIRST_GENERATION_SIZE &&
-		existingMoveLinkCount === expectedMoveLinks
+		existingMoveLinkCount === expectedMoveLinks &&
+		JSON.stringify(existingEvolutionKeys) === JSON.stringify(expectedEvolutionKeys)
 	) {
 		console.log('Seed da primeira geração já está completo; nenhuma alteração necessária.');
 		return;
@@ -112,6 +125,14 @@ async function seed() {
 			`Pokémon ${pokemon.id}/${FIRST_GENERATION_SIZE} armazenado: ${pokemon.name} (${moveIds.length} golpes)`,
 		);
 	}
+
+	await prisma.$transaction([
+		prisma.pokemonEvolution.deleteMany({
+			where: { fromPokemonId: { in: pokemonIds } },
+		}),
+		prisma.pokemonEvolution.createMany({ data: evolutionLinks }),
+	]);
+	console.log(`${evolutionLinks.length} relações de evolução sincronizadas.`);
 }
 
 seed()

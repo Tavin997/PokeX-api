@@ -1,4 +1,8 @@
 const { loadPokemonSeedData } = require('../prisma/pokemon-seed-data.js');
+const { loadPokemonEvolutionLinks } = require('../prisma/pokemon-evolution-data.js');
+const pokemonEvolutionChains = require('../evolucoes_pokemon_geracao_1.json') as {
+  chains: number[][];
+};
 const pokemonMoveSelections = require('../prisma/pokemon-gen1-selected-moves.json') as Array<{
   pokemonId: number;
   moveIds: number[];
@@ -20,6 +24,34 @@ type SeedData = {
 };
 
 describe('pokemon seed dataset', () => {
+  it('should define valid evolution links using first-generation Pokémon IDs', () => {
+    const data = loadPokemonSeedData() as SeedData;
+    const links = loadPokemonEvolutionLinks(data.pokemon) as Array<{
+      fromPokemonId: number;
+      toPokemonId: number;
+    }>;
+    const pokemonIds = new Set(data.pokemon.map(({ id }) => id));
+
+    expect(pokemonEvolutionChains.chains.length).toBeGreaterThan(0);
+    expect(links.length).toBeGreaterThan(0);
+    expect(new Set(links.map(({ fromPokemonId, toPokemonId }) =>
+      `${fromPokemonId}:${toPokemonId}`,
+    )).size).toBe(links.length);
+
+    for (const chain of pokemonEvolutionChains.chains) {
+      expect(chain.length).toBeGreaterThanOrEqual(2);
+      expect(chain.every((pokemonId) => pokemonIds.has(pokemonId))).toBe(true);
+    }
+
+    expect(links).toEqual(expect.arrayContaining([
+      { fromPokemonId: 1, toPokemonId: 2 },
+      { fromPokemonId: 2, toPokemonId: 3 },
+      { fromPokemonId: 133, toPokemonId: 134 },
+      { fromPokemonId: 133, toPokemonId: 135 },
+      { fromPokemonId: 133, toPokemonId: 136 },
+    ]));
+  });
+
   it('should load six valid moves for each first-generation Pokémon', () => {
     const data = loadPokemonSeedData() as SeedData;
 

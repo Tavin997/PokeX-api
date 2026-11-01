@@ -1,3 +1,5 @@
+import { PokemonSpeciesDto } from '../../../pokemon/presentation/dto/starter-pokemon.dto';
+
 export class PokemonSummaryDto {
 	id!: number;
 	name!: string;
@@ -5,6 +7,7 @@ export class PokemonSummaryDto {
 	backSpriteUrl!: string | null;
 	types!: unknown;
 	stats!: unknown;
+	evolutions!: PokemonSpeciesDto[];
 }
 
 export class UserPokemonDto {
@@ -37,6 +40,7 @@ export class PokedexEntryDto {
 	backSpriteUrl!: string | null;
 	types!: unknown;
 	stats!: unknown;
+	evolutions!: PokemonSpeciesDto[];
 	seen!: boolean;
 	caught!: boolean;
 }

@@ -2,6 +2,15 @@ import { Prisma } from '@prisma/client';
 
 export const STARTER_POKEMON_IDS = [1, 4, 7] as const;
 
+export type PokemonEvolutionPokemon = {
+	id: number;
+	name: string;
+	frontSpriteUrl: string | null;
+	backSpriteUrl: string | null;
+	types: Prisma.JsonValue;
+	stats: Prisma.JsonValue;
+};
+
 export type BasicPokemon = {
 	id: number;
 	name: string;
@@ -9,6 +18,7 @@ export type BasicPokemon = {
 	backSpriteUrl: string | null;
 	types: Prisma.JsonValue;
 	stats: Prisma.JsonValue;
+	evolutions: PokemonEvolutionPokemon[];
 };
 
 export type PokemonBattleEncounter = Prisma.PokemonGetPayload<{

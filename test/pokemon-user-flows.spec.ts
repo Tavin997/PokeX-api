@@ -28,9 +28,147 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		expect(findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
 				where: { id: { in: [1, 4, 7] } },
+				include: {
+					evolutionsFrom: {
+						include: {
+							toPokemon: {
+								select: {
+									id: true,
+									name: true,
+									frontSpriteUrl: true,
+									backSpriteUrl: true,
+									types: true,
+									stats: true,
+								},
+							},
+						},
+						orderBy: { toPokemonId: 'asc' },
+					},
+				},
 				orderBy: { id: 'asc' },
 			}),
 		);
+		await moduleRef.close();
+	});
+
+	it('returns direct evolution species for a Pokémon', async () => {
+		const findUnique = jest.fn().mockResolvedValue({
+			id: 1,
+			name: 'bulbasaur',
+			frontSpriteUrl: null,
+			backSpriteUrl: null,
+			types: ['grass', 'poison'],
+			stats: [],
+			evolutionsFrom: [{
+				toPokemon: {
+					id: 2,
+					name: 'ivysaur',
+					frontSpriteUrl: null,
+					backSpriteUrl: null,
+					types: ['grass', 'poison'],
+					stats: [],
+				},
+			}],
+		});
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaPokemonRepository,
+				{ provide: PrismaService, useValue: { pokemon: { findUnique } } },
+			],
+		}).compile();
+
+		await expect(moduleRef.get(PrismaPokemonRepository).findById(1)).resolves.toMatchObject({
+			id: 1,
+			evolutions: [{ id: 2, name: 'ivysaur' }],
+		});
+		await moduleRef.close();
+	});
+
+	it('includes direct evolutions in the user collection and party species', async () => {
+		const findMany = jest.fn().mockResolvedValue([{
+			id: 'user-pokemon-1',
+			userId: 'user-1',
+			pokemonId: 1,
+			inParty: true,
+			partySlot: 1,
+			experience: 0,
+			level: 1,
+			currentHp: 10,
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			pokemon: {
+				id: 1,
+				name: 'bulbasaur',
+				frontSpriteUrl: null,
+				backSpriteUrl: null,
+				types: ['grass', 'poison'],
+				stats: [],
+				createdAt: new Date(),
+				updatedAt: new Date(),
+				evolutionsFrom: [{
+					toPokemon: {
+						id: 2,
+						name: 'ivysaur',
+						frontSpriteUrl: null,
+						backSpriteUrl: null,
+						types: ['grass', 'poison'],
+						stats: [],
+					},
+				}],
+			},
+		}]);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{ provide: PrismaService, useValue: { userPokemon: { findMany } } },
+			],
+		}).compile();
+		const repository = moduleRef.get(PrismaUsersRepository);
+
+		await expect(repository.findPokemon('user-1')).resolves.toMatchObject([
+			{ pokemon: { evolutions: [{ id: 2, name: 'ivysaur' }] } },
+		]);
+		await expect(repository.findParty('user-1')).resolves.toMatchObject([
+			{ pokemon: { evolutions: [{ id: 2, name: 'ivysaur' }] } },
+		]);
+		await moduleRef.close();
+	});
+
+	it('includes direct evolutions in Pokédex species', async () => {
+		const findMany = jest.fn().mockResolvedValue([{
+			id: 1,
+			name: 'bulbasaur',
+			frontSpriteUrl: null,
+			backSpriteUrl: null,
+			types: ['grass', 'poison'],
+			stats: [],
+			evolutionsFrom: [{
+				toPokemon: {
+					id: 2,
+					name: 'ivysaur',
+					frontSpriteUrl: null,
+					backSpriteUrl: null,
+					types: ['grass', 'poison'],
+					stats: [],
+				},
+			}],
+		}]);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						pokemon: { findMany },
+						user: { findUnique: jest.fn().mockResolvedValue({ pokedex: [] }) },
+					},
+				},
+			],
+		}).compile();
+
+		await expect(moduleRef.get(PrismaUsersRepository).findPokedex('user-1')).resolves.toMatchObject([
+			{ pokemonId: 1, evolutions: [{ id: 2, name: 'ivysaur' }] },
+		]);
 		await moduleRef.close();
 	});
 
