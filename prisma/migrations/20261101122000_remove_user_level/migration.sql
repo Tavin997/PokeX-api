@@ -1,1 +1,1 @@
-ALTER TABLE "users" DROP COLUMN IF EXISTS "level";
+ALTER TABLE "users" DROP COLUMN "level";

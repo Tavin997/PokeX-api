@@ -111,6 +111,7 @@ model UserMapProgress {
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@index([expiresAt])
+  @@index([pendingCapturePokemonId])
   @@map("user_map_progress")
 }
 
