@@ -80,3 +80,131 @@ describe('persisted map node effects', () => {
 		await moduleRef.close();
 	});
 });
+
+describe('pending battle capture persistence', () => {
+	it('adds a successful campaign capture to the collection and Pokédex once', async () => {
+		const progress = {
+			pendingCapturePokemonId: 25,
+			pendingCaptureLevel: 3,
+			activeBattleData: null,
+			activeEncounterPokemonId: null,
+			expiresAt: new Date(Date.now() + 60_000),
+		};
+		const createdPokemon = {
+			id: 'captured-pokemon',
+			userId: 'user-1',
+			pokemonId: 25,
+			level: 3,
+		};
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue(progress),
+				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+			},
+			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
+			userPokemon: {
+				findFirst: jest.fn().mockResolvedValue(null),
+				create: jest.fn().mockResolvedValue(createdPokemon),
+			},
+			pokemon: {
+				findUniqueOrThrow: jest.fn().mockResolvedValue({
+					stats: [{ name: 'hp', baseStat: 50 }],
+				}),
+			},
+		};
+		const prisma = {
+			$transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
+				callback(transaction),
+			),
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{ provide: PrismaService, useValue: prisma },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true),
+		).resolves.toEqual({
+			status: 'CAPTURED',
+			pokemon: createdPokemon,
+			alreadyOwned: false,
+		});
+		expect(transaction.userMapProgress.updateMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				data: { pendingCapturePokemonId: null, pendingCaptureLevel: null },
+			}),
+		);
+		expect(transaction.pokedexEntry.upsert).toHaveBeenCalledWith({
+			where: { userId_pokemonId: { userId: 'user-1', pokemonId: 25 } },
+			create: { userId: 'user-1', pokemonId: 25, seen: true, caught: true },
+			update: { seen: true, caught: true },
+		});
+		expect(transaction.userPokemon.create).toHaveBeenCalledWith({
+			data: {
+				userId: 'user-1',
+				pokemonId: 25,
+				inParty: false,
+				experience: 27,
+				level: 3,
+				currentHp: 16,
+			},
+		});
+		await moduleRef.close();
+	});
+
+	it('consumes a failed capture attempt and marks only the species as seen', async () => {
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn()
+					.mockResolvedValueOnce({
+						pendingCapturePokemonId: 25,
+						pendingCaptureLevel: 3,
+						activeBattleData: null,
+						activeEncounterPokemonId: null,
+						expiresAt: new Date(Date.now() + 60_000),
+					})
+					.mockResolvedValueOnce({
+						pendingCapturePokemonId: null,
+						pendingCaptureLevel: null,
+						activeBattleData: null,
+						activeEncounterPokemonId: null,
+						expiresAt: new Date(Date.now() + 60_000),
+					}),
+				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+			},
+			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
+			userPokemon: { findFirst: jest.fn(), create: jest.fn() },
+			pokemon: { findUniqueOrThrow: jest.fn() },
+		};
+		const prisma = {
+			$transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
+				callback(transaction),
+			),
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{ provide: PrismaService, useValue: prisma },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', false),
+		).resolves.toEqual({ status: 'FAILED' });
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true),
+		).resolves.toEqual({ status: 'NOT_AVAILABLE' });
+		expect(transaction.pokedexEntry.upsert).toHaveBeenCalledWith({
+			where: { userId_pokemonId: { userId: 'user-1', pokemonId: 25 } },
+			create: { userId: 'user-1', pokemonId: 25, seen: true, caught: false },
+			update: { seen: true },
+		});
+		expect(transaction.pokedexEntry.upsert).toHaveBeenCalledTimes(1);
+		expect(transaction.userPokemon.create).not.toHaveBeenCalled();
+		await moduleRef.close();
+	});
+});

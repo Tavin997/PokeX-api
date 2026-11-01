@@ -19,9 +19,10 @@ Implementado:
 - Hash de senhas com bcryptjs
 - Criação de salas online
 - Campanha roguelike single-player com progresso temporário e histórico de vitórias e abandonos
+- Experiência por vitória em batalhas, compartilhada entre participantes sobreviventes, com evolução de nível
 - Código de sala numérico e único
 - Handshake WebSocket com Socket.IO
-- Carga local dos dados dos 151 Pokémon da primeira geração
+- Carga local dos dados dos 151 Pokémon da primeira geração, incluindo relações diretas de evolução
 - Rota dos três iniciais fixos: Bulbasaur, Charmander e Squirtle
 - Vínculo do inicial com a coleção e a party do usuário autenticado
 - Listagem dos Pokémon capturados por usuário
@@ -30,7 +31,7 @@ Implementado:
 
 Limitações conhecidas:
 
-- Batalhas single-player não concedem experiência/recompensas nem aplicam efetividade de tipos.
+- Batalhas single-player não aplicam efetividade de tipos.
 - Casas `EVENT` e `SHOP` são visitáveis, mas ainda não aplicam efeitos.
 - Salas online persistem até dois membros, mas ainda não possuem batalhas/eventos de combate.
 - A carga de Pokémon e movimentos é local; o backend não consulta a PokéAPI em tempo real.
@@ -305,7 +306,6 @@ Resposta `201 Created`:
     "username": "ash",
     "email": "ash@example.com",
     "experience": 0,
-    "level": 1,
     "createdAt": "2026-08-22T19:57:28.075Z",
     "updatedAt": "2026-08-22T19:57:28.075Z"
   }
@@ -514,7 +514,7 @@ Content-Type: application/json
 { "moveId": 84 }
 ```
 
-O servidor valida movimento e PP, determina a ordem por velocidade, calcula precisão e dano, atualiza HP e retorna `ACTIVE`, `PLAYER_FAINTED`, `VICTORY` ou `DEFEAT`. Se um Pokémon desmaiar mas outro estiver saudável, inicie novamente com o próximo Pokémon da party. Vitória e derrota encerram o encontro; depois, o frontend pode consultar o progresso e seguir os caminhos disponíveis. Nenhuma recompensa de experiência é concedida por enquanto.
+O servidor valida movimento e PP, determina a ordem por velocidade, calcula precisão e dano, atualiza HP e retorna `ACTIVE`, `PLAYER_FAINTED`, `VICTORY` ou `DEFEAT`. Se um Pokémon desmaiar mas outro estiver saudável, inicie novamente com o próximo Pokémon da party. Vitória concede XP base da espécie derrotada, com bônus de 1,5 para chefes, dividida igualmente entre os participantes que continuam em pé. A progressão usa a curva média (`nível³`) até o nível 100; o contrato de [integração frontend](./docs/frontend-integration.md) descreve a resposta e as limitações atuais.
 
 Para recuperar a posição e os caminhos disponíveis do usuário após reconectar:
 
@@ -632,7 +632,6 @@ Resposta `200 OK`:
   "username": "ash",
   "email": "ash@example.com",
   "experience": 0,
-  "level": 1,
   "createdAt": "2026-08-22T19:57:28.075Z",
   "updatedAt": "2026-08-22T19:57:28.075Z"
 }

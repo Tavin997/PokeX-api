@@ -1,10 +1,18 @@
-import { CampaignHistory, CampaignResult, Prisma, UserMapProgress } from '@prisma/client';
+import { CampaignHistory, CampaignResult, Prisma, UserMapProgress, UserPokemon } from '@prisma/client';
 import {
 	PokemonHealth,
 	UserPokemonWithPokemon,
 } from '../../../users/domain/repositories/users.repository';
 
 export type CampaignFinishResult = 'FINISHED' | 'NOT_FOUND' | 'NOT_COMPLETE';
+export type BattleExperienceAward = {
+	userPokemonId: string;
+	experience: number;
+};
+export type BattleCaptureResolution =
+	| { status: 'NOT_AVAILABLE' }
+	| { status: 'FAILED' }
+	| { status: 'CAPTURED'; pokemon: UserPokemon; alreadyOwned: boolean };
 
 export abstract class UserMapRepository {
 	abstract findByUserId(userId: string): Promise<UserMapProgress | null>;
@@ -60,5 +68,12 @@ export abstract class UserMapRepository {
 		battleState: Prisma.InputJsonValue | null,
 		pokemonId: string,
 		currentHp: number,
+		experienceAwards?: BattleExperienceAward[],
+		pendingCapture?: { pokemonId: number; level: number } | null,
 	): Promise<boolean>;
+
+	abstract resolvePendingCapture(
+		userId: string,
+		captureSucceeded: boolean,
+	): Promise<BattleCaptureResolution>;
 }

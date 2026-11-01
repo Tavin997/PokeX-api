@@ -11,6 +11,8 @@ export interface MapProgressResponse {
 	currentNodeId: string | null;
 	visitedNodeIds: string[];
 	availableNodeIds: string[];
+	captureAvailable: boolean;
+	capturePokemonId: number | null;
 }
 
 @Injectable()
@@ -33,6 +35,8 @@ export class GetMapProgressUseCase {
 				currentNodeId: null,
 				visitedNodeIds: [],
 				availableNodeIds: [map.startNodeId],
+				captureAvailable: false,
+				capturePokemonId: null,
 			};
 		}
 		const currentNode = this.findNode(map, progress.currentNodeId);
@@ -45,6 +49,8 @@ export class GetMapProgressUseCase {
 			currentNodeId: progress.currentNodeId,
 			visitedNodeIds: progress.visitedNodeIds,
 			availableNodeIds: currentNode.nextNodeIds,
+			captureAvailable: progress.pendingCapturePokemonId !== null,
+			capturePokemonId: progress.pendingCapturePokemonId,
 		};
 	}
 

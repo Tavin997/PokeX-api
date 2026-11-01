@@ -10,6 +10,8 @@ export interface ActiveBattle {
 	enemyMaxHp: number;
 	playerMovePp: Record<string, number>;
 	enemyMovePp: Record<string, number>;
+	participatingPokemonIds?: string[];
+	experienceMultiplier?: number;
 }
 
 export function isActiveBattle(value: unknown): value is ActiveBattle {
@@ -25,6 +27,11 @@ export function isActiveBattle(value: unknown): value is ActiveBattle {
 		typeof battle.enemyLevel === 'number' &&
 		typeof battle.enemyCurrentHp === 'number' &&
 		typeof battle.enemyMaxHp === 'number' &&
+		(battle.participatingPokemonIds === undefined ||
+			(Array.isArray(battle.participatingPokemonIds) &&
+				battle.participatingPokemonIds.every((id) => typeof id === 'string'))) &&
+		(battle.experienceMultiplier === undefined ||
+			(typeof battle.experienceMultiplier === 'number' && battle.experienceMultiplier > 0)) &&
 		isPpRecord(battle.playerMovePp) &&
 		isPpRecord(battle.enemyMovePp)
 	);

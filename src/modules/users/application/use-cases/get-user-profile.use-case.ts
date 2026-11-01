@@ -15,8 +15,13 @@ export class GetUserProfileUseCase {
 				throw new NotFoundException('Usuário não encontrado');
 			}
 
-			const { passwordHash: _passwordHash, ...safeUser } = user;
-			return Object.assign(new UserProfileDto(), safeUser);
+			return Object.assign(new UserProfileDto(), {
+				id: user.id,
+				username: user.username,
+				email: user.email,
+				createdAt: user.createdAt,
+				updatedAt: user.updatedAt,
+			});
 		} catch (error) {
 			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
 				throw new NotFoundException('Usuário não encontrado');

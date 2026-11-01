@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { AbandonUserMapUseCase } from '../src/modules/rooms/application/use-cases/abandon-user-map.use-case';
@@ -154,7 +155,9 @@ describe('campaign map lifecycle', () => {
 				currentNodeId: null,
 				visitedNodeIds: [],
 				activeEncounterPokemonId: null,
-				activeBattleData: expect.anything(),
+				pendingCapturePokemonId: null,
+				pendingCaptureLevel: null,
+				activeBattleData: Prisma.DbNull,
 			},
 		});
 		await moduleRef.close();

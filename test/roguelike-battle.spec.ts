@@ -4,6 +4,10 @@ import { PokemonRepository } from '../src/modules/pokemon/domain/repositories/po
 import { GenerateRoguelikeMapUseCase } from '../src/modules/rooms/application/use-cases/generate-roguelike-map.use-case';
 import { RoguelikeBattleUseCase } from '../src/modules/rooms/application/use-cases/roguelike-battle.use-case';
 import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user-map.repository';
+import {
+	calculateBattleExperience,
+	calculateLevelFromExperience,
+} from '../src/modules/users/domain/entities/pokemon-experience';
 
 const map = new GenerateRoguelikeMapUseCase().execute();
 const battleNode = map.floors[1].nodes[0];
@@ -22,6 +26,7 @@ function createBattlePokemon(id: number, moveStart: number, power = 20) {
 		name: `pokemon-${id}`,
 		frontSpriteUrl: null,
 		backSpriteUrl: null,
+		baseExperience: 50,
 		types: ['normal'],
 		stats,
 		moves: Array.from({ length: 6 }, (_, index) => ({
@@ -53,6 +58,62 @@ function createPlayer(currentHp = 12) {
 }
 
 describe('roguelike server-authoritative battles', () => {
+	it('uses a 30% Poké Ball chance to resolve a pending capture after victory', async () => {
+		const pokemon = {
+			id: 'captured-pokemon',
+			pokemonId: 25,
+			level: 3,
+		};
+		const resolvePendingCapture = jest.fn().mockResolvedValue({
+			status: 'CAPTURED',
+			pokemon,
+			alreadyOwned: false,
+		});
+		const userMapRepository = { resolvePendingCapture };
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RoguelikeBattleUseCase,
+				{ provide: UserMapRepository, useValue: userMapRepository },
+				{ provide: PokemonRepository, useValue: {} },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1'),
+		).resolves.toEqual({
+			outcome: 'CAPTURED',
+			item: 'POKE_BALL',
+			chance: 30,
+			pokemon: { userPokemonId: 'captured-pokemon', pokemonId: 25, level: 3 },
+			alreadyOwned: false,
+		});
+		expect(resolvePendingCapture).toHaveBeenCalledWith('user-1', expect.any(Boolean));
+		await moduleRef.close();
+	});
+
+	it('consumes one failed capture attempt without adding a Pokémon', async () => {
+		const resolvePendingCapture = jest.fn().mockResolvedValue({ status: 'FAILED' });
+		const userMapRepository = { resolvePendingCapture };
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RoguelikeBattleUseCase,
+				{ provide: UserMapRepository, useValue: userMapRepository },
+				{ provide: PokemonRepository, useValue: {} },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1'),
+		).resolves.toMatchObject({
+			outcome: 'FAILED',
+			item: 'POKE_BALL',
+			chance: 30,
+			pokemon: null,
+		});
+		expect(resolvePendingCapture).toHaveBeenCalledWith('user-1', expect.any(Boolean));
+		await moduleRef.close();
+	});
+
 	it('starts a persisted battle using a Pokémon in the authenticated user party', async () => {
 		const player = createPlayer();
 		const progress = {
@@ -111,7 +172,11 @@ describe('roguelike server-authoritative battles', () => {
 			enemyMovePp: { '201': 10, '202': 10, '203': 10, '204': 10, '205': 10, '206': 10 },
 		};
 		const userMapRepository = {
-			findByUserId: jest.fn().mockResolvedValue({ activeBattleData: state }),
+			findByUserId: jest.fn().mockResolvedValue({
+				activeBattleData: state,
+				mapData: map,
+				currentNodeId: battleNode.id,
+			}),
 			findPartyPokemon: jest.fn().mockResolvedValue(player),
 			findParty: jest.fn().mockResolvedValue([player]),
 			updateBattle: jest.fn().mockResolvedValue(true),
@@ -132,6 +197,7 @@ describe('roguelike server-authoritative battles', () => {
 		const response = await moduleRef.get(RoguelikeBattleUseCase).turn('user-1', 101);
 		expect(response).toMatchObject({
 			outcome: 'VICTORY',
+			experienceAwarded: [{ userPokemonId: player.id, amount: 7 }],
 			turn: 3,
 			enemy: { currentHp: 0 },
 			nextTurn: null,
@@ -142,10 +208,75 @@ describe('roguelike server-authoritative battles', () => {
 			null,
 			player.id,
 			expect.any(Number),
+			[{ userPokemonId: player.id, experience: 7 }],
+			{ pokemonId: 25, level: 1 },
 		);
 		expect(userMapRepository.updateBattle.mock.calls[0][4]).toBe(response.player.currentHp);
 		expect(response.player.currentHp).toBeGreaterThan(0);
 		expect(response.player.currentHp).toBeLessThanOrEqual(player.currentHp);
+		await moduleRef.close();
+	});
+
+	it('splits boss experience among participating Pokémon still standing', async () => {
+		const player = createPlayer();
+		const secondPlayer = {
+			...createPlayer(10),
+			id: 'owned-pokemon-2',
+			partySlot: 2,
+			pokemonId: 4,
+		};
+		const faintedParticipant = {
+			...createPlayer(0),
+			id: 'owned-pokemon-3',
+			partySlot: 3,
+			pokemonId: 7,
+		};
+		const state = {
+			status: 'ACTIVE',
+			turn: 3,
+			playerUserPokemonId: player.id,
+			enemyPokemonId: 25,
+			enemyLevel: 1,
+			enemyCurrentHp: 1,
+			enemyMaxHp: 61,
+			playerMovePp: { '101': 5, '102': 10, '103': 10, '104': 10, '105': 10, '106': 10 },
+			enemyMovePp: { '201': 10, '202': 10, '203': 10, '204': 10, '205': 10, '206': 10 },
+			participatingPokemonIds: [player.id, secondPlayer.id, faintedParticipant.id],
+			experienceMultiplier: 1.5,
+		};
+		const userMapRepository = {
+			findByUserId: jest.fn().mockResolvedValue({
+				activeBattleData: state,
+				mapData: map,
+				currentNodeId: battleNode.id,
+			}),
+			findPartyPokemon: jest.fn().mockResolvedValue(player),
+			findParty: jest.fn().mockResolvedValue([player, secondPlayer, faintedParticipant]),
+			updateBattle: jest.fn().mockResolvedValue(true),
+		};
+		const pokemonRepository = {
+			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
+				Promise.resolve(id === 1 ? createBattlePokemon(1, 101, 500) : createBattlePokemon(25, 201)),
+			),
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RoguelikeBattleUseCase,
+				{ provide: UserMapRepository, useValue: userMapRepository },
+				{ provide: PokemonRepository, useValue: pokemonRepository },
+			],
+		}).compile();
+
+		const response = await moduleRef.get(RoguelikeBattleUseCase).turn('user-1', 101);
+
+		expect(response.experienceAwarded).toEqual([
+			{ userPokemonId: player.id, amount: 5 },
+			{ userPokemonId: secondPlayer.id, amount: 5 },
+		]);
+		expect(userMapRepository.updateBattle.mock.calls[0][5]).toEqual([
+			{ userPokemonId: player.id, experience: 5 },
+			{ userPokemonId: secondPlayer.id, experience: 5 },
+		]);
 		await moduleRef.close();
 	});
 
@@ -163,7 +294,11 @@ describe('roguelike server-authoritative battles', () => {
 			enemyMovePp: { '201': 10 },
 		};
 		const userMapRepository = {
-			findByUserId: jest.fn().mockResolvedValue({ activeBattleData: state }),
+			findByUserId: jest.fn().mockResolvedValue({
+				activeBattleData: state,
+				mapData: map,
+				currentNodeId: battleNode.id,
+			}),
 			findPartyPokemon: jest.fn().mockResolvedValue(player),
 		};
 		const pokemonRepository = {
@@ -183,5 +318,21 @@ describe('roguelike server-authoritative battles', () => {
 			moduleRef.get(RoguelikeBattleUseCase).turn('user-1', 999),
 		).rejects.toBeInstanceOf(BadRequestException);
 		await moduleRef.close();
+	});
+});
+
+describe('Pokémon experience progression', () => {
+	it('uses the defeated species base XP, defeated level, bonus, and participant share', () => {
+		expect(calculateBattleExperience(50, 5, 1, 1)).toBe(35);
+		expect(calculateBattleExperience(50, 5, 1, 1.5)).toBe(53);
+		expect(calculateBattleExperience(50, 5, 2, 1)).toBe(17);
+	});
+
+	it('uses the medium-fast cumulative level curve and caps at level 100', () => {
+		expect(calculateLevelFromExperience(0)).toBe(1);
+		expect(calculateLevelFromExperience(7)).toBe(1);
+		expect(calculateLevelFromExperience(8)).toBe(2);
+		expect(calculateLevelFromExperience(27)).toBe(3);
+		expect(calculateLevelFromExperience(1_000_000)).toBe(100);
 	});
 });

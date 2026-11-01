@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { User } from '@prisma/client';
+import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
-	StarterPokemonRequiredError,
 	PokemonNotInPartyError,
 	PokemonInActiveBattleError,
 	PokemonNotOwnedError,
@@ -10,7 +9,40 @@ import {
 	UserNotFoundError,
 } from '../../domain/errors/user-pokemon.errors';
 import { calculateMaxHp } from '../../domain/entities/pokemon-health';
-import { UsersRepository } from '../../domain/repositories/users.repository';
+import {
+	RankedTrainerProfile,
+	TrainerRankingEntry,
+	TrainerRankingPage,
+	UsersRepository,
+} from '../../domain/repositories/users.repository';
+
+const evolutionPokemonSelect = {
+	id: true,
+	name: true,
+	frontSpriteUrl: true,
+	backSpriteUrl: true,
+	types: true,
+	stats: true,
+} as const;
+
+const pokemonWithEvolutions = {
+	include: {
+		evolutionsFrom: {
+			include: { toPokemon: { select: evolutionPokemonSelect } },
+			orderBy: { toPokemonId: 'asc' as const },
+		},
+	},
+};
+
+function mapPokemonWithEvolutions(
+	pokemon: Prisma.PokemonGetPayload<{ include: typeof pokemonWithEvolutions.include }>,
+) {
+	const { evolutionsFrom, ...species } = pokemon;
+	return {
+		...species,
+		evolutions: evolutionsFrom.map(({ toPokemon }) => toPokemon),
+	};
+}
 
 @Injectable()
 export class PrismaUsersRepository implements UsersRepository {
@@ -20,6 +52,83 @@ export class PrismaUsersRepository implements UsersRepository {
 		return this.prisma.user.findUnique({
 			where: { id: userId },
 		});
+	}
+
+	async findTrainerRanking(page: number, pageSize: number): Promise<TrainerRankingPage> {
+		const offset = (page - 1) * pageSize;
+		const [total, trainers] = await Promise.all([
+			this.prisma.user.count(),
+			this.prisma.$queryRaw<TrainerRankingEntry[]>`
+				SELECT
+					u.id,
+					u.username,
+					u.created_at AS "createdAt",
+					COALESCE(pokedex.pokedex_count, 0)::INTEGER AS "pokedexCount",
+					COALESCE(pokemon.average_level, 0)::DOUBLE PRECISION AS "averagePokemonLevel"
+				FROM users u
+				LEFT JOIN (
+					SELECT user_id, COUNT(*) FILTER (WHERE caught)::INTEGER AS pokedex_count
+					FROM pokedex_entries
+					GROUP BY user_id
+				) pokedex ON pokedex.user_id = u.id
+				LEFT JOIN (
+					SELECT user_id, AVG(level)::DOUBLE PRECISION AS average_level
+					FROM user_pokemon
+					GROUP BY user_id
+				) pokemon ON pokemon.user_id = u.id
+				ORDER BY "pokedexCount" DESC, "averagePokemonLevel" DESC, u.created_at ASC, u.id ASC
+				LIMIT ${pageSize} OFFSET ${offset}
+			`,
+		]);
+
+		return { total, trainers };
+	}
+
+	async findRankedTrainerProfile(userId: string): Promise<RankedTrainerProfile | null> {
+		const [rankedTrainer] = await this.prisma.$queryRaw<Array<TrainerRankingEntry & {
+			position: bigint;
+		}>>`
+			WITH trainer_stats AS (
+				SELECT
+					u.id,
+					u.username,
+					u.created_at AS "createdAt",
+					COALESCE(pokedex.pokedex_count, 0)::INTEGER AS "pokedexCount",
+					COALESCE(pokemon.average_level, 0)::DOUBLE PRECISION AS "averagePokemonLevel"
+				FROM users u
+				LEFT JOIN (
+					SELECT user_id, COUNT(*) FILTER (WHERE caught)::INTEGER AS pokedex_count
+					FROM pokedex_entries
+					GROUP BY user_id
+				) pokedex ON pokedex.user_id = u.id
+				LEFT JOIN (
+					SELECT user_id, AVG(level)::DOUBLE PRECISION AS average_level
+					FROM user_pokemon
+					GROUP BY user_id
+				) pokemon ON pokemon.user_id = u.id
+			),
+			ranked_trainers AS (
+				SELECT
+					trainer_stats.*,
+					ROW_NUMBER() OVER (
+						ORDER BY "pokedexCount" DESC, "averagePokemonLevel" DESC, "createdAt" ASC, id ASC
+					) AS position
+				FROM trainer_stats
+			)
+			SELECT id, username, "createdAt", "pokedexCount", "averagePokemonLevel", position
+			FROM ranked_trainers
+			WHERE id = ${userId}
+		`;
+		if (!rankedTrainer) {
+			return null;
+		}
+
+		const party = await this.findParty(userId);
+		return {
+			...rankedTrainer,
+			position: Number(rankedTrainer.position),
+			party,
+		};
 	}
 
 	async assignStarterPokemon(userId: string, pokemonId: number): Promise<User> {
@@ -86,17 +195,23 @@ export class PrismaUsersRepository implements UsersRepository {
 	findPokemon(userId: string) {
 		return this.prisma.userPokemon.findMany({
 			where: { userId },
-			include: { pokemon: true },
+			include: { pokemon: pokemonWithEvolutions },
 			orderBy: [{ inParty: 'desc' }, { partySlot: 'asc' }, { createdAt: 'asc' }],
-		});
+		}).then((entries) => entries.map(({ pokemon, ...entry }) => ({
+			...entry,
+			pokemon: mapPokemonWithEvolutions(pokemon),
+		})));
 	}
 
 	findParty(userId: string) {
 		return this.prisma.userPokemon.findMany({
 			where: { userId, inParty: true },
-			include: { pokemon: true },
+			include: { pokemon: pokemonWithEvolutions },
 			orderBy: { partySlot: 'asc' },
-		});
+		}).then((entries) => entries.map(({ pokemon, ...entry }) => ({
+			...entry,
+			pokemon: mapPokemonWithEvolutions(pokemon),
+		})));
 	}
 
 	async findPokedex(userId: string) {
@@ -108,6 +223,12 @@ export class PrismaUsersRepository implements UsersRepository {
 				backSpriteUrl: true,
 				types: true,
 				stats: true,
+				evolutionsFrom: {
+					select: {
+						toPokemon: { select: evolutionPokemonSelect },
+					},
+					orderBy: { toPokemonId: 'asc' },
+				},
 			},
 			orderBy: { id: 'asc' },
 		});
@@ -133,7 +254,7 @@ export class PrismaUsersRepository implements UsersRepository {
 			]),
 		);
 
-		return allPokemon.map((pokemon) => {
+		return allPokemon.map(({ evolutionsFrom, ...pokemon }) => {
 			const status: { seen: boolean; caught: boolean } =
 				entryMap.get(pokemon.id) ?? { seen: false, caught: false };
 
@@ -144,55 +265,10 @@ export class PrismaUsersRepository implements UsersRepository {
 				backSpriteUrl: pokemon.backSpriteUrl,
 				types: pokemon.types,
 				stats: pokemon.stats,
+				evolutions: evolutionsFrom.map(({ toPokemon }) => toPokemon),
 				seen: status.seen,
 				caught: status.caught,
 			};
-		});
-	}
-
-	async addPokemonToCollection(userId: string, pokemonId: number) {
-		return this.prisma.$transaction(async (transaction) => {
-			const lockedUsers = await transaction.$queryRaw<Array<{ id: string }>>`
-				SELECT id FROM users WHERE id = ${userId} FOR UPDATE
-			`;
-			if (lockedUsers.length === 0) {
-				throw new UserNotFoundError();
-			}
-
-			const starter = await transaction.userPokemon.findFirst({
-				where: { userId },
-				select: { id: true },
-			});
-			if (!starter) {
-				throw new StarterPokemonRequiredError();
-			}
-
-			const existing = await transaction.userPokemon.findFirst({
-				where: { userId, pokemonId },
-			});
-			const pokemonSpecies = await transaction.pokemon.findUniqueOrThrow({
-				where: { id: pokemonId },
-				select: { stats: true },
-			});
-
-			const userPokemon = existing ?? await transaction.userPokemon.create({
-				data: {
-					userId,
-					pokemonId,
-					inParty: false,
-					experience: 0,
-					level: 1,
-					currentHp: calculateMaxHp(pokemonSpecies.stats, 1),
-				},
-			});
-
-			await transaction.pokedexEntry.upsert({
-				where: { userId_pokemonId: { userId, pokemonId } },
-				create: { userId, pokemonId, seen: true, caught: true },
-				update: { seen: true, caught: true },
-			});
-
-			return userPokemon;
 		});
 	}
 

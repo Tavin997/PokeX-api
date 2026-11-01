@@ -9,8 +9,8 @@ The HTTP API uses the `/api` prefix. For local development, set the API base
 URL to `http://localhost:3000/api`; in production, use the deployed backend
 origin followed by `/api`.
 
-Public routes are healthcheck, register, login, and starter listing. All
-`/users/me/*`, `/game/map*`, and `/rooms` routes require:
+Public routes are healthcheck, register, login, starter listing, and trainer
+ranking. All `/users/me/*`, `/game/map*`, and `/rooms` routes require:
 
 ```http
 Authorization: Bearer <accessToken>
@@ -20,8 +20,8 @@ The token is returned by registration and login. The backend derives the user
 identity from the token; never send a user ID to select the account.
 
 Send JSON with `Content-Type: application/json` when a route has a JSON body.
-Capture, party-add, room-create, map-create, and node-entry routes do not need a
-body.
+Party-add, room-create, map-create, node-entry, and post-victory capture routes
+do not need a body.
 
 ## Route catalog
 
@@ -31,12 +31,13 @@ body.
 | `POST` | `/auth/register` | No | Create account and receive JWT |
 | `POST` | `/auth/login` | No | Authenticate and receive JWT |
 | `GET` | `/pokemon/starters` | No | List Bulbasaur, Charmander, Squirtle |
+| `GET` | `/ranking?page={page}` | No | Get one page of the global trainer ranking (10 per page, max 5 pages) |
+| `GET` | `/ranking/{userId}` | No | Get a trainer's public ranking profile and current party |
 | `GET` | `/users/me` | Bearer | Read authenticated profile |
 | `GET` | `/users/me/pokemon` | Bearer | List the user's captured Pokémon |
 | `GET` | `/users/me/party` | Bearer | List only the party |
 | `GET` | `/users/me/pokedex` | Bearer | Read Pokédex seen/caught state |
 | `POST` | `/users/me/starter-pokemon` | Bearer | Choose the one allowed starter |
-| `POST` | `/users/me/capture/{pokemonId}` | Bearer | Add a species to the collection |
 | `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
 | `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
 | `POST` | `/game/map` | Bearer | Create or retrieve the user's campaign map |
@@ -46,10 +47,78 @@ body.
 | `GET` | `/game/map/battle` | Bearer | Retrieve the current battle |
 | `POST` | `/game/map/battle/start` | Bearer | Start/restart the battle with a party Pokémon |
 | `POST` | `/game/map/battle/turn` | Bearer | Send a move; server calculates the turn |
+| `POST` | `/game/map/battle/capture` | ****** Try to catch the defeated encounter with a Poké Ball |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
 
 Prefix every route above with `/api`. Example: `GET /api/users/me/party`.
+
+### Global trainer ranking
+
+`GET /ranking?page=1` returns up to 10 trainers per page, with a maximum of
+5 pages (the top 50 trainers). For example, request
+`GET /api/ranking?page=3` for trainers 21–30. The `page` query parameter must
+be an integer from `1` to `5` and defaults to `1`; requests outside that range
+return `400`. `total` reports all registered trainers, while `totalPages` is
+capped at `5`.
+Ranking order is:
+
+1. Number of distinct Pokémon marked as caught in the Pokédex, descending.
+2. Average level across all Pokémon currently owned, descending.
+3. Account creation time, oldest first, then user ID for deterministic ties.
+
+The response includes each trainer's global `position`, public `id` and
+`username`, `pokedexCount`, and `averagePokemonLevel`:
+
+```json
+{
+  "page": 1,
+  "pageSize": 10,
+  "total": 123,
+  "totalPages": 5,
+  "trainers": [
+    {
+      "position": 1,
+      "id": "<user-uuid>",
+      "username": "ash",
+      "createdAt": "<ISO date>",
+      "pokedexCount": 20,
+      "averagePokemonLevel": 12.5
+    }
+  ]
+}
+```
+
+`GET /ranking/{userId}` returns the same ranking metrics and global position,
+along with the trainer's current party and `pokedexCount`. The public profile
+contains only the trainer ID, username, and account creation date; it never
+exposes the email or other private account fields. Pokémon count is the number
+of distinct caught species, while the average level uses every owned Pokémon
+entry, including multiple Pokémon of the same species.
+
+```json
+{
+  "position": 1,
+  "id": "<user-uuid>",
+  "username": "ash",
+  "createdAt": "<ISO date>",
+  "pokedexCount": 20,
+  "averagePokemonLevel": 12.5,
+  "party": [
+    {
+      "id": "<user-pokemon-uuid>",
+      "pokemonId": 25,
+      "inParty": true,
+      "partySlot": 1,
+      "level": 15,
+      "pokemon": {
+        "id": 25,
+        "name": "pikachu"
+      }
+    }
+  ]
+}
+```
 
 ## Account and Pokémon
 
@@ -83,8 +152,6 @@ Both successful responses contain the same shape:
     "id": "<uuid>",
     "username": "ash",
     "email": "ash@example.com",
-    "experience": 0,
-    "level": 1,
     "createdAt": "<ISO date>",
     "updatedAt": "<ISO date>"
   }
@@ -107,6 +174,11 @@ Store the access token securely and attach it to every protected request.
 Only IDs `1`, `4`, and `7` are accepted. A user can select a starter only if
 their collection is empty; selecting another starter returns `400`. The chosen
 starter is also marked as captured and placed in the party.
+
+Starter and species responses contain an `evolutions` array of directly
+reachable species. For example, Bulbasaur lists Ivysaur; Ivysaur in turn lists
+Venusaur. Branching evolutions such as Eevee list each possible next species.
+The relationship is data-only for now; no evolution trigger is implemented.
 
 ### Collection, party, and Pokédex
 
@@ -135,15 +207,17 @@ Collection item shape:
     "frontSpriteUrl": "<url-or-null>",
     "backSpriteUrl": "<url-or-null>",
     "types": ["electric"],
-    "stats": []
+    "stats": [],
+    "evolutions": []
   }
 }
 ```
 
-`POST /users/me/capture/{pokemonId}` adds the species to the collection without
-a request body. The user must have selected a starter first; otherwise the
-route returns `400`. If the species is already owned, the existing collection
-entry is returned.
+Pokémon cannot be added to the collection from the Pokédex. Capture is only
+available after winning a campaign battle, as described in the battle flow.
+Each species in collection, party, and Pokédex responses also has an
+`evolutions` array with its directly reachable species (using the same species
+fields as the containing Pokémon, excluding nested evolutions).
 
 `POST /users/me/party/{userPokemonId}` also has no body. The path value is the
 collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
@@ -159,7 +233,8 @@ after a faint (`400`).
 ### Profile
 
 `GET /users/me` returns the authenticated user's profile fields (`id`,
-`username`, `email`, `experience`, `level`, `createdAt`, and `updatedAt`).
+`username`, `email`, `createdAt`, and `updatedAt`). Trainer experience is not
+tracked; experience and level belong only to individual Pokémon.
 Password hashes are never returned.
 
 ## Single-player campaign
@@ -313,14 +388,27 @@ Content-Type: application/json
 The move must belong to the active Pokémon and have PP remaining. The server
 chooses the opponent's move and calculates turn order, accuracy, damage, HP,
 and outcome. Damage uses the move category's attack/defense stats, same-type
-attack bonus, and a small random variation; type effectiveness, critical hits,
-experience, and other rewards are not implemented.
+attack bonus, and a small random variation; type effectiveness and critical
+hits are not implemented.
+
+On `VICTORY`, each participating Pokémon still standing receives an equal
+share of `floor(baseExperience × defeatedLevel × multiplier ÷ (7 × standingParticipants))`.
+The base experience is stored per species; regular encounters use a multiplier
+of `1`, and bosses use `1.5`. Pokémon that fainted or did not participate do
+not receive XP. The response's `experienceAwarded` array identifies each
+collection-entry ID and the amount received. XP is cumulative; all Pokémon use
+the medium-fast level curve (`level³` total XP), with a level cap of 100.
+Level-ups increase current HP by the increase in maximum HP. Trainer, trade,
+Lucky Egg, Exp. Share, and EV bonuses are not implemented.
 
 Turn response:
 
 ```json
 {
   "outcome": "ACTIVE",
+  "experienceAwarded": [],
+  "captureAvailable": false,
+  "capturePokemonId": null,
   "turn": 1,
   "player": {
     "userPokemonId": "<user-pokemon-uuid>",
@@ -337,8 +425,36 @@ Turn response:
 
 `outcome` can be `ACTIVE`, `PLAYER_FAINTED`, `VICTORY`, or `DEFEAT`. When all
 party Pokémon faint, the encounter ends in defeat. Victory and defeat clear
-the encounter so the player can continue to the next map node. The battle
-system does not award experience or capture the opponent.
+the encounter so the player can continue to the next map node. Defeating the
+opponent awards experience immediately; defeat and other turn outcomes return
+an empty `experienceAwarded` array. No capture is attempted automatically.
+
+After a victory, the response sets `captureAvailable` to `true` and provides
+`capturePokemonId`. The option is also restored by `GET /game/map/progress`, so
+the frontend can offer it after reconnecting. To attempt capture, call
+`POST /game/map/battle/capture` without a body. The attempt has a fixed 30%
+chance using a Poké Ball, does not consume tracked inventory, and resolves only
+once. A successful capture adds the Pokémon to the collection, not the party.
+The player may decline by proceeding to a next map node; doing so clears the
+pending capture. A failed attempt marks the species as seen; a species not
+previously caught remains uncaught.
+
+Example victory reward:
+
+```json
+{
+  "outcome": "VICTORY",
+  "captureAvailable": true,
+  "capturePokemonId": 25,
+  "experienceAwarded": [
+    { "userPokemonId": "<user-pokemon-uuid>", "amount": 35 }
+  ]
+}
+```
+
+Trainer profile and authentication responses do not include a trainer level;
+`level` and `experience` belong only to individual Pokémon in the collection;
+the trainer has neither a level nor experience.
 
 ## Online rooms and Socket.IO
 
@@ -397,4 +513,4 @@ These features do not have routes yet and cannot be integrated by the frontend
 against the current backend:
 
 - effects for event and shop nodes;
-- experience/rewards, type effectiveness, and online battle events.
+- trainer/trade/item/EV bonuses, type effectiveness, and online battle events.

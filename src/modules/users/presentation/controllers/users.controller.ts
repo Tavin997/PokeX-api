@@ -4,14 +4,12 @@ import {
 	Delete,
 	Get,
 	Param,
-	ParseIntPipe,
 	Post,
 	Req,
 	UseGuards,
 } from '@nestjs/common';
 import { AddPokemonToPartyUseCase } from '../../application/use-cases/add-pokemon-to-party.use-case';
 import { AssignStarterPokemonUseCase } from '../../application/use-cases/assign-starter-pokemon.use-case';
-import { CapturePokemonUseCase } from '../../application/use-cases/capture-pokemon.use-case';
 import { GetUserPartyUseCase } from '../../application/use-cases/get-user-party.use-case';
 import { RemovePokemonFromPartyUseCase } from '../../application/use-cases/remove-pokemon-from-party.use-case';
 import { GetUserPokemonUseCase } from '../../application/use-cases/get-user-pokemon.use-case';
@@ -28,7 +26,6 @@ export class UsersController {
 		private readonly getUserPartyUseCase: GetUserPartyUseCase,
 		private readonly getUserProfileUseCase: GetUserProfileUseCase,
 		private readonly getUserPokedexUseCase: GetUserPokedexUseCase,
-		private readonly capturePokemonUseCase: CapturePokemonUseCase,
 		private readonly addPokemonToPartyUseCase: AddPokemonToPartyUseCase,
 		private readonly removePokemonFromPartyUseCase: RemovePokemonFromPartyUseCase,
 	) {}
@@ -55,15 +52,6 @@ export class UsersController {
 	@UseGuards(JwtAuthGuard)
 	getPokedex(@Req() request: { user: AuthenticatedUser }) {
 		return this.getUserPokedexUseCase.execute(request.user.sub);
-	}
-
-	@Post('capture/:pokemonId')
-	@UseGuards(JwtAuthGuard)
-	capturePokemon(
-		@Req() request: { user: AuthenticatedUser },
-		@Param('pokemonId', ParseIntPipe) pokemonId: number,
-	) {
-		return this.capturePokemonUseCase.execute(request.user.sub, pokemonId);
 	}
 
 	@Post('party/:userPokemonId')

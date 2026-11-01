@@ -1,0 +1,2 @@
+ALTER TABLE "pokemon"
+ADD COLUMN "base_experience" INTEGER NOT NULL DEFAULT 0;

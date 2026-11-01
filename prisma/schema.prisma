@@ -12,8 +12,6 @@ model User {
   username        String            @unique
   email           String            @unique
   passwordHash    String            @map("password_hash")
-  experience      Int               @default(0)
-  level           Int               @default(1)
   pokemon         UserPokemon[]
   pokedex         PokedexEntry[]
   mapProgress     UserMapProgress?
@@ -63,20 +61,35 @@ model RoomMember {
 }
 
 model Pokemon {
-  id               Int               @id
+  id               Int                @id
   name             String
-  frontSpriteUrl   String?           @map("front_sprite_url")
-  backSpriteUrl    String?           @map("back_sprite_url")
+  baseExperience   Int                @default(0) @map("base_experience")
+  frontSpriteUrl   String?            @map("front_sprite_url")
+  backSpriteUrl    String?            @map("back_sprite_url")
   types            Json
   stats            Json
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
   moves            PokemonMove[]
+  evolutionsFrom   PokemonEvolution[] @relation("PokemonEvolutionFrom")
+  evolutionsTo     PokemonEvolution[] @relation("PokemonEvolutionTo")
   owners           UserPokemon[]
   pokedexEntries   PokedexEntry[]
-  activeEncounters UserMapProgress[] @relation("ActiveEncounterPokemon")
+  activeEncounters UserMapProgress[]  @relation("ActiveEncounterPokemon")
+  pendingCaptures  UserMapProgress[]  @relation("PendingCapturePokemon")
 
   @@map("pokemon")
+}
+
+model PokemonEvolution {
+  fromPokemonId Int     @map("from_pokemon_id")
+  toPokemonId   Int     @map("to_pokemon_id")
+  fromPokemon   Pokemon @relation("PokemonEvolutionFrom", fields: [fromPokemonId], references: [id], onDelete: Cascade)
+  toPokemon     Pokemon @relation("PokemonEvolutionTo", fields: [toPokemonId], references: [id], onDelete: Cascade)
+
+  @@id([fromPokemonId, toPokemonId])
+  @@index([toPokemonId])
+  @@map("pokemon_evolutions")
 }
 
 model UserMapProgress {
@@ -86,15 +99,19 @@ model UserMapProgress {
   currentNodeId            String?  @map("current_node_id")
   visitedNodeIds           String[] @default([]) @map("visited_node_ids")
   activeEncounterPokemonId Int?     @map("active_encounter_pokemon_id")
+  pendingCapturePokemonId  Int?     @map("pending_capture_pokemon_id")
+  pendingCaptureLevel      Int?     @map("pending_capture_level")
   activeBattleData         Json?    @map("active_battle_data")
   partyData                Json     @default("[]") @map("party_data")
   expiresAt                DateTime @map("expires_at")
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeEncounterPokemon   Pokemon? @relation("ActiveEncounterPokemon", fields: [activeEncounterPokemonId], references: [id], onDelete: SetNull)
+  pendingCapturePokemon    Pokemon? @relation("PendingCapturePokemon", fields: [pendingCapturePokemonId], references: [id], onDelete: SetNull)
   createdAt                DateTime @default(now()) @map("created_at")
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@index([expiresAt])
+  @@index([pendingCapturePokemonId])
   @@map("user_map_progress")
 }
 

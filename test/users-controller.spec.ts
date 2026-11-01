@@ -3,7 +3,6 @@ import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AddPokemonToPartyUseCase } from '../src/modules/users/application/use-cases/add-pokemon-to-party.use-case';
 import { AssignStarterPokemonUseCase } from '../src/modules/users/application/use-cases/assign-starter-pokemon.use-case';
-import { CapturePokemonUseCase } from '../src/modules/users/application/use-cases/capture-pokemon.use-case';
 import { GetUserPartyUseCase } from '../src/modules/users/application/use-cases/get-user-party.use-case';
 import { GetUserPokedexUseCase } from '../src/modules/users/application/use-cases/get-user-pokedex.use-case';
 import { GetUserPokemonUseCase } from '../src/modules/users/application/use-cases/get-user-pokemon.use-case';
@@ -33,7 +32,6 @@ describe('UsersController party routes', () => {
 				{ provide: GetUserPartyUseCase, useValue: {} },
 				{ provide: GetUserProfileUseCase, useValue: {} },
 				{ provide: GetUserPokedexUseCase, useValue: {} },
-				{ provide: CapturePokemonUseCase, useValue: {} },
 				{ provide: AddPokemonToPartyUseCase, useValue: {} },
 				{ provide: RemovePokemonFromPartyUseCase, useValue: { execute } },
 			],
@@ -64,6 +62,12 @@ describe('UsersController party routes', () => {
 				partySlot: null,
 			});
 			expect(execute).toHaveBeenCalledWith('user-1', 'owned-pokemon-1');
+
+			const directCaptureResponse = await app.inject({
+				method: 'POST',
+				url: '/users/me/capture/25',
+			});
+			expect(directCaptureResponse.statusCode).toBe(404);
 		} finally {
 			await app.close();
 		}

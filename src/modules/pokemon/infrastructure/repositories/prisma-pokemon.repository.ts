@@ -8,37 +8,57 @@ import {
 	STARTER_POKEMON_IDS,
 } from '../../domain/repositories/pokemon.repository';
 
+const evolutionPokemonSelect = {
+	id: true,
+	name: true,
+	frontSpriteUrl: true,
+	backSpriteUrl: true,
+	types: true,
+	stats: true,
+} as const;
+
+const pokemonWithEvolutions = {
+	evolutionsFrom: {
+		include: { toPokemon: { select: evolutionPokemonSelect } },
+		orderBy: { toPokemonId: 'asc' as const },
+	},
+};
+
+function mapPokemonWithEvolutions(pokemon: {
+	id: number;
+	name: string;
+	frontSpriteUrl: string | null;
+	backSpriteUrl: string | null;
+	types: BasicPokemon['types'];
+	stats: BasicPokemon['stats'];
+	evolutionsFrom: Array<{ toPokemon: BasicPokemon['evolutions'][number] }>;
+}): BasicPokemon {
+	const { evolutionsFrom, ...species } = pokemon;
+	return {
+		...species,
+		evolutions: evolutionsFrom.map(({ toPokemon }) => toPokemon),
+	};
+}
+
 @Injectable()
 export class PrismaPokemonRepository implements PokemonRepository {
 	constructor(private readonly prisma: PrismaService) {}
 
-	findById(id: number): Promise<BasicPokemon | null> {
-		return this.prisma.pokemon.findUnique({
+	async findById(id: number): Promise<BasicPokemon | null> {
+		const pokemon = await this.prisma.pokemon.findUnique({
 			where: { id },
-			select: {
-				id: true,
-				name: true,
-				frontSpriteUrl: true,
-				backSpriteUrl: true,
-				types: true,
-				stats: true,
-			},
+			include: pokemonWithEvolutions,
 		});
+		return pokemon ? mapPokemonWithEvolutions(pokemon) : null;
 	}
 
-	findStarters(): Promise<BasicPokemon[]> {
-		return this.prisma.pokemon.findMany({
+	async findStarters(): Promise<BasicPokemon[]> {
+		const pokemon = await this.prisma.pokemon.findMany({
 			where: { id: { in: [...STARTER_POKEMON_IDS] } },
-			select: {
-				id: true,
-				name: true,
-				frontSpriteUrl: true,
-				backSpriteUrl: true,
-				types: true,
-				stats: true,
-			},
+			include: pokemonWithEvolutions,
 			orderBy: { id: 'asc' },
 		});
+		return pokemon.map(mapPokemonWithEvolutions);
 	}
 
 	async findRandomBattleEncounter(): Promise<PokemonBattleEncounter | null> {
