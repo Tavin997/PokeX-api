@@ -19,11 +19,24 @@ type SeedMove = {
 };
 
 type SeedData = {
-  pokemon: Array<{ id: number; name: string }>;
+  pokemon: Array<{ id: number; name: string; baseExperience: number }>;
   moves: SeedMove[];
 };
 
 describe('pokemon seed dataset', () => {
+  it('should include base experience for every first-generation species', () => {
+    const data = loadPokemonSeedData() as SeedData;
+
+    expect(data.pokemon).toHaveLength(151);
+    for (const pokemon of data.pokemon) {
+      expect(Number.isInteger(pokemon.baseExperience)).toBe(true);
+      expect(pokemon.baseExperience).toBeGreaterThan(0);
+    }
+
+    expect(data.pokemon.find(({ id }) => id === 16)?.baseExperience).toBe(50);
+    expect(data.pokemon.find(({ id }) => id === 113)?.baseExperience).toBe(395);
+  });
+
   it('should define valid evolution links using first-generation Pokémon IDs', () => {
     const data = loadPokemonSeedData() as SeedData;
     const links = loadPokemonEvolutionLinks(data.pokemon) as Array<{

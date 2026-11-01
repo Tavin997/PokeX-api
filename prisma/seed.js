@@ -22,14 +22,30 @@ async function seed() {
 		.map(({ id }) => id);
 	const expectedMoveLinks = [...selectionsByPokemonId.values()]
 		.reduce((total, moveIds) => total + moveIds.length, 0);
-	const [existingPokemonCount, existingMoveLinkCount, existingEvolutionLinks] = await Promise.all([
+	const [
+		existingPokemonCount,
+		existingBaseExperiences,
+		existingMoveLinkCount,
+		existingEvolutionLinks,
+	] = await Promise.all([
 		prisma.pokemon.count({ where: { id: { in: pokemonIds } } }),
+		prisma.pokemon.findMany({
+			where: { id: { in: pokemonIds } },
+			select: { id: true, baseExperience: true },
+		}),
 		prisma.pokemonMove.count({ where: { pokemonId: { in: pokemonIds } } }),
 		prisma.pokemonEvolution.findMany({
 			where: { fromPokemonId: { in: pokemonIds } },
 			select: { fromPokemonId: true, toPokemonId: true },
 		}),
 	]);
+	const expectedBaseExperiences = seedData.pokemon
+		.slice(0, FIRST_GENERATION_SIZE)
+		.map(({ id, baseExperience }) => `${id}:${baseExperience}`)
+		.sort();
+	const actualBaseExperiences = existingBaseExperiences
+		.map(({ id, baseExperience }) => `${id}:${baseExperience}`)
+		.sort();
 	const expectedEvolutionKeys = evolutionLinks
 		.map(({ fromPokemonId, toPokemonId }) => `${fromPokemonId}:${toPokemonId}`)
 		.sort();
@@ -39,6 +55,7 @@ async function seed() {
 
 	if (
 		existingPokemonCount === FIRST_GENERATION_SIZE &&
+		JSON.stringify(actualBaseExperiences) === JSON.stringify(expectedBaseExperiences) &&
 		existingMoveLinkCount === expectedMoveLinks &&
 		JSON.stringify(existingEvolutionKeys) === JSON.stringify(expectedEvolutionKeys)
 	) {
@@ -57,6 +74,7 @@ async function seed() {
 			create: {
 				id: pokemon.id,
 				name: pokemon.name,
+				baseExperience: pokemon.baseExperience,
 				frontSpriteUrl: pokemon.frontSpriteUrl,
 				backSpriteUrl: pokemon.backSpriteUrl,
 				types: pokemon.types,
@@ -64,6 +82,7 @@ async function seed() {
 			},
 			update: {
 				name: pokemon.name,
+				baseExperience: pokemon.baseExperience,
 				frontSpriteUrl: pokemon.frontSpriteUrl,
 				backSpriteUrl: pokemon.backSpriteUrl,
 				types: pokemon.types,

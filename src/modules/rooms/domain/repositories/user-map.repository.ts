@@ -5,6 +5,10 @@ import {
 } from '../../../users/domain/repositories/users.repository';
 
 export type CampaignFinishResult = 'FINISHED' | 'NOT_FOUND' | 'NOT_COMPLETE';
+export type BattleExperienceAward = {
+	userPokemonId: string;
+	experience: number;
+};
 
 export abstract class UserMapRepository {
 	abstract findByUserId(userId: string): Promise<UserMapProgress | null>;
@@ -60,5 +64,6 @@ export abstract class UserMapRepository {
 		battleState: Prisma.InputJsonValue | null,
 		pokemonId: string,
 		currentHp: number,
+		experienceAwards?: BattleExperienceAward[],
 	): Promise<boolean>;
 }

@@ -294,7 +294,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 64
     },
     {
       "id": 2,
@@ -581,7 +582,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 142
     },
     {
       "id": 3,
@@ -910,7 +912,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 236
     },
     {
       "id": 4,
@@ -1262,7 +1265,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 62
     },
     {
       "id": 5,
@@ -1608,7 +1612,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 142
     },
     {
       "id": 6,
@@ -2039,7 +2044,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 240
     },
     {
       "id": 7,
@@ -2391,7 +2397,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 63
     },
     {
       "id": 8,
@@ -2731,7 +2738,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 142
     },
     {
       "id": 9,
@@ -3131,7 +3139,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 239
     },
     {
       "id": 10,
@@ -3183,7 +3192,8 @@
         {
           "moveId": 527
         }
-      ]
+      ],
+      "baseExperience": 39
     },
     {
       "id": 11,
@@ -3235,7 +3245,8 @@
         {
           "moveId": 527
         }
-      ]
+      ],
+      "baseExperience": 72
     },
     {
       "id": 12,
@@ -3534,7 +3545,8 @@
         {
           "moveId": 814
         }
-      ]
+      ],
+      "baseExperience": 178
     },
     {
       "id": 13,
@@ -3584,7 +3596,8 @@
         {
           "moveId": 527
         }
-      ]
+      ],
+      "baseExperience": 39
     },
     {
       "id": 14,
@@ -3637,7 +3650,8 @@
         {
           "moveId": 527
         }
-      ]
+      ],
+      "baseExperience": 72
     },
     {
       "id": 15,
@@ -3954,7 +3968,8 @@
         {
           "moveId": 884
         }
-      ]
+      ],
+      "baseExperience": 178
     },
     {
       "id": 16,
@@ -4184,7 +4199,8 @@
         {
           "moveId": 590
         }
-      ]
+      ],
+      "baseExperience": 50
     },
     {
       "id": 17,
@@ -4405,7 +4421,8 @@
         {
           "moveId": 590
         }
-      ]
+      ],
+      "baseExperience": 122
     },
     {
       "id": 18,
@@ -4638,7 +4655,8 @@
         {
           "moveId": 814
         }
-      ]
+      ],
+      "baseExperience": 216
     },
     {
       "id": 19,
@@ -4921,7 +4939,8 @@
         {
           "moveId": 673
         }
-      ]
+      ],
+      "baseExperience": 51
     },
     {
       "id": 20,
@@ -5213,7 +5232,8 @@
         {
           "moveId": 707
         }
-      ]
+      ],
+      "baseExperience": 145
     },
     {
       "id": 21,
@@ -5461,7 +5481,8 @@
         {
           "moveId": 590
         }
-      ]
+      ],
+      "baseExperience": 52
     },
     {
       "id": 22,
@@ -5706,7 +5727,8 @@
         {
           "moveId": 675
         }
-      ]
+      ],
+      "baseExperience": 155
     },
     {
       "id": 23,
@@ -6028,7 +6050,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 58
     },
     {
       "id": 24,
@@ -6374,7 +6397,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 157
     },
     {
       "id": 25,
@@ -6738,7 +6762,8 @@
         {
           "moveId": 918
         }
-      ]
+      ],
+      "baseExperience": 112
     },
     {
       "id": 26,
@@ -7123,7 +7148,8 @@
         {
           "moveId": 918
         }
-      ]
+      ],
+      "baseExperience": 218
     },
     {
       "id": 27,
@@ -7457,7 +7483,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 60
     },
     {
       "id": 28,
@@ -7803,7 +7830,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 158
     },
     {
       "id": 29,
@@ -8074,7 +8102,8 @@
         {
           "moveId": 599
         }
-      ]
+      ],
+      "baseExperience": 55
     },
     {
       "id": 30,
@@ -8342,7 +8371,8 @@
         {
           "moveId": 707
         }
-      ]
+      ],
+      "baseExperience": 128
     },
     {
       "id": 31,
@@ -8779,7 +8809,8 @@
         {
           "moveId": 815
         }
-      ]
+      ],
+      "baseExperience": 227
     },
     {
       "id": 32,
@@ -9056,7 +9087,8 @@
         {
           "moveId": 684
         }
-      ]
+      ],
+      "baseExperience": 55
     },
     {
       "id": 33,
@@ -9321,7 +9353,8 @@
         {
           "moveId": 707
         }
-      ]
+      ],
+      "baseExperience": 128
     },
     {
       "id": 34,
@@ -9761,7 +9794,8 @@
         {
           "moveId": 815
         }
-      ]
+      ],
+      "baseExperience": 227
     },
     {
       "id": 35,
@@ -10281,7 +10315,8 @@
         {
           "moveId": 914
         }
-      ]
+      ],
+      "baseExperience": 113
     },
     {
       "id": 36,
@@ -10810,7 +10845,8 @@
         {
           "moveId": 914
         }
-      ]
+      ],
+      "baseExperience": 217
     },
     {
       "id": 37,
@@ -11111,7 +11147,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 60
     },
     {
       "id": 38,
@@ -11442,7 +11479,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 177
     },
     {
       "id": 39,
@@ -11924,7 +11962,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 95
     },
     {
       "id": 40,
@@ -12421,7 +12460,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 196
     },
     {
       "id": 41,
@@ -12708,7 +12748,8 @@
         {
           "moveId": 814
         }
-      ]
+      ],
+      "baseExperience": 49
     },
     {
       "id": 42,
@@ -12998,7 +13039,8 @@
         {
           "moveId": 814
         }
-      ]
+      ],
+      "baseExperience": 159
     },
     {
       "id": 43,
@@ -13258,7 +13300,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 64
     },
     {
       "id": 44,
@@ -13530,7 +13573,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 138
     },
     {
       "id": 45,
@@ -13826,7 +13870,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 221
     },
     {
       "id": 46,
@@ -14125,7 +14170,8 @@
         {
           "moveId": 590
         }
-      ]
+      ],
+      "baseExperience": 57
     },
     {
       "id": 47,
@@ -14403,7 +14449,8 @@
         {
           "moveId": 675
         }
-      ]
+      ],
+      "baseExperience": 142
     },
     {
       "id": 48,
@@ -14663,7 +14710,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 61
     },
     {
       "id": 49,
@@ -14980,7 +15028,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 158
     },
     {
       "id": 50,
@@ -15263,7 +15312,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 53
     },
     {
       "id": 51,
@@ -15549,7 +15599,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 149
     },
     {
       "id": 52,
@@ -15916,7 +15967,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 58
     },
     {
       "id": 53,
@@ -16283,7 +16335,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 154
     },
     {
       "id": 54,
@@ -16680,7 +16733,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 64
     },
     {
       "id": 55,
@@ -17089,7 +17143,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 175
     },
     {
       "id": 56,
@@ -17480,7 +17535,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 61
     },
     {
       "id": 57,
@@ -17862,7 +17918,8 @@
         {
           "moveId": 889
         }
-      ]
+      ],
+      "baseExperience": 159
     },
     {
       "id": 58,
@@ -18142,7 +18199,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 70
     },
     {
       "id": 59,
@@ -18458,7 +18516,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 194
     },
     {
       "id": 60,
@@ -18726,7 +18785,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 60
     },
     {
       "id": 61,
@@ -19036,7 +19096,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 135
     },
     {
       "id": 62,
@@ -19422,7 +19483,8 @@
         {
           "moveId": 918
         }
-      ]
+      ],
+      "baseExperience": 230
     },
     {
       "id": 63,
@@ -19747,7 +19809,8 @@
         {
           "moveId": 683
         }
-      ]
+      ],
+      "baseExperience": 62
     },
     {
       "id": 64,
@@ -20093,7 +20156,8 @@
         {
           "moveId": 797
         }
-      ]
+      ],
+      "baseExperience": 140
     },
     {
       "id": 65,
@@ -20466,7 +20530,8 @@
         {
           "moveId": 797
         }
-      ]
+      ],
+      "baseExperience": 225
     },
     {
       "id": 66,
@@ -20800,7 +20865,8 @@
         {
           "moveId": 811
         }
-      ]
+      ],
+      "baseExperience": 61
     },
     {
       "id": 67,
@@ -21119,7 +21185,8 @@
         {
           "moveId": 811
         }
-      ]
+      ],
+      "baseExperience": 142
     },
     {
       "id": 68,
@@ -21483,7 +21550,8 @@
         {
           "moveId": 811
         }
-      ]
+      ],
+      "baseExperience": 227
     },
     {
       "id": 69,
@@ -21761,7 +21829,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 60
     },
     {
       "id": 70,
@@ -22048,7 +22117,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 137
     },
     {
       "id": 71,
@@ -22356,7 +22426,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 221
     },
     {
       "id": 72,
@@ -22670,7 +22741,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 67
     },
     {
       "id": 73,
@@ -23008,7 +23080,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 180
     },
     {
       "id": 74,
@@ -23304,7 +23377,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 60
     },
     {
       "id": 75,
@@ -23612,7 +23686,8 @@
         {
           "moveId": 912
         }
-      ]
+      ],
+      "baseExperience": 137
     },
     {
       "id": 76,
@@ -23938,7 +24013,8 @@
         {
           "moveId": 912
         }
-      ]
+      ],
+      "baseExperience": 223
     },
     {
       "id": 77,
@@ -24179,7 +24255,8 @@
         {
           "moveId": 669
         }
-      ]
+      ],
+      "baseExperience": 82
     },
     {
       "id": 78,
@@ -24450,7 +24527,8 @@
         {
           "moveId": 815
         }
-      ]
+      ],
+      "baseExperience": 175
     },
     {
       "id": 79,
@@ -24830,7 +24908,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 63
     },
     {
       "id": 80,
@@ -25279,7 +25358,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 172
     },
     {
       "id": 81,
@@ -25539,7 +25619,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 65
     },
     {
       "id": 82,
@@ -25811,7 +25892,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 163
     },
     {
       "id": 83,
@@ -26134,7 +26216,8 @@
         {
           "moveId": 814
         }
-      ]
+      ],
+      "baseExperience": 132
     },
     {
       "id": 84,
@@ -26406,7 +26489,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 62
     },
     {
       "id": 85,
@@ -26702,7 +26786,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 165
     },
     {
       "id": 86,
@@ -27000,7 +27085,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 65
     },
     {
       "id": 87,
@@ -27317,7 +27403,8 @@
         {
           "moveId": 914
         }
-      ]
+      ],
+      "baseExperience": 166
     },
     {
       "id": 88,
@@ -27636,7 +27723,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 65
     },
     {
       "id": 89,
@@ -27982,7 +28070,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 175
     },
     {
       "id": 90,
@@ -28247,7 +28336,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 61
     },
     {
       "id": 91,
@@ -28549,7 +28639,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 184
     },
     {
       "id": 92,
@@ -28875,7 +28966,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 62
     },
     {
       "id": 93,
@@ -29210,7 +29302,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 142
     },
     {
       "id": 94,
@@ -29623,7 +29716,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 225
     },
     {
       "id": 95,
@@ -29928,7 +30022,8 @@
         {
           "moveId": 815
         }
-      ]
+      ],
+      "baseExperience": 77
     },
     {
       "id": 96,
@@ -30310,7 +30405,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 66
     },
     {
       "id": 97,
@@ -30701,7 +30797,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 169
     },
     {
       "id": 98,
@@ -30984,7 +31081,8 @@
         {
           "moveId": 710
         }
-      ]
+      ],
+      "baseExperience": 65
     },
     {
       "id": 99,
@@ -31276,7 +31374,8 @@
         {
           "moveId": 710
         }
-      ]
+      ],
+      "baseExperience": 166
     },
     {
       "id": 100,
@@ -31517,7 +31616,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 66
     },
     {
       "id": 101,
@@ -31773,7 +31873,8 @@
         {
           "moveId": 916
         }
-      ]
+      ],
+      "baseExperience": 172
     },
     {
       "id": 102,
@@ -32075,7 +32176,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 65
     },
     {
       "id": 103,
@@ -32413,7 +32515,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 186
     },
     {
       "id": 104,
@@ -32738,7 +32841,8 @@
         {
           "moveId": 815
         }
-      ]
+      ],
+      "baseExperience": 64
     },
     {
       "id": 105,
@@ -33072,7 +33176,8 @@
         {
           "moveId": 815
         }
-      ]
+      ],
+      "baseExperience": 149
     },
     {
       "id": 106,
@@ -33421,7 +33526,8 @@
         {
           "moveId": 918
         }
-      ]
+      ],
+      "baseExperience": 159
     },
     {
       "id": 107,
@@ -33767,7 +33873,8 @@
         {
           "moveId": 918
         }
-      ]
+      ],
+      "baseExperience": 159
     },
     {
       "id": 108,
@@ -34155,7 +34262,8 @@
         {
           "moveId": 805
         }
-      ]
+      ],
+      "baseExperience": 77
     },
     {
       "id": 109,
@@ -34429,7 +34537,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 68
     },
     {
       "id": 110,
@@ -34700,7 +34809,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 172
     },
     {
       "id": 111,
@@ -35062,7 +35172,8 @@
         {
           "moveId": 916
         }
-      ]
+      ],
+      "baseExperience": 69
     },
     {
       "id": 112,
@@ -35511,7 +35622,8 @@
         {
           "moveId": 916
         }
-      ]
+      ],
+      "baseExperience": 170
     },
     {
       "id": 113,
@@ -35980,7 +36092,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 395
     },
     {
       "id": 114,
@@ -36263,7 +36376,8 @@
         {
           "moveId": 803
         }
-      ]
+      ],
+      "baseExperience": 87
     },
     {
       "id": 115,
@@ -36666,7 +36780,8 @@
         {
           "moveId": 805
         }
-      ]
+      ],
+      "baseExperience": 172
     },
     {
       "id": 116,
@@ -36919,7 +37034,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 59
     },
     {
       "id": 117,
@@ -37175,7 +37291,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 154
     },
     {
       "id": 118,
@@ -37437,7 +37554,8 @@
         {
           "moveId": 812
         }
-      ]
+      ],
+      "baseExperience": 64
     },
     {
       "id": 119,
@@ -37696,7 +37814,8 @@
         {
           "moveId": 812
         }
-      ]
+      ],
+      "baseExperience": 158
     },
     {
       "id": 120,
@@ -37970,7 +38089,8 @@
         {
           "moveId": 812
         }
-      ]
+      ],
+      "baseExperience": 68
     },
     {
       "id": 121,
@@ -38317,7 +38437,8 @@
         {
           "moveId": 886
         }
-      ]
+      ],
+      "baseExperience": 182
     },
     {
       "id": 122,
@@ -38739,7 +38860,8 @@
         {
           "moveId": 797
         }
-      ]
+      ],
+      "baseExperience": 161
     },
     {
       "id": 123,
@@ -39044,7 +39166,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 100
     },
     {
       "id": 124,
@@ -39445,7 +39568,8 @@
         {
           "moveId": 813
         }
-      ]
+      ],
+      "baseExperience": 159
     },
     {
       "id": 125,
@@ -39779,7 +39903,8 @@
         {
           "moveId": 916
         }
-      ]
+      ],
+      "baseExperience": 172
     },
     {
       "id": 126,
@@ -40119,7 +40244,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 173
     },
     {
       "id": 127,
@@ -40429,7 +40555,8 @@
         {
           "moveId": 912
         }
-      ]
+      ],
+      "baseExperience": 175
     },
     {
       "id": 128,
@@ -40754,7 +40881,8 @@
         {
           "moveId": 885
         }
-      ]
+      ],
+      "baseExperience": 172
     },
     {
       "id": 129,
@@ -40806,7 +40934,8 @@
         {
           "moveId": 340
         }
-      ]
+      ],
+      "baseExperience": 40
     },
     {
       "id": 130,
@@ -41153,7 +41282,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 189
     },
     {
       "id": 131,
@@ -41527,7 +41657,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 187
     },
     {
       "id": 132,
@@ -41567,7 +41698,8 @@
         {
           "moveId": 144
         }
-      ]
+      ],
+      "baseExperience": 101
     },
     {
       "id": 133,
@@ -41826,7 +41958,8 @@
         {
           "moveId": 914
         }
-      ]
+      ],
+      "baseExperience": 65
     },
     {
       "id": 134,
@@ -42166,7 +42299,8 @@
         {
           "moveId": 914
         }
-      ]
+      ],
+      "baseExperience": 184
     },
     {
       "id": 135,
@@ -42503,7 +42637,8 @@
         {
           "moveId": 914
         }
-      ]
+      ],
+      "baseExperience": 184
     },
     {
       "id": 136,
@@ -42831,7 +42966,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 184
     },
     {
       "id": 137,
@@ -43129,7 +43265,8 @@
         {
           "moveId": 851
         }
-      ]
+      ],
+      "baseExperience": 79
     },
     {
       "id": 138,
@@ -43407,7 +43544,8 @@
         {
           "moveId": 800
         }
-      ]
+      ],
+      "baseExperience": 71
     },
     {
       "id": 139,
@@ -43703,7 +43841,8 @@
         {
           "moveId": 800
         }
-      ]
+      ],
+      "baseExperience": 173
     },
     {
       "id": 140,
@@ -43990,7 +44129,8 @@
         {
           "moveId": 800
         }
-      ]
+      ],
+      "baseExperience": 71
     },
     {
       "id": 141,
@@ -44337,7 +44477,8 @@
         {
           "moveId": 812
         }
-      ]
+      ],
+      "baseExperience": 173
     },
     {
       "id": 142,
@@ -44669,7 +44810,8 @@
         {
           "moveId": 814
         }
-      ]
+      ],
+      "baseExperience": 180
     },
     {
       "id": 143,
@@ -45117,7 +45259,8 @@
         {
           "moveId": 916
         }
-      ]
+      ],
+      "baseExperience": 189
     },
     {
       "id": 144,
@@ -45425,7 +45568,8 @@
         {
           "moveId": 883
         }
-      ]
+      ],
+      "baseExperience": 261
     },
     {
       "id": 145,
@@ -45727,7 +45871,8 @@
         {
           "moveId": 916
         }
-      ]
+      ],
+      "baseExperience": 261
     },
     {
       "id": 146,
@@ -46017,7 +46162,8 @@
         {
           "moveId": 915
         }
-      ]
+      ],
+      "baseExperience": 261
     },
     {
       "id": 147,
@@ -46312,7 +46458,8 @@
         {
           "moveId": 913
         }
-      ]
+      ],
+      "baseExperience": 60
     },
     {
       "id": 148,
@@ -46601,7 +46748,8 @@
         {
           "moveId": 913
         }
-      ]
+      ],
+      "baseExperience": 147
     },
     {
       "id": 149,
@@ -47056,7 +47204,8 @@
         {
           "moveId": 913
         }
-      ]
+      ],
+      "baseExperience": 270
     },
     {
       "id": 150,
@@ -47594,7 +47743,8 @@
         {
           "moveId": 917
         }
-      ]
+      ],
+      "baseExperience": 306
     },
     {
       "id": 151,
@@ -48756,7 +48906,8 @@
         {
           "moveId": 918
         }
-      ]
+      ],
+      "baseExperience": 270
     }
   ],
   "moves": [

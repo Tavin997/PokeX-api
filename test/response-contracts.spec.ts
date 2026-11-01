@@ -9,7 +9,6 @@ describe('api response contracts', () => {
       username: 'ash',
       email: 'ash@example.com',
       experience: 42,
-      level: 5,
       createdAt: new Date('2024-01-01T00:00:00.000Z'),
       updatedAt: new Date('2024-01-02T00:00:00.000Z'),
     });
@@ -25,16 +24,15 @@ describe('api response contracts', () => {
       username: 'ash',
       email: 'ash@example.com',
       experience: 42,
-      level: 5,
     }));
     expect(Object.keys(response.user)).not.toContain('passwordHash');
+    expect(Object.keys(response.user)).not.toContain('level');
 
     const profile = Object.assign(new UserProfileDto(), {
       id: 'user-1',
       username: 'ash',
       email: 'ash@example.com',
       experience: 42,
-      level: 5,
       createdAt: new Date('2024-01-01T00:00:00.000Z'),
       updatedAt: new Date('2024-01-02T00:00:00.000Z'),
     });
@@ -44,6 +42,7 @@ describe('api response contracts', () => {
       username: 'ash',
       email: 'ash@example.com',
     }));
+    expect(Object.keys(profile)).not.toContain('level');
     expect(Object.keys(profile)).not.toContain('passwordHash');
 
     const roomJoined = Object.assign(new RoomJoinedDto(), {

@@ -3,7 +3,6 @@ export class AuthUserDto {
 	username!: string;
 	email!: string;
 	experience!: number;
-	level!: number;
 	createdAt!: Date;
 	updatedAt!: Date;
 }

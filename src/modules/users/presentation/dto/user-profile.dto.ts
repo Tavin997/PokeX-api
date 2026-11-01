@@ -3,7 +3,6 @@ export class UserProfileDto {
 	username!: string;
 	email!: string;
 	experience!: number;
-	level!: number;
 	createdAt!: Date;
 	updatedAt!: Date;
 }

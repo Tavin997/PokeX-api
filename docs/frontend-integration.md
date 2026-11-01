@@ -84,7 +84,6 @@ Both successful responses contain the same shape:
     "username": "ash",
     "email": "ash@example.com",
     "experience": 0,
-    "level": 1,
     "createdAt": "<ISO date>",
     "updatedAt": "<ISO date>"
   }
@@ -167,7 +166,7 @@ after a faint (`400`).
 ### Profile
 
 `GET /users/me` returns the authenticated user's profile fields (`id`,
-`username`, `email`, `experience`, `level`, `createdAt`, and `updatedAt`).
+`username`, `email`, `experience`, `createdAt`, and `updatedAt`).
 Password hashes are never returned.
 
 ## Single-player campaign
@@ -321,14 +320,25 @@ Content-Type: application/json
 The move must belong to the active Pokémon and have PP remaining. The server
 chooses the opponent's move and calculates turn order, accuracy, damage, HP,
 and outcome. Damage uses the move category's attack/defense stats, same-type
-attack bonus, and a small random variation; type effectiveness, critical hits,
-experience, and other rewards are not implemented.
+attack bonus, and a small random variation; type effectiveness and critical
+hits are not implemented.
+
+On `VICTORY`, each participating Pokémon still standing receives an equal
+share of `floor(baseExperience × defeatedLevel × multiplier ÷ (7 × standingParticipants))`.
+The base experience is stored per species; regular encounters use a multiplier
+of `1`, and bosses use `1.5`. Pokémon that fainted or did not participate do
+not receive XP. The response's `experienceAwarded` array identifies each
+collection-entry ID and the amount received. XP is cumulative; all Pokémon use
+the medium-fast level curve (`level³` total XP), with a level cap of 100.
+Level-ups increase current HP by the increase in maximum HP. Trainer, trade,
+Lucky Egg, Exp. Share, and EV bonuses are not implemented.
 
 Turn response:
 
 ```json
 {
   "outcome": "ACTIVE",
+  "experienceAwarded": [],
   "turn": 1,
   "player": {
     "userPokemonId": "<user-pokemon-uuid>",
@@ -345,8 +355,23 @@ Turn response:
 
 `outcome` can be `ACTIVE`, `PLAYER_FAINTED`, `VICTORY`, or `DEFEAT`. When all
 party Pokémon faint, the encounter ends in defeat. Victory and defeat clear
-the encounter so the player can continue to the next map node. The battle
-system does not award experience or capture the opponent.
+the encounter so the player can continue to the next map node. Defeating the
+opponent awards experience immediately; defeat and other turn outcomes return
+an empty `experienceAwarded` array. The opponent is not captured.
+
+Example victory reward:
+
+```json
+{
+  "outcome": "VICTORY",
+  "experienceAwarded": [
+    { "userPokemonId": "<user-pokemon-uuid>", "amount": 35 }
+  ]
+}
+```
+
+Trainer profile and authentication responses do not include a trainer level;
+`level` and `experience` belong to individual Pokémon in the collection.
 
 ## Online rooms and Socket.IO
 
@@ -405,4 +430,4 @@ These features do not have routes yet and cannot be integrated by the frontend
 against the current backend:
 
 - effects for event and shop nodes;
-- experience/rewards, type effectiveness, and online battle events.
+- trainer/trade/item/EV bonuses, type effectiveness, and online battle events.

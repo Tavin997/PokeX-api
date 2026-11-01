@@ -7,6 +7,7 @@ export type SeedPokemonMoveRef = {
 export type SeedPokemon = {
   id: number;
   name: string;
+  baseExperience: number;
   frontSpriteUrl: string | null;
   backSpriteUrl: string | null;
   types: string[];

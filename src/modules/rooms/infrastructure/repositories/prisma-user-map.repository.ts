@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { CampaignHistory, CampaignResult, Prisma, UserMapProgress } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
+import { calculateLevelFromExperience } from '../../../users/domain/entities/pokemon-experience';
 import {
 	PokemonHealth,
 	UserPokemonWithPokemon,
@@ -9,6 +10,7 @@ import {
 import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
 	CampaignFinishResult,
+	BattleExperienceAward,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
 
@@ -238,7 +240,12 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		battleState: Prisma.InputJsonValue | null,
 		pokemonId: string,
 		currentHp: number,
+		experienceAwards: BattleExperienceAward[] = [],
 	): Promise<boolean> {
+		if (experienceAwards.length > 0 && battleState !== null) {
+			throw new Error('A recompensa de experiência só pode ser aplicada ao finalizar a batalha');
+		}
+
 		try {
 			return await this.prisma.$transaction(async (transaction) => {
 				await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
@@ -272,6 +279,47 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				});
 				if (updated.count !== 1) {
 					throw new CampaignUpdateRejectedError();
+				}
+
+				const awardedPokemonIds = new Set<string>();
+				for (const award of experienceAwards) {
+					if (
+						!Number.isInteger(award.experience) ||
+						award.experience < 0 ||
+						awardedPokemonIds.has(award.userPokemonId)
+					) {
+						throw new Error('A recompensa de experiência da batalha é inválida');
+					}
+					awardedPokemonIds.add(award.userPokemonId);
+
+					const pokemon = await transaction.userPokemon.findFirst({
+						where: {
+							id: award.userPokemonId,
+							userId,
+							inParty: true,
+						},
+						include: { pokemon: { select: { stats: true } } },
+					});
+					if (!pokemon) {
+						throw new Error('Um Pokémon participante da batalha não pertence à party do usuário');
+					}
+
+					const experience = pokemon.experience + award.experience;
+					const level = calculateLevelFromExperience(experience);
+					const oldMaxHp = calculateMaxHp(pokemon.pokemon.stats, pokemon.level);
+					const newMaxHp = calculateMaxHp(pokemon.pokemon.stats, level);
+					const currentPokemonHp = pokemon.currentHp ?? oldMaxHp;
+					await transaction.userPokemon.update({
+						where: { id: pokemon.id },
+						data: {
+							experience,
+							level,
+							currentHp: Math.min(
+								newMaxHp,
+								Math.max(0, currentPokemonHp + newMaxHp - oldMaxHp),
+							),
+						},
+					});
 				}
 				return true;
 			});

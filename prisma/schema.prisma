@@ -13,7 +13,6 @@ model User {
   email           String            @unique
   passwordHash    String            @map("password_hash")
   experience      Int               @default(0)
-  level           Int               @default(1)
   pokemon         UserPokemon[]
   pokedex         PokedexEntry[]
   mapProgress     UserMapProgress?
@@ -65,6 +64,7 @@ model RoomMember {
 model Pokemon {
   id               Int                @id
   name             String
+  baseExperience   Int                @default(0) @map("base_experience")
   frontSpriteUrl   String?            @map("front_sprite_url")
   backSpriteUrl    String?            @map("back_sprite_url")
   types            Json
