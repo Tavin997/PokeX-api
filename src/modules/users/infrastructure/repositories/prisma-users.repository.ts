@@ -9,7 +9,12 @@ import {
 	UserNotFoundError,
 } from '../../domain/errors/user-pokemon.errors';
 import { calculateMaxHp } from '../../domain/entities/pokemon-health';
-import { UsersRepository } from '../../domain/repositories/users.repository';
+import {
+	RankedTrainerProfile,
+	TrainerRankingEntry,
+	TrainerRankingPage,
+	UsersRepository,
+} from '../../domain/repositories/users.repository';
 
 const evolutionPokemonSelect = {
 	id: true,
@@ -47,6 +52,83 @@ export class PrismaUsersRepository implements UsersRepository {
 		return this.prisma.user.findUnique({
 			where: { id: userId },
 		});
+	}
+
+	async findTrainerRanking(page: number, pageSize: number): Promise<TrainerRankingPage> {
+		const offset = (page - 1) * pageSize;
+		const [total, trainers] = await Promise.all([
+			this.prisma.user.count(),
+			this.prisma.$queryRaw<TrainerRankingEntry[]>`
+				SELECT
+					u.id,
+					u.username,
+					u.created_at AS "createdAt",
+					COALESCE(pokedex.pokedex_count, 0)::INTEGER AS "pokedexCount",
+					COALESCE(pokemon.average_level, 0)::DOUBLE PRECISION AS "averagePokemonLevel"
+				FROM users u
+				LEFT JOIN (
+					SELECT user_id, COUNT(*) FILTER (WHERE caught)::INTEGER AS pokedex_count
+					FROM pokedex_entries
+					GROUP BY user_id
+				) pokedex ON pokedex.user_id = u.id
+				LEFT JOIN (
+					SELECT user_id, AVG(level)::DOUBLE PRECISION AS average_level
+					FROM user_pokemon
+					GROUP BY user_id
+				) pokemon ON pokemon.user_id = u.id
+				ORDER BY "pokedexCount" DESC, "averagePokemonLevel" DESC, u.created_at ASC, u.id ASC
+				LIMIT ${pageSize} OFFSET ${offset}
+			`,
+		]);
+
+		return { total, trainers };
+	}
+
+	async findRankedTrainerProfile(userId: string): Promise<RankedTrainerProfile | null> {
+		const [rankedTrainer] = await this.prisma.$queryRaw<Array<TrainerRankingEntry & {
+			position: bigint;
+		}>>`
+			WITH trainer_stats AS (
+				SELECT
+					u.id,
+					u.username,
+					u.created_at AS "createdAt",
+					COALESCE(pokedex.pokedex_count, 0)::INTEGER AS "pokedexCount",
+					COALESCE(pokemon.average_level, 0)::DOUBLE PRECISION AS "averagePokemonLevel"
+				FROM users u
+				LEFT JOIN (
+					SELECT user_id, COUNT(*) FILTER (WHERE caught)::INTEGER AS pokedex_count
+					FROM pokedex_entries
+					GROUP BY user_id
+				) pokedex ON pokedex.user_id = u.id
+				LEFT JOIN (
+					SELECT user_id, AVG(level)::DOUBLE PRECISION AS average_level
+					FROM user_pokemon
+					GROUP BY user_id
+				) pokemon ON pokemon.user_id = u.id
+			),
+			ranked_trainers AS (
+				SELECT
+					trainer_stats.*,
+					ROW_NUMBER() OVER (
+						ORDER BY "pokedexCount" DESC, "averagePokemonLevel" DESC, "createdAt" ASC, id ASC
+					) AS position
+				FROM trainer_stats
+			)
+			SELECT id, username, "createdAt", "pokedexCount", "averagePokemonLevel", position
+			FROM ranked_trainers
+			WHERE id = ${userId}
+		`;
+		if (!rankedTrainer) {
+			return null;
+		}
+
+		const party = await this.findParty(userId);
+		return {
+			...rankedTrainer,
+			position: Number(rankedTrainer.position),
+			party,
+		};
 	}
 
 	async assignStarterPokemon(userId: string, pokemonId: number): Promise<User> {

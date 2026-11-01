@@ -9,8 +9,8 @@ The HTTP API uses the `/api` prefix. For local development, set the API base
 URL to `http://localhost:3000/api`; in production, use the deployed backend
 origin followed by `/api`.
 
-Public routes are healthcheck, register, login, and starter listing. All
-`/users/me/*`, `/game/map*`, and `/rooms` routes require:
+Public routes are healthcheck, register, login, starter listing, and trainer
+ranking. All `/users/me/*`, `/game/map*`, and `/rooms` routes require:
 
 ```http
 Authorization: Bearer <accessToken>
@@ -31,6 +31,8 @@ do not need a body.
 | `POST` | `/auth/register` | No | Create account and receive JWT |
 | `POST` | `/auth/login` | No | Authenticate and receive JWT |
 | `GET` | `/pokemon/starters` | No | List Bulbasaur, Charmander, Squirtle |
+| `GET` | `/ranking?page={page}` | No | Get one page of the global trainer ranking (10 per page, max 5 pages) |
+| `GET` | `/ranking/{userId}` | No | Get a trainer's public ranking profile and current party |
 | `GET` | `/users/me` | Bearer | Read authenticated profile |
 | `GET` | `/users/me/pokemon` | Bearer | List the user's captured Pokémon |
 | `GET` | `/users/me/party` | Bearer | List only the party |
@@ -50,6 +52,73 @@ do not need a body.
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
 
 Prefix every route above with `/api`. Example: `GET /api/users/me/party`.
+
+### Global trainer ranking
+
+`GET /ranking?page=1` returns up to 10 trainers per page, with a maximum of
+5 pages (the top 50 trainers). For example, request
+`GET /api/ranking?page=3` for trainers 21–30. The `page` query parameter must
+be an integer from `1` to `5` and defaults to `1`; requests outside that range
+return `400`. `total` reports all registered trainers, while `totalPages` is
+capped at `5`.
+Ranking order is:
+
+1. Number of distinct Pokémon marked as caught in the Pokédex, descending.
+2. Average level across all Pokémon currently owned, descending.
+3. Account creation time, oldest first, then user ID for deterministic ties.
+
+The response includes each trainer's global `position`, public `id` and
+`username`, `pokedexCount`, and `averagePokemonLevel`:
+
+```json
+{
+  "page": 1,
+  "pageSize": 10,
+  "total": 123,
+  "totalPages": 5,
+  "trainers": [
+    {
+      "position": 1,
+      "id": "<user-uuid>",
+      "username": "ash",
+      "createdAt": "<ISO date>",
+      "pokedexCount": 20,
+      "averagePokemonLevel": 12.5
+    }
+  ]
+}
+```
+
+`GET /ranking/{userId}` returns the same ranking metrics and global position,
+along with the trainer's current party and `pokedexCount`. The public profile
+contains only the trainer ID, username, and account creation date; it never
+exposes the email or other private account fields. Pokémon count is the number
+of distinct caught species, while the average level uses every owned Pokémon
+entry, including multiple Pokémon of the same species.
+
+```json
+{
+  "position": 1,
+  "id": "<user-uuid>",
+  "username": "ash",
+  "createdAt": "<ISO date>",
+  "pokedexCount": 20,
+  "averagePokemonLevel": 12.5,
+  "party": [
+    {
+      "id": "<user-pokemon-uuid>",
+      "pokemonId": 25,
+      "inParty": true,
+      "partySlot": 1,
+      "level": 15,
+      "pokemon": {
+        "id": 25,
+        "name": "pikachu"
+      }
+    }
+  ]
+}
+```
 
 ## Account and Pokémon
 

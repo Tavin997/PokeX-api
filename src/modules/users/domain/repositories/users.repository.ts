@@ -33,8 +33,28 @@ export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon'> 
 };
 export type PokemonHealth = UserPokemonWithPokemon;
 
+export interface TrainerRankingEntry {
+	id: string;
+	username: string;
+	createdAt: Date;
+	pokedexCount: number;
+	averagePokemonLevel: number;
+}
+
+export interface TrainerRankingPage {
+	total: number;
+	trainers: TrainerRankingEntry[];
+}
+
+export interface RankedTrainerProfile extends TrainerRankingEntry {
+	position: number;
+	party: UserPokemonWithEvolutions[];
+}
+
 export abstract class UsersRepository {
 	abstract findById(userId: string): Promise<User | null>;
+	abstract findTrainerRanking(page: number, pageSize: number): Promise<TrainerRankingPage>;
+	abstract findRankedTrainerProfile(userId: string): Promise<RankedTrainerProfile | null>;
 	abstract assignStarterPokemon(userId: string, pokemonId: number): Promise<User>;
 	abstract findPokemon(userId: string): Promise<UserPokemonWithEvolutions[]>;
 	abstract findParty(userId: string): Promise<UserPokemonWithEvolutions[]>;
