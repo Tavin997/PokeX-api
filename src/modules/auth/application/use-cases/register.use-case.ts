@@ -43,14 +43,19 @@ export class RegisterUseCase {
 			passwordHash,
 		});
 
-		const { passwordHash: _passwordHash, ...safeUser } = user;
 		const response = new AuthResponseDto();
 		response.accessToken = await this.jwtService.signAsync({
 			sub: user.id,
 			username: user.username,
 			email: user.email,
 		});
-		response.user = Object.assign(new AuthUserDto(), safeUser);
+		response.user = Object.assign(new AuthUserDto(), {
+			id: user.id,
+			username: user.username,
+			email: user.email,
+			createdAt: user.createdAt,
+			updatedAt: user.updatedAt,
+		});
 		return response;
 	}
 }

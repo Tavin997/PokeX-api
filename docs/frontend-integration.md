@@ -83,7 +83,6 @@ Both successful responses contain the same shape:
     "id": "<uuid>",
     "username": "ash",
     "email": "ash@example.com",
-    "experience": 0,
     "createdAt": "<ISO date>",
     "updatedAt": "<ISO date>"
   }
@@ -165,7 +164,8 @@ after a faint (`400`).
 ### Profile
 
 `GET /users/me` returns the authenticated user's profile fields (`id`,
-`username`, `email`, `experience`, `createdAt`, and `updatedAt`).
+`username`, `email`, `createdAt`, and `updatedAt`). Trainer experience is not
+tracked; experience and level belong only to individual Pokémon.
 Password hashes are never returned.
 
 ## Single-player campaign
@@ -384,7 +384,8 @@ Example victory reward:
 ```
 
 Trainer profile and authentication responses do not include a trainer level;
-`level` and `experience` belong to individual Pokémon in the collection.
+`level` and `experience` belong only to individual Pokémon in the collection;
+the trainer has neither a level nor experience.
 
 ## Online rooms and Socket.IO
 
