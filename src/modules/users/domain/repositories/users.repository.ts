@@ -51,7 +51,6 @@ export abstract class UsersRepository {
 			caught: boolean;
 		}>
 	>;
-	abstract addPokemonToCollection(userId: string, pokemonId: number): Promise<{ id: string; userId: string; pokemonId: number; inParty: boolean; partySlot: number | null; experience: number; level: number }>;
 	abstract addPokemonToParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract removePokemonFromParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 }

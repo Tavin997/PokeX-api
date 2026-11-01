@@ -58,6 +58,62 @@ function createPlayer(currentHp = 12) {
 }
 
 describe('roguelike server-authoritative battles', () => {
+	it('uses a 30% Poké Ball chance to resolve a pending capture after victory', async () => {
+		const pokemon = {
+			id: 'captured-pokemon',
+			pokemonId: 25,
+			level: 3,
+		};
+		const resolvePendingCapture = jest.fn().mockResolvedValue({
+			status: 'CAPTURED',
+			pokemon,
+			alreadyOwned: false,
+		});
+		const userMapRepository = { resolvePendingCapture };
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RoguelikeBattleUseCase,
+				{ provide: UserMapRepository, useValue: userMapRepository },
+				{ provide: PokemonRepository, useValue: {} },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1'),
+		).resolves.toEqual({
+			outcome: 'CAPTURED',
+			item: 'POKE_BALL',
+			chance: 30,
+			pokemon: { userPokemonId: 'captured-pokemon', pokemonId: 25, level: 3 },
+			alreadyOwned: false,
+		});
+		expect(resolvePendingCapture).toHaveBeenCalledWith('user-1', expect.any(Boolean));
+		await moduleRef.close();
+	});
+
+	it('consumes one failed capture attempt without adding a Pokémon', async () => {
+		const resolvePendingCapture = jest.fn().mockResolvedValue({ status: 'FAILED' });
+		const userMapRepository = { resolvePendingCapture };
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RoguelikeBattleUseCase,
+				{ provide: UserMapRepository, useValue: userMapRepository },
+				{ provide: PokemonRepository, useValue: {} },
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1'),
+		).resolves.toMatchObject({
+			outcome: 'FAILED',
+			item: 'POKE_BALL',
+			chance: 30,
+			pokemon: null,
+		});
+		expect(resolvePendingCapture).toHaveBeenCalledWith('user-1', expect.any(Boolean));
+		await moduleRef.close();
+	});
+
 	it('starts a persisted battle using a Pokémon in the authenticated user party', async () => {
 		const player = createPlayer();
 		const progress = {
@@ -153,6 +209,7 @@ describe('roguelike server-authoritative battles', () => {
 			player.id,
 			expect.any(Number),
 			[{ userPokemonId: player.id, experience: 7 }],
+			{ pokemonId: 25, level: 1 },
 		);
 		expect(userMapRepository.updateBattle.mock.calls[0][4]).toBe(response.player.currentHp);
 		expect(response.player.currentHp).toBeGreaterThan(0);

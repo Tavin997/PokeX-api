@@ -24,6 +24,7 @@ import { GetUserCampaignHistoryUseCase } from '../../application/use-cases/get-u
 import { CampaignHistoryEntry } from '../../application/use-cases/get-user-campaign-history.use-case';
 import {
 	BattleStateResponse,
+	BattleCaptureResponse,
 	BattleTurnResponse,
 	RoguelikeBattleUseCase,
 } from '../../application/use-cases/roguelike-battle.use-case';
@@ -135,5 +136,12 @@ export class GameMapController {
 		@Req() request: { user: AuthenticatedUser },
 	): Promise<BattleTurnResponse> {
 		return this.roguelikeBattleUseCase.turn(request.user.sub, body.moveId);
+	}
+
+	@Post('battle/capture')
+	captureBattlePokemon(
+		@Req() request: { user: AuthenticatedUser },
+	): Promise<BattleCaptureResponse> {
+		return this.roguelikeBattleUseCase.captureAfterVictory(request.user.sub);
 	}
 }

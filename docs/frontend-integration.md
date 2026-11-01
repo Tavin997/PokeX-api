@@ -20,8 +20,8 @@ The token is returned by registration and login. The backend derives the user
 identity from the token; never send a user ID to select the account.
 
 Send JSON with `Content-Type: application/json` when a route has a JSON body.
-Capture, party-add, room-create, map-create, and node-entry routes do not need a
-body.
+Party-add, room-create, map-create, node-entry, and post-victory capture routes
+do not need a body.
 
 ## Route catalog
 
@@ -36,7 +36,6 @@ body.
 | `GET` | `/users/me/party` | Bearer | List only the party |
 | `GET` | `/users/me/pokedex` | Bearer | Read Pokédex seen/caught state |
 | `POST` | `/users/me/starter-pokemon` | Bearer | Choose the one allowed starter |
-| `POST` | `/users/me/capture/{pokemonId}` | Bearer | Add a species to the collection |
 | `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
 | `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
 | `POST` | `/game/map` | Bearer | Create or retrieve the user's campaign map |
@@ -46,6 +45,7 @@ body.
 | `GET` | `/game/map/battle` | Bearer | Retrieve the current battle |
 | `POST` | `/game/map/battle/start` | Bearer | Start/restart the battle with a party Pokémon |
 | `POST` | `/game/map/battle/turn` | Bearer | Send a move; server calculates the turn |
+| `POST` | `/game/map/battle/capture` | ****** Try to catch the defeated encounter with a Poké Ball |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
 
@@ -145,12 +145,11 @@ Collection item shape:
 }
 ```
 
-`POST /users/me/capture/{pokemonId}` adds the species to the collection without
-a request body. The user must have selected a starter first; otherwise the
-route returns `400`. If the species is already owned, the existing collection
-entry is returned. Each species in collection, party, and Pokédex responses
-also has an `evolutions` array with its directly reachable species (using the
-same species fields as the containing Pokémon, excluding nested evolutions).
+Pokémon cannot be added to the collection from the Pokédex. Capture is only
+available after winning a campaign battle, as described in the battle flow.
+Each species in collection, party, and Pokédex responses also has an
+`evolutions` array with its directly reachable species (using the same species
+fields as the containing Pokémon, excluding nested evolutions).
 
 `POST /users/me/party/{userPokemonId}` also has no body. The path value is the
 collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
@@ -339,6 +338,8 @@ Turn response:
 {
   "outcome": "ACTIVE",
   "experienceAwarded": [],
+  "captureAvailable": false,
+  "capturePokemonId": null,
   "turn": 1,
   "player": {
     "userPokemonId": "<user-pokemon-uuid>",
@@ -357,13 +358,25 @@ Turn response:
 party Pokémon faint, the encounter ends in defeat. Victory and defeat clear
 the encounter so the player can continue to the next map node. Defeating the
 opponent awards experience immediately; defeat and other turn outcomes return
-an empty `experienceAwarded` array. The opponent is not captured.
+an empty `experienceAwarded` array. No capture is attempted automatically.
+
+After a victory, the response sets `captureAvailable` to `true` and provides
+`capturePokemonId`. The option is also restored by `GET /game/map/progress`, so
+the frontend can offer it after reconnecting. To attempt capture, call
+`POST /game/map/battle/capture` without a body. The attempt has a fixed 30%
+chance using a Poké Ball, does not consume tracked inventory, and resolves only
+once. A successful capture adds the Pokémon to the collection, not the party.
+The player may decline by proceeding to a next map node; doing so clears the
+pending capture. A failed attempt marks the species as seen; a species not
+previously caught remains uncaught.
 
 Example victory reward:
 
 ```json
 {
   "outcome": "VICTORY",
+  "captureAvailable": true,
+  "capturePokemonId": 25,
   "experienceAwarded": [
     { "userPokemonId": "<user-pokemon-uuid>", "amount": 35 }
   ]

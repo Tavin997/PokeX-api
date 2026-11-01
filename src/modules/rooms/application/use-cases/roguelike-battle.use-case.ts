@@ -17,7 +17,10 @@ import {
 	isActiveBattle,
 } from '../../domain/entities/active-battle.entity';
 import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
-import { UserMapRepository } from '../../domain/repositories/user-map.repository';
+import {
+	BattleCaptureResolution,
+	UserMapRepository,
+} from '../../domain/repositories/user-map.repository';
 
 interface BattleMove {
 	id: number;
@@ -60,6 +63,8 @@ export interface BattleStateResponse {
 export interface BattleTurnResponse {
 	outcome: 'ACTIVE' | 'PLAYER_FAINTED' | 'VICTORY' | 'DEFEAT';
 	experienceAwarded: Array<{ userPokemonId: string; amount: number }>;
+	captureAvailable: boolean;
+	capturePokemonId: number | null;
 	turn: number;
 	player: {
 		userPokemonId: string;
@@ -76,6 +81,14 @@ export interface BattleTurnResponse {
 	playerMove: { id: number; name: string };
 	enemyMove: { id: number; name: string } | null;
 	nextTurn: number | null;
+}
+
+export interface BattleCaptureResponse {
+	outcome: 'CAPTURED' | 'FAILED';
+	item: 'POKE_BALL';
+	chance: 30;
+	pokemon: { userPokemonId: string; pokemonId: number; level: number } | null;
+	alreadyOwned: boolean;
 }
 
 @Injectable()
@@ -297,6 +310,9 @@ export class RoguelikeBattleUseCase {
 				userPokemonId,
 				experience: amount,
 			})),
+			outcome === 'VICTORY'
+				? { pokemonId: enemyData.id, level: battle.enemyLevel }
+				: null,
 		);
 		if (!saved) {
 			throw new ConflictException('A batalha foi atualizada em outra requisição');
@@ -305,12 +321,50 @@ export class RoguelikeBattleUseCase {
 		return {
 			outcome,
 			experienceAwarded,
+			captureAvailable: outcome === 'VICTORY',
+			capturePokemonId: outcome === 'VICTORY' ? enemyData.id : null,
 			turn: battle.turn,
 			player: { userPokemonId: player.id, currentHp: playerHp, maxHp: playerMaxHp, damage: enemyDamage },
 			enemy: { id: enemyData.id, currentHp: enemyHp, maxHp: battle.enemyMaxHp, damage: playerDamage },
 			playerMove: { id: playerMove.id, name: playerMove.name },
 			enemyMove: enemyMove.id === 0 ? null : { id: enemyMove.id, name: enemyMove.name },
 			nextTurn: nextBattle?.turn ?? null,
+		};
+	}
+
+	async captureAfterVictory(userId: string): Promise<BattleCaptureResponse> {
+		const captureSucceeded = randomInt(100) < 30;
+		const resolution = await this.userMapRepository.resolvePendingCapture(
+			userId,
+			captureSucceeded,
+		);
+		if (resolution.status === 'NOT_AVAILABLE') {
+			throw new BadRequestException('Não há captura pendente após uma vitória');
+		}
+
+		return this.toCaptureResponse(resolution);
+	}
+
+	private toCaptureResponse(resolution: Exclude<BattleCaptureResolution, { status: 'NOT_AVAILABLE' }>): BattleCaptureResponse {
+		if (resolution.status === 'FAILED') {
+			return {
+				outcome: 'FAILED',
+				item: 'POKE_BALL',
+				chance: 30,
+				pokemon: null,
+				alreadyOwned: false,
+			};
+		}
+		return {
+			outcome: 'CAPTURED',
+			item: 'POKE_BALL',
+			chance: 30,
+			pokemon: {
+				userPokemonId: resolution.pokemon.id,
+				pokemonId: resolution.pokemon.pokemonId,
+				level: resolution.pokemon.level,
+			},
+			alreadyOwned: resolution.alreadyOwned,
 		};
 	}
 

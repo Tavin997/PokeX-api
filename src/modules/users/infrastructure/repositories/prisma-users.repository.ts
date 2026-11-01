@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
-	StarterPokemonRequiredError,
 	PokemonNotInPartyError,
 	PokemonInActiveBattleError,
 	PokemonNotOwnedError,
@@ -188,52 +187,6 @@ export class PrismaUsersRepository implements UsersRepository {
 				seen: status.seen,
 				caught: status.caught,
 			};
-		});
-	}
-
-	async addPokemonToCollection(userId: string, pokemonId: number) {
-		return this.prisma.$transaction(async (transaction) => {
-			const lockedUsers = await transaction.$queryRaw<Array<{ id: string }>>`
-				SELECT id FROM users WHERE id = ${userId} FOR UPDATE
-			`;
-			if (lockedUsers.length === 0) {
-				throw new UserNotFoundError();
-			}
-
-			const starter = await transaction.userPokemon.findFirst({
-				where: { userId },
-				select: { id: true },
-			});
-			if (!starter) {
-				throw new StarterPokemonRequiredError();
-			}
-
-			const existing = await transaction.userPokemon.findFirst({
-				where: { userId, pokemonId },
-			});
-			const pokemonSpecies = await transaction.pokemon.findUniqueOrThrow({
-				where: { id: pokemonId },
-				select: { stats: true },
-			});
-
-			const userPokemon = existing ?? await transaction.userPokemon.create({
-				data: {
-					userId,
-					pokemonId,
-					inParty: false,
-					experience: 0,
-					level: 1,
-					currentHp: calculateMaxHp(pokemonSpecies.stats, 1),
-				},
-			});
-
-			await transaction.pokedexEntry.upsert({
-				where: { userId_pokemonId: { userId, pokemonId } },
-				create: { userId, pokemonId, seen: true, caught: true },
-				update: { seen: true, caught: true },
-			});
-
-			return userPokemon;
 		});
 	}
 

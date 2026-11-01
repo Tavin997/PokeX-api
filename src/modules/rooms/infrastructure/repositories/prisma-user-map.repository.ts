@@ -9,6 +9,7 @@ import {
 } from '../../../users/domain/repositories/users.repository';
 import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
+	BattleCaptureResolution,
 	CampaignFinishResult,
 	BattleExperienceAward,
 	UserMapRepository,
@@ -60,6 +61,8 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					currentNodeId: null,
 					visitedNodeIds: [],
 					activeEncounterPokemonId: null,
+					pendingCapturePokemonId: null,
+					pendingCaptureLevel: null,
 					activeBattleData: Prisma.DbNull,
 				},
 			});
@@ -157,6 +160,8 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					currentNodeId: nodeId,
 					visitedNodeIds,
 					activeEncounterPokemonId: encounterPokemonId,
+					pendingCapturePokemonId: null,
+					pendingCaptureLevel: null,
 					activeBattleData: Prisma.DbNull,
 				},
 			});
@@ -241,9 +246,13 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		pokemonId: string,
 		currentHp: number,
 		experienceAwards: BattleExperienceAward[] = [],
+		pendingCapture?: { pokemonId: number; level: number } | null,
 	): Promise<boolean> {
 		if (experienceAwards.length > 0 && battleState !== null) {
 			throw new Error('A recompensa de experiência só pode ser aplicada ao finalizar a batalha');
+		}
+		if (pendingCapture && battleState !== null) {
+			throw new Error('A captura só pode ficar disponível após finalizar a batalha');
 		}
 
 		try {
@@ -273,7 +282,11 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					data: {
 						activeBattleData: battleState ?? Prisma.DbNull,
 						...(battleState === null
-							? { activeEncounterPokemonId: null }
+							? {
+								activeEncounterPokemonId: null,
+								pendingCapturePokemonId: pendingCapture?.pokemonId ?? null,
+								pendingCaptureLevel: pendingCapture?.level ?? null,
+							}
 							: {}),
 					},
 				});
@@ -329,6 +342,91 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			}
 			throw error;
 		}
+	}
+
+	async resolvePendingCapture(
+		userId: string,
+		captureSucceeded: boolean,
+	): Promise<BattleCaptureResolution> {
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			await transaction.$queryRaw`
+				SELECT id FROM user_map_progress WHERE user_id = ${userId} FOR UPDATE
+			`;
+			const progress = await transaction.userMapProgress.findUnique({ where: { userId } });
+			if (
+				!progress ||
+				progress.expiresAt <= new Date() ||
+				progress.pendingCapturePokemonId === null
+			) {
+				return { status: 'NOT_AVAILABLE' };
+			}
+			if (
+				progress.pendingCaptureLevel === null ||
+				progress.activeBattleData !== null ||
+				progress.activeEncounterPokemonId !== null
+			) {
+				throw new Error('O estado salvo da captura após batalha é inválido');
+			}
+
+			const resolved = await transaction.userMapProgress.updateMany({
+				where: {
+					userId,
+					pendingCapturePokemonId: progress.pendingCapturePokemonId,
+					pendingCaptureLevel: progress.pendingCaptureLevel,
+					activeBattleData: { equals: Prisma.DbNull },
+					activeEncounterPokemonId: null,
+					expiresAt: { gt: new Date() },
+				},
+				data: {
+					pendingCapturePokemonId: null,
+					pendingCaptureLevel: null,
+				},
+			});
+			if (resolved.count !== 1) {
+				return { status: 'NOT_AVAILABLE' };
+			}
+
+			const pokemonId = progress.pendingCapturePokemonId;
+			await transaction.pokedexEntry.upsert({
+				where: { userId_pokemonId: { userId, pokemonId } },
+				create: { userId, pokemonId, seen: true, caught: captureSucceeded },
+				update: captureSucceeded
+					? { seen: true, caught: true }
+					: { seen: true },
+			});
+			if (!captureSucceeded) {
+				return { status: 'FAILED' };
+			}
+
+			const existingPokemon = await transaction.userPokemon.findFirst({
+				where: { userId, pokemonId },
+			});
+			if (existingPokemon) {
+				return {
+					status: 'CAPTURED',
+					pokemon: existingPokemon,
+					alreadyOwned: true,
+				};
+			}
+
+			const species = await transaction.pokemon.findUniqueOrThrow({
+				where: { id: pokemonId },
+				select: { stats: true },
+			});
+			const level = Math.min(progress.pendingCaptureLevel, 100);
+			const pokemon = await transaction.userPokemon.create({
+				data: {
+					userId,
+					pokemonId,
+					inParty: false,
+					experience: level === 1 ? 0 : level ** 3,
+					level,
+					currentHp: calculateMaxHp(species.stats, level),
+				},
+			});
+			return { status: 'CAPTURED', pokemon, alreadyOwned: false };
+		});
 	}
 
 	private hasExpectedTurn(value: Prisma.JsonValue | null, expectedTurn: number): boolean {

@@ -5,7 +5,6 @@ import { PokemonRepository } from '../src/modules/pokemon/domain/repositories/po
 import { PrismaPokemonRepository } from '../src/modules/pokemon/infrastructure/repositories/prisma-pokemon.repository';
 import { AddPokemonToPartyUseCase } from '../src/modules/users/application/use-cases/add-pokemon-to-party.use-case';
 import { AssignStarterPokemonUseCase } from '../src/modules/users/application/use-cases/assign-starter-pokemon.use-case';
-import { CapturePokemonUseCase } from '../src/modules/users/application/use-cases/capture-pokemon.use-case';
 import { GetUserPartyUseCase } from '../src/modules/users/application/use-cases/get-user-party.use-case';
 import { GetUserPokemonUseCase } from '../src/modules/users/application/use-cases/get-user-pokemon.use-case';
 import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/use-cases/remove-pokemon-from-party.use-case';
@@ -210,25 +209,6 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		).rejects.toBeInstanceOf(BadRequestException);
 		expect(findById).not.toHaveBeenCalled();
 		expect(assignStarterPokemon).not.toHaveBeenCalled();
-		await moduleRef.close();
-	});
-
-	it('requires the starter before capturing any other Pokémon', async () => {
-		const addPokemonToCollection = jest.fn();
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				CapturePokemonUseCase,
-				{
-					provide: UsersRepository,
-					useValue: { findPokemon: jest.fn().mockResolvedValue([]), addPokemonToCollection },
-				},
-			],
-		}).compile();
-
-		await expect(
-			moduleRef.get(CapturePokemonUseCase).execute('user-1', 25),
-		).rejects.toBeInstanceOf(BadRequestException);
-		expect(addPokemonToCollection).not.toHaveBeenCalled();
 		await moduleRef.close();
 	});
 

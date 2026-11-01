@@ -77,6 +77,7 @@ model Pokemon {
   owners           UserPokemon[]
   pokedexEntries   PokedexEntry[]
   activeEncounters UserMapProgress[]  @relation("ActiveEncounterPokemon")
+  pendingCaptures  UserMapProgress[]  @relation("PendingCapturePokemon")
 
   @@map("pokemon")
 }
@@ -99,11 +100,14 @@ model UserMapProgress {
   currentNodeId            String?  @map("current_node_id")
   visitedNodeIds           String[] @default([]) @map("visited_node_ids")
   activeEncounterPokemonId Int?     @map("active_encounter_pokemon_id")
+  pendingCapturePokemonId  Int?     @map("pending_capture_pokemon_id")
+  pendingCaptureLevel      Int?     @map("pending_capture_level")
   activeBattleData         Json?    @map("active_battle_data")
   partyData                Json     @default("[]") @map("party_data")
   expiresAt                DateTime @map("expires_at")
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeEncounterPokemon   Pokemon? @relation("ActiveEncounterPokemon", fields: [activeEncounterPokemonId], references: [id], onDelete: SetNull)
+  pendingCapturePokemon    Pokemon? @relation("PendingCapturePokemon", fields: [pendingCapturePokemonId], references: [id], onDelete: SetNull)
   createdAt                DateTime @default(now()) @map("created_at")
   updatedAt                DateTime @updatedAt @map("updated_at")
 

@@ -38,4 +38,6 @@ export class MapProgressDto {
 	currentNodeId!: string | null;
 	visitedNodeIds!: string[];
 	availableNodeIds!: string[];
+	captureAvailable!: boolean;
+	capturePokemonId!: number | null;
 }
