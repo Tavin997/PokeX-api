@@ -52,8 +52,11 @@ do not need a body.
 | `POST` | `/game/map/battle/capture` | ****** Try to catch the defeated encounter with a Poké Ball |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
-| `GET` | `/market/shop` | Bearer | List Pokémon for sale, prices, and the user's coins |
-| `POST` | `/market/shop/purchases` | Bearer | Buy a Pokémon with coins |
+| `GET` | `/market/sales` | Bearer | List Pokémon other trainers are selling, and the user's coins |
+| `GET` | `/market/sales/mine` | Bearer | List the user's own sale listings and purchases |
+| `POST` | `/market/sales` | Bearer | Put one of the user's Pokémon up for sale |
+| `POST` | `/market/sales/{listingId}/buy` | Bearer | Buy a listed Pokémon with coins |
+| `DELETE` | `/market/sales/{listingId}` | Bearer | Cancel one of the user's open sale listings |
 | `GET` | `/market/trades` | Bearer | List open trade offers from other trainers |
 | `GET` | `/market/trades/mine` | Bearer | List the user's own offers and accepted trades |
 | `POST` | `/market/trades` | Bearer | Announce a Pokémon for trade |
@@ -278,7 +281,8 @@ fields as the containing Pokémon, excluding nested evolutions).
 collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
 added; the party limit is six. An already-present Pokémon or full party returns
 `400`; an entry not owned by the account returns `404`. A Pokémon announced in
-the trade market cannot join the party (`400`); cancel the offer first.
+the market (for sale or for trade) cannot join the party (`400`); cancel the
+announcement first.
 
 The party is locked while the user has an active (unexpired) campaign: adding or
 removing party members returns `400` until the campaign is completed,
@@ -312,8 +316,9 @@ progress and coins. Password hashes are never returned.
   `level` is `floor(experience / 100) + 1`, and `experienceToNextLevel` is how
   much XP is missing for the next level. Pokémon keep their own separate
   experience and level.
-- `coins` come from the campaign and are spent in the market. Fetch the profile
-  again after a campaign victory or a purchase to refresh the balance.
+- `coins` come from the campaign and change hands in the market's Sales tab.
+  Fetch the profile again after a campaign victory, a purchase, or a sale to
+  refresh the balance.
 
 ## Single-player campaign
 
@@ -762,69 +767,79 @@ move cannot act and can only give up or leave.
 
 ## Market
 
-The market page has two tabs: **Shop** (buy Pokémon with coins) and
-**Trades** (swap Pokémon with other trainers). All routes require the Bearer
-token.
+The market page has two tabs, both between trainers: **Sales** (buy and sell
+Pokémon for coins) and **Trades** (swap Pokémon for Pokémon). The backend does
+not sell Pokémon itself: everything on the market belongs to a trainer, and a
+Pokémon that is sold or traded leaves its previous owner's collection for good.
+All routes require the Bearer token.
 
-A trainer never holds two Pokémon of the same species: buying or receiving a
-species you already own is refused. A Pokémon bought or received always goes to
-the collection (`inParty: false`) and is marked as caught in the Pokédex.
+Shared rules:
 
-### Shop tab
+- A trainer never holds two Pokémon of the same species: buying or receiving a
+  species you already own is refused.
+- A Pokémon can be on the market once at a time (one open sale listing or one
+  open trade offer), must be outside the party to be announced, and cannot
+  join the party while announced (`400`; cancel the announcement first).
+- A Pokémon bought or received keeps its level and experience, goes to the new
+  owner's collection (`inParty: false`), and is marked as caught in their
+  Pokédex.
 
-`GET /market/shop` lists every species for sale and the user's balance:
+### Sales tab
 
-```json
-{
-  "coins": 340,
-  "items": [
-    {
-      "type": "POKEMON",
-      "pokemonId": 25,
-      "name": "pikachu",
-      "frontSpriteUrl": "...",
-      "backSpriteUrl": "...",
-      "types": ["electric"],
-      "level": 5,
-      "price": 224,
-      "owned": false
-    }
-  ]
-}
-```
+Coins are earned in the campaign. When a sale completes, the price moves from
+the buyer to the seller and the Pokémon moves from the seller to the buyer.
 
-- `price` is the species' base experience × 2 (for example, Pikachu costs 224
-  and Mewtwo 612). Bought Pokémon arrive at level 5 with full HP.
-- `owned: true` marks species the user already has; disable the buy button for
-  them.
-- `type` is always `POKEMON` for now; future items will use other types in the
-  same list.
-
-`POST /market/shop/purchases` buys one item:
-
-```json
-{ "type": "POKEMON", "pokemonId": 25 }
-```
-
-Response `201`:
+Sale listing object:
 
 ```json
 {
-  "coins": 116,
+  "id": "<listing-uuid>",
+  "status": "OPEN",
+  "price": 150,
+  "seller": { "id": "<user-uuid>", "username": "misty" },
   "pokemon": {
-    "id": "<user-pokemon-uuid>",
-    "pokemonId": 25,
-    "inParty": false,
-    "partySlot": null,
-    "experience": 125,
-    "level": 5,
-    "currentHp": 18
-  }
+    "userPokemonId": "<user-pokemon-uuid>",
+    "pokemonId": 120,
+    "name": "staryu",
+    "frontSpriteUrl": "...",
+    "backSpriteUrl": "...",
+    "types": ["water"],
+    "level": 8
+  },
+  "buyer": null,
+  "createdAt": "<ISO date>",
+  "soldAt": null
 }
 ```
 
-Errors: `400` for an invalid body, not enough coins, or a species already
-owned; `404` for an unknown species.
+`status` is `OPEN`, `SOLD`, or `CANCELLED`.
+
+| Route | Body | Result |
+|---|---|---|
+| `GET /market/sales` | — | `{ "coins": 300, "listings": [...] }`: the user's balance and up to 50 open listings from other trainers, newest first. Each listing also has `canBuy`. |
+| `GET /market/sales/mine` | — | `{ "listings": [...] }`: up to 50 listings the user created or bought, any status, newest first. |
+| `POST /market/sales` | `{ "userPokemonId": "<uuid>", "price": 150 }` | `201` with the new listing. |
+| `POST /market/sales/{listingId}/buy` | — | `200` with `{ "coins", "listing", "pokemon" }`: the buyer's new balance, the sold listing, and the bought Pokémon. |
+| `DELETE /market/sales/{listingId}` | — | `200` with the cancelled listing. |
+
+Rules:
+
+- **Selling**: `price` is an integer from `1` to `100000`. The seller must keep
+  at least one Pokémon that is not for sale, so the last one cannot be listed.
+- **Buying**: you need at least `price` coins, cannot buy your own listing, and
+  must not own the species. `canBuy` in `GET /market/sales` already checks the
+  coins and the species, so the frontend can disable the button.
+- **Cancelling**: only the seller can cancel, and only while `OPEN`.
+
+Errors:
+
+- `400`: invalid body or price, a Pokémon in the party or already on the
+  market, the seller's last Pokémon, not enough coins, a species you already
+  own, or buying your own listing.
+- `404`: unknown listing, or a Pokémon that is not yours (cancelling someone
+  else's listing also returns `404`).
+- `409`: the listing is no longer available (already sold or cancelled, or the
+  Pokémon left the seller). Refresh the list.
 
 ### Trades tab
 
@@ -874,21 +889,19 @@ Offer object:
 
 Rules:
 
-- **Announcing**: the Pokémon must be yours and outside the party, with no
-  other open offer. You cannot ask for a species you already own (this also
-  rules out asking for the same species you offer).
-- **While announced**: the Pokémon cannot be added to the party (`400`).
+- **Announcing**: the Pokémon must be yours, outside the party, and not already
+  on the market. You cannot ask for a species you already own (this also rules
+  out asking for the same species you offer).
 - **Accepting**: you need the requested species outside your party and must not
   own the offered species. `canAccept` in `GET /market/trades` already checks
   this, so the frontend can disable the button. Without a body, the server
   gives your Pokémon of the requested species that is not in the party (the
-  highest level one); send `userPokemonId` to choose it. If the Pokémon you
-  give was announced in another offer of yours, that offer is cancelled.
+  highest level one); send `userPokemonId` to choose it.
 - **Cancelling**: only the owner can cancel, and only while `OPEN`.
 
 Errors:
 
-- `400`: invalid body, a Pokémon in the party, an already announced Pokémon, a
+- `400`: invalid body, a Pokémon in the party or already on the market, a
   species you already own, accepting your own offer, or not having the
   requested species outside the party.
 - `404`: unknown offer or species, or a Pokémon that is not yours (cancelling

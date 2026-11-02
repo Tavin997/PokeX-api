@@ -24,6 +24,8 @@ model User {
   acceptedTrades  TradeOffer[]      @relation("TradeOfferAcceptedBy")
   matchesWon      OnlineMatch[]     @relation("OnlineMatchWinner")
   matchesLost     OnlineMatch[]     @relation("OnlineMatchLoser")
+  saleListings    SaleListing[]     @relation("SaleListingSeller")
+  purchases       SaleListing[]     @relation("SaleListingBuyer")
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
 
@@ -39,6 +41,12 @@ enum RoomStatus {
 enum TradeOfferStatus {
   OPEN
   COMPLETED
+  CANCELLED
+}
+
+enum SaleListingStatus {
+  OPEN
+  SOLD
   CANCELLED
 }
 
@@ -180,20 +188,21 @@ model PokemonMove {
 }
 
 model UserPokemon {
-  id               String       @id @default(uuid())
-  userId           String       @map("user_id")
-  pokemonId        Int          @map("pokemon_id")
-  inParty          Boolean      @default(false) @map("in_party")
-  partySlot        Int?         @map("party_slot")
-  experience       Int          @default(0)
-  level            Int          @default(1)
-  currentHp        Int?         @map("current_hp")
-  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pokemon          Pokemon      @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
-  offeredInTrades  TradeOffer[] @relation("TradeOfferOffered")
-  receivedInTrades TradeOffer[] @relation("TradeOfferReceived")
-  createdAt        DateTime     @default(now()) @map("created_at")
-  updatedAt        DateTime     @updatedAt @map("updated_at")
+  id               String        @id @default(uuid())
+  userId           String        @map("user_id")
+  pokemonId        Int           @map("pokemon_id")
+  inParty          Boolean       @default(false) @map("in_party")
+  partySlot        Int?          @map("party_slot")
+  experience       Int           @default(0)
+  level            Int           @default(1)
+  currentHp        Int?          @map("current_hp")
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pokemon          Pokemon       @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
+  offeredInTrades  TradeOffer[]  @relation("TradeOfferOffered")
+  receivedInTrades TradeOffer[]  @relation("TradeOfferReceived")
+  saleListings     SaleListing[]
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
 
   @@unique([userId, partySlot])
   @@index([userId, inParty])
@@ -253,4 +262,23 @@ model OnlineMatch {
   @@index([winnerId, finishedAt])
   @@index([loserId, finishedAt])
   @@map("online_matches")
+}
+
+model SaleListing {
+  id            String            @id @default(uuid())
+  sellerId      String            @map("seller_id")
+  userPokemonId String            @map("user_pokemon_id")
+  price         Int
+  status        SaleListingStatus @default(OPEN)
+  buyerId       String?           @map("buyer_id")
+  seller        User              @relation("SaleListingSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  buyer         User?             @relation("SaleListingBuyer", fields: [buyerId], references: [id], onDelete: SetNull)
+  pokemon       UserPokemon       @relation(fields: [userPokemonId], references: [id], onDelete: Cascade)
+  createdAt     DateTime          @default(now()) @map("created_at")
+  soldAt        DateTime?         @map("sold_at")
+
+  @@index([status, createdAt])
+  @@index([sellerId, status])
+  @@index([userPokemonId, status])
+  @@map("sale_listings")
 }

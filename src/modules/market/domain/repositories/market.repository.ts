@@ -1,24 +1,33 @@
 import { Pokemon, Prisma, UserPokemon } from '@prisma/client';
 
-export type ShopPokemon = Pick<
-	Pokemon,
-	'id' | 'name' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types' | 'baseExperience'
->;
+export type MarketSpecies = Pick<Pokemon, 'id' | 'name' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types'>;
+
+const speciesSelect = {
+	id: true,
+	name: true,
+	frontSpriteUrl: true,
+	backSpriteUrl: true,
+	types: true,
+} as const;
+
+const userSummarySelect = { id: true, username: true } as const;
 
 export const tradeOfferInclude = {
-	owner: { select: { id: true, username: true } },
-	acceptedBy: { select: { id: true, username: true } },
-	offeredPokemon: {
-		include: {
-			pokemon: { select: { id: true, name: true, frontSpriteUrl: true, backSpriteUrl: true, types: true } },
-		},
-	},
-	requestedPokemon: {
-		select: { id: true, name: true, frontSpriteUrl: true, backSpriteUrl: true, types: true },
-	},
+	owner: { select: userSummarySelect },
+	acceptedBy: { select: userSummarySelect },
+	offeredPokemon: { include: { pokemon: { select: speciesSelect } } },
+	requestedPokemon: { select: speciesSelect },
 } satisfies Prisma.TradeOfferInclude;
 
+export const saleListingInclude = {
+	seller: { select: userSummarySelect },
+	buyer: { select: userSummarySelect },
+	pokemon: { include: { pokemon: { select: speciesSelect } } },
+} satisfies Prisma.SaleListingInclude;
+
 export type TradeOfferWithDetails = Prisma.TradeOfferGetPayload<{ include: typeof tradeOfferInclude }>;
+
+export type SaleListingWithDetails = Prisma.SaleListingGetPayload<{ include: typeof saleListingInclude }>;
 
 export interface CollectionEntry {
 	id: string;
@@ -26,31 +35,37 @@ export interface CollectionEntry {
 	inParty: boolean;
 }
 
-export interface PokemonPurchase {
-	coins: number;
-	pokemon: UserPokemon;
-}
-
 export interface TradeCompletion {
 	offer: TradeOfferWithDetails;
 	receivedPokemon: UserPokemon;
 }
 
+export interface SalePurchase {
+	coins: number;
+	listing: SaleListingWithDetails;
+	pokemon: UserPokemon;
+}
+
 export abstract class MarketRepository {
 	abstract findCoins(userId: string): Promise<number | null>;
 
-	abstract findShopPokemon(): Promise<ShopPokemon[]>;
-
-	abstract findShopPokemonById(pokemonId: number): Promise<ShopPokemon | null>;
+	abstract findSpecies(pokemonId: number): Promise<MarketSpecies | null>;
 
 	abstract findCollection(userId: string): Promise<CollectionEntry[]>;
 
-	abstract purchasePokemon(
+	abstract findOpenSaleListings(excludingUserId: string, limit: number): Promise<SaleListingWithDetails[]>;
+
+	abstract findUserSaleListings(userId: string, limit: number): Promise<SaleListingWithDetails[]>;
+
+	abstract createSaleListing(
 		userId: string,
-		pokemonId: number,
+		userPokemonId: string,
 		price: number,
-		level: number,
-	): Promise<PokemonPurchase>;
+	): Promise<SaleListingWithDetails>;
+
+	abstract buySaleListing(listingId: string, buyerId: string): Promise<SalePurchase>;
+
+	abstract cancelSaleListing(listingId: string, userId: string): Promise<SaleListingWithDetails>;
 
 	abstract findOpenTradeOffers(excludingUserId: string, limit: number): Promise<TradeOfferWithDetails[]>;
 

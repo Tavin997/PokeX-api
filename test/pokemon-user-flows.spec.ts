@@ -11,7 +11,7 @@ import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/
 import {
 	CampaignInProgressError,
 	PartyFullError,
-	PokemonOfferedInTradeError,
+	PokemonOnMarketError,
 } from '../src/modules/users/domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../src/modules/users/domain/repositories/users.repository';
 import { PrismaUsersRepository } from '../src/modules/users/infrastructure/repositories/prisma-users.repository';
@@ -299,6 +299,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
 			tradeOffer: { findFirst: jest.fn().mockResolvedValue(null) },
+			saleListing: { findFirst: jest.fn().mockResolvedValue(null) },
 			userPokemon: {
 				findUnique: jest.fn().mockResolvedValue({
 					id: 'pokemon-7',
@@ -332,11 +333,15 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
-	it('does not add a Pokémon announced in the trade market to the party', async () => {
+	it.each([
+		['trade offer', { id: 'offer-1' }, null],
+		['sale listing', null, { id: 'listing-1' }],
+	])('does not add a Pokémon with an open %s to the party', async (_, openOffer, openListing) => {
 		const transaction = {
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
-			tradeOffer: { findFirst: jest.fn().mockResolvedValue({ id: 'offer-1' }) },
+			tradeOffer: { findFirst: jest.fn().mockResolvedValue(openOffer) },
+			saleListing: { findFirst: jest.fn().mockResolvedValue(openListing) },
 			userPokemon: {
 				findUnique: jest.fn().mockResolvedValue({ id: 'pokemon-7', userId: 'user-1', inParty: false }),
 				findMany: jest.fn(),
@@ -358,7 +363,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 
 		await expect(
 			moduleRef.get(PrismaUsersRepository).addPokemonToParty('user-1', 'pokemon-7'),
-		).rejects.toBeInstanceOf(PokemonOfferedInTradeError);
+		).rejects.toBeInstanceOf(PokemonOnMarketError);
 		expect(transaction.userPokemon.update).not.toHaveBeenCalled();
 		await moduleRef.close();
 	});

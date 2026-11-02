@@ -12,4 +12,4 @@ export class PokemonAlreadyInPartyError extends Error {}
 
 export class PartyFullError extends Error {}
 
-export class PokemonOfferedInTradeError extends Error {}
+export class PokemonOnMarketError extends Error {}

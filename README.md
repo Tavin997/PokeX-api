@@ -21,7 +21,7 @@ Implementado:
 - Campanha roguelike single-player com progresso temporário e histórico de vitórias e abandonos
 - Experiência por vitória em batalhas, compartilhada entre participantes sobreviventes, com evolução de nível
 - Código de sala numérico e único
-- Moedas obtidas na campanha e mercado PokeX com loja (compra de Pokémon) e trocas entre jogadores
+- Moedas obtidas na campanha e mercado PokeX entre jogadores, com vendas de Pokémon por moedas e trocas de Pokémon por Pokémon
 - XP e nível do treinador obtidos em batalhas online, usados no ranking junto com a Pokédex
 - Histórico das últimas 10 partidas online de cada treinador
 - Handshake WebSocket com Socket.IO
@@ -37,7 +37,7 @@ Limitações conhecidas:
 - Batalhas single-player não aplicam efetividade de tipos.
 - Casas `EVENT` e `SHOP` são visitáveis, mas ainda não aplicam efeitos.
 - Batalhas online não têm limite de tempo por turno.
-- O mercado vende apenas Pokémon por enquanto; itens ainda não existem.
+- O mercado negocia apenas Pokémon entre jogadores; itens ainda não existem.
 - A carga de Pokémon e movimentos é local; o backend não consulta a PokéAPI em tempo real.
 
 ## Stack

@@ -7,7 +7,7 @@ export class CreateTradeOfferUseCase {
 	constructor(private readonly marketRepository: MarketRepository) {}
 
 	async execute(userId: string, userPokemonId: string, requestedPokemonId: number): Promise<TradeOfferView> {
-		if (!(await this.marketRepository.findShopPokemonById(requestedPokemonId))) {
+		if (!(await this.marketRepository.findSpecies(requestedPokemonId))) {
 			throw new NotFoundException('Espécie pedida não encontrada');
 		}
 		try {

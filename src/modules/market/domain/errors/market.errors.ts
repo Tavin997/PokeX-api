@@ -10,14 +10,24 @@ export class MarketPokemonInPartyError extends Error {}
 
 export class PokemonAlreadyOfferedError extends Error {}
 
+export class PokemonAlreadyListedError extends Error {}
+
+export class LastPokemonSaleError extends Error {}
+
 export class TradeOfferNotFoundError extends Error {}
 
-export class TradeOfferUnavailableError extends Error {
+export class SaleListingNotFoundError extends Error {}
+
+export class MarketEntryUnavailableError extends Error {
 	constructor(message: string) {
 		super(message);
 	}
 }
 
-export class OwnTradeOfferError extends Error {}
+export class OwnMarketEntryError extends Error {
+	constructor(message: string) {
+		super(message);
+	}
+}
 
 export class TradePokemonUnavailableError extends Error {}

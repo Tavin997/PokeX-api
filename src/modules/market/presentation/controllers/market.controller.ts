@@ -14,34 +14,60 @@ import { AuthenticatedUser, JwtAuthGuard } from '../../../../shared/guards/jwt-a
 import { AcceptTradeOfferUseCase } from '../../application/use-cases/accept-trade-offer.use-case';
 import { CancelTradeOfferUseCase } from '../../application/use-cases/cancel-trade-offer.use-case';
 import { CreateTradeOfferUseCase } from '../../application/use-cases/create-trade-offer.use-case';
-import { GetMarketShopUseCase } from '../../application/use-cases/get-market-shop.use-case';
+import { BuySaleListingUseCase } from '../../application/use-cases/buy-sale-listing.use-case';
+import { CancelSaleListingUseCase } from '../../application/use-cases/cancel-sale-listing.use-case';
+import { CreateSaleListingUseCase } from '../../application/use-cases/create-sale-listing.use-case';
+import { ListSaleListingsUseCase } from '../../application/use-cases/list-sale-listings.use-case';
 import { ListTradeOffersUseCase } from '../../application/use-cases/list-trade-offers.use-case';
-import { PurchaseMarketPokemonUseCase } from '../../application/use-cases/purchase-market-pokemon.use-case';
-import { AcceptTradeOfferDto, CreateTradeOfferDto, PurchaseMarketItemDto } from '../dto/market.dto';
+import { AcceptTradeOfferDto, CreateSaleListingDto, CreateTradeOfferDto } from '../dto/market.dto';
 
 @Controller('market')
 @UseGuards(JwtAuthGuard)
 export class MarketController {
 	constructor(
-		private readonly getMarketShopUseCase: GetMarketShopUseCase,
-		private readonly purchaseMarketPokemonUseCase: PurchaseMarketPokemonUseCase,
+		private readonly listSaleListingsUseCase: ListSaleListingsUseCase,
+		private readonly createSaleListingUseCase: CreateSaleListingUseCase,
+		private readonly buySaleListingUseCase: BuySaleListingUseCase,
+		private readonly cancelSaleListingUseCase: CancelSaleListingUseCase,
 		private readonly listTradeOffersUseCase: ListTradeOffersUseCase,
 		private readonly createTradeOfferUseCase: CreateTradeOfferUseCase,
 		private readonly acceptTradeOfferUseCase: AcceptTradeOfferUseCase,
 		private readonly cancelTradeOfferUseCase: CancelTradeOfferUseCase,
 	) {}
 
-	@Get('shop')
-	getShop(@Req() request: { user: AuthenticatedUser }) {
-		return this.getMarketShopUseCase.execute(request.user.sub);
+	@Get('sales')
+	listSales(@Req() request: { user: AuthenticatedUser }) {
+		return this.listSaleListingsUseCase.execute(request.user.sub);
 	}
 
-	@Post('shop/purchases')
-	purchase(
+	@Get('sales/mine')
+	listMySales(@Req() request: { user: AuthenticatedUser }) {
+		return this.listSaleListingsUseCase.listMine(request.user.sub);
+	}
+
+	@Post('sales')
+	createSale(
 		@Req() request: { user: AuthenticatedUser },
-		@Body() body: PurchaseMarketItemDto,
+		@Body() body: CreateSaleListingDto,
 	) {
-		return this.purchaseMarketPokemonUseCase.execute(request.user.sub, body.pokemonId);
+		return this.createSaleListingUseCase.execute(request.user.sub, body.userPokemonId, body.price);
+	}
+
+	@Post('sales/:listingId/buy')
+	@HttpCode(HttpStatus.OK)
+	buySale(
+		@Req() request: { user: AuthenticatedUser },
+		@Param('listingId') listingId: string,
+	) {
+		return this.buySaleListingUseCase.execute(request.user.sub, listingId);
+	}
+
+	@Delete('sales/:listingId')
+	cancelSale(
+		@Req() request: { user: AuthenticatedUser },
+		@Param('listingId') listingId: string,
+	) {
+		return this.cancelSaleListingUseCase.execute(request.user.sub, listingId);
 	}
 
 	@Get('trades')

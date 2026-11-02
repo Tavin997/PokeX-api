@@ -10,14 +10,17 @@ import { PrismaService } from '../src/database/prisma/prisma.service';
 import { AcceptTradeOfferUseCase } from '../src/modules/market/application/use-cases/accept-trade-offer.use-case';
 import { CancelTradeOfferUseCase } from '../src/modules/market/application/use-cases/cancel-trade-offer.use-case';
 import { CreateTradeOfferUseCase } from '../src/modules/market/application/use-cases/create-trade-offer.use-case';
-import { GetMarketShopUseCase } from '../src/modules/market/application/use-cases/get-market-shop.use-case';
+import { BuySaleListingUseCase } from '../src/modules/market/application/use-cases/buy-sale-listing.use-case';
+import { CancelSaleListingUseCase } from '../src/modules/market/application/use-cases/cancel-sale-listing.use-case';
+import { CreateSaleListingUseCase } from '../src/modules/market/application/use-cases/create-sale-listing.use-case';
+import { ListSaleListingsUseCase } from '../src/modules/market/application/use-cases/list-sale-listings.use-case';
 import { ListTradeOffersUseCase } from '../src/modules/market/application/use-cases/list-trade-offers.use-case';
-import { PurchaseMarketPokemonUseCase } from '../src/modules/market/application/use-cases/purchase-market-pokemon.use-case';
 import {
 	InsufficientCoinsError,
+	LastPokemonSaleError,
+	MarketEntryUnavailableError,
 	PokemonAlreadyOfferedError,
 	SpeciesAlreadyOwnedError,
-	TradeOfferUnavailableError,
 } from '../src/modules/market/domain/errors/market.errors';
 import { MarketRepository } from '../src/modules/market/domain/repositories/market.repository';
 import { PrismaMarketRepository } from '../src/modules/market/infrastructure/repositories/prisma-market.repository';
@@ -65,47 +68,87 @@ async function createUseCase<T>(useCase: new (...args: never[]) => T, repository
 	return { useCase: moduleRef.get(useCase), close: () => moduleRef.close() };
 }
 
-describe('market shop', () => {
-	it('prices each species from its base experience and flags owned species', async () => {
-		const { useCase, close } = await createUseCase(GetMarketShopUseCase, {
-			findCoins: jest.fn().mockResolvedValue(300),
-			findShopPokemon: jest.fn().mockResolvedValue([pikachu, { ...pikachu, id: 1, name: 'bulbasaur', baseExperience: 64 }]),
-			findCollection: jest.fn().mockResolvedValue([{ id: 'owned-1', pokemonId: 1, inParty: true }]),
+function createListing(overrides: Record<string, unknown> = {}) {
+	return {
+		id: 'listing-1',
+		sellerId: 'misty',
+		userPokemonId: 'misty-staryu',
+		price: 150,
+		status: 'OPEN',
+		buyerId: null,
+		createdAt: new Date('2026-11-02T10:00:00.000Z'),
+		soldAt: null,
+		seller: { id: 'misty', username: 'misty' },
+		buyer: null,
+		pokemon: {
+			id: 'misty-staryu',
+			userId: 'misty',
+			pokemonId: 120,
+			level: 8,
+			pokemon: { id: 120, name: 'staryu', frontSpriteUrl: null, backSpriteUrl: null, types: ['water'] },
+		},
+		...overrides,
+	};
+}
+
+describe('sales market', () => {
+	it('lists other trainers Pokémon for sale and whether the user can buy each one', async () => {
+		const { useCase, close } = await createUseCase(ListSaleListingsUseCase, {
+			findCoins: jest.fn().mockResolvedValue(200),
+			findOpenSaleListings: jest.fn().mockResolvedValue([
+				createListing(),
+				createListing({ id: 'listing-2', price: 500 }),
+				createListing({
+					id: 'listing-3',
+					pokemon: { ...createListing().pokemon, pokemonId: 1, pokemon: { ...createListing().pokemon.pokemon, id: 1 } },
+				}),
+			]),
+			findCollection: jest.fn().mockResolvedValue([{ id: 'ash-bulbasaur', pokemonId: 1, inParty: true }]),
 		});
 
-		await expect(useCase.execute('ash')).resolves.toEqual({
-			coins: 300,
-			items: [
-				expect.objectContaining({ type: 'POKEMON', pokemonId: 25, price: 224, level: 5, owned: false }),
-				expect.objectContaining({ type: 'POKEMON', pokemonId: 1, price: 128, level: 5, owned: true }),
-			],
+		const result = await useCase.execute('ash');
+
+		expect(result.coins).toBe(200);
+		expect(result.listings.map(({ id, canBuy }) => ({ id, canBuy }))).toEqual([
+			{ id: 'listing-1', canBuy: true },
+			{ id: 'listing-2', canBuy: false },
+			{ id: 'listing-3', canBuy: false },
+		]);
+		expect(result.listings[0]).toMatchObject({
+			price: 150,
+			seller: { id: 'misty', username: 'misty' },
+			pokemon: { userPokemonId: 'misty-staryu', pokemonId: 120, name: 'staryu', level: 8 },
 		});
 		await close();
 	});
 
-	it('buys a Pokémon at level 5 for its price and reports missing coins as 400', async () => {
-		const purchasePokemon = jest.fn()
-			.mockResolvedValueOnce({ coins: 76, pokemon: { id: 'new-pikachu', level: 5 } })
+	it('maps sale rule violations to HTTP errors', async () => {
+		const createSaleListing = jest.fn().mockRejectedValue(new LastPokemonSaleError());
+		const buySaleListing = jest.fn()
 			.mockRejectedValueOnce(new InsufficientCoinsError())
-			.mockRejectedValueOnce(new SpeciesAlreadyOwnedError());
-		const { useCase, close } = await createUseCase(PurchaseMarketPokemonUseCase, {
-			findShopPokemonById: jest.fn().mockResolvedValue(pikachu),
-			purchasePokemon,
-		});
+			.mockRejectedValueOnce(new MarketEntryUnavailableError('Este Pokémon não está mais à venda'));
+		const repository = { createSaleListing, buySaleListing };
+		const create = await createUseCase(CreateSaleListingUseCase, repository);
+		const buy = await createUseCase(BuySaleListingUseCase, repository);
 
-		await expect(useCase.execute('ash', 25)).resolves.toEqual({ coins: 76, pokemon: { id: 'new-pikachu', level: 5 } });
-		expect(purchasePokemon).toHaveBeenCalledWith('ash', 25, 224, 5);
-		await expect(useCase.execute('ash', 25)).rejects.toBeInstanceOf(BadRequestException);
-		await expect(useCase.execute('ash', 25)).rejects.toThrow('Você já possui um Pokémon dessa espécie');
+		await expect(create.useCase.execute('ash', 'ash-pikachu', 100))
+			.rejects.toThrow('Você precisa manter ao menos um Pokémon fora do mercado de vendas');
+		await expect(buy.useCase.execute('ash', 'listing-1')).rejects.toBeInstanceOf(BadRequestException);
+		await expect(buy.useCase.execute('ash', 'listing-1')).rejects.toBeInstanceOf(ConflictException);
+		await create.close();
+		await buy.close();
+	});
+
+	it('cancels an open listing of its seller', async () => {
+		const cancelSaleListing = jest.fn().mockResolvedValue(createListing({ status: 'CANCELLED' }));
+		const { useCase, close } = await createUseCase(CancelSaleListingUseCase, { cancelSaleListing });
+
+		await expect(useCase.execute('misty', 'listing-1')).resolves.toMatchObject({ status: 'CANCELLED' });
+		expect(cancelSaleListing).toHaveBeenCalledWith('listing-1', 'misty');
 		await close();
 	});
 
-	it('locks the buyer and refuses the purchase without enough coins', async () => {
-		const transaction = {
-			$queryRaw: jest.fn().mockResolvedValue([{ id: 'ash', coins: 100 }]),
-			userPokemon: { findFirst: jest.fn(), create: jest.fn() },
-			user: { update: jest.fn() },
-		};
+	async function createRepository(transaction: Record<string, unknown>) {
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				PrismaMarketRepository,
@@ -117,13 +160,112 @@ describe('market shop', () => {
 				},
 			],
 		}).compile();
+		return { repository: moduleRef.get(PrismaMarketRepository), close: () => moduleRef.close() };
+	}
 
-		await expect(
-			moduleRef.get(PrismaMarketRepository).purchasePokemon('ash', 25, 224, 5),
-		).rejects.toBeInstanceOf(InsufficientCoinsError);
+	it('does not let a trainer put their last Pokémon up for sale', async () => {
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([{ id: 'ash', coins: 0 }]),
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue({ id: 'ash-pikachu', userId: 'ash', inParty: false }),
+				count: jest.fn().mockResolvedValue(2),
+			},
+			tradeOffer: { findFirst: jest.fn().mockResolvedValue(null) },
+			saleListing: {
+				findFirst: jest.fn().mockResolvedValue(null),
+				count: jest.fn().mockResolvedValue(1),
+				create: jest.fn(),
+			},
+		};
+		const { repository, close } = await createRepository(transaction);
+
+		await expect(repository.createSaleListing('ash', 'ash-pikachu', 100))
+			.rejects.toBeInstanceOf(LastPokemonSaleError);
+		expect(transaction.saleListing.create).not.toHaveBeenCalled();
+		await close();
+	});
+
+	it('moves the coins to the seller and the Pokémon to the buyer', async () => {
+		const pokemon = { id: 'misty-staryu', userId: 'misty', pokemonId: 120, inParty: false };
+		const transaction = {
+			$queryRaw: jest.fn()
+				.mockResolvedValueOnce([{ id: 'listing-1' }])
+				.mockResolvedValueOnce([{ id: 'ash', coins: 200 }])
+				.mockResolvedValueOnce([{ id: 'misty', coins: 10 }]),
+			saleListing: {
+				findUniqueOrThrow: jest.fn().mockResolvedValue({
+					id: 'listing-1',
+					sellerId: 'misty',
+					userPokemonId: 'misty-staryu',
+					price: 150,
+					status: 'OPEN',
+				}),
+				updateMany: jest.fn(),
+				update: jest.fn().mockResolvedValue(createListing({ status: 'SOLD', buyerId: 'ash' })),
+			},
+			tradeOffer: { updateMany: jest.fn() },
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue(pokemon),
+				findFirst: jest.fn().mockResolvedValue(null),
+				update: jest.fn().mockResolvedValue({ ...pokemon, userId: 'ash' }),
+			},
+			user: { update: jest.fn().mockResolvedValue({ coins: 50 }) },
+			pokedexEntry: { upsert: jest.fn() },
+		};
+		const { repository, close } = await createRepository(transaction);
+
+		const purchase = await repository.buySaleListing('listing-1', 'ash');
+
+		expect(purchase.coins).toBe(50);
+		expect(purchase.pokemon.userId).toBe('ash');
+		expect(transaction.user.update).toHaveBeenCalledWith({
+			where: { id: 'ash' },
+			data: { coins: { decrement: 150 } },
+			select: { coins: true },
+		});
+		expect(transaction.user.update).toHaveBeenCalledWith({
+			where: { id: 'misty' },
+			data: { coins: { increment: 150 } },
+		});
+		expect(transaction.userPokemon.update).toHaveBeenCalledWith({
+			where: { id: 'misty-staryu' },
+			data: { userId: 'ash', inParty: false, partySlot: null },
+		});
+		expect(transaction.saleListing.update).toHaveBeenCalledWith(expect.objectContaining({
+			data: expect.objectContaining({ status: 'SOLD', buyerId: 'ash' }),
+		}));
+		await close();
+	});
+
+	it('refuses the purchase without enough coins and moves nothing', async () => {
+		const transaction = {
+			$queryRaw: jest.fn()
+				.mockResolvedValueOnce([{ id: 'listing-1' }])
+				.mockResolvedValueOnce([{ id: 'ash', coins: 100 }])
+				.mockResolvedValueOnce([{ id: 'misty', coins: 10 }]),
+			saleListing: {
+				findUniqueOrThrow: jest.fn().mockResolvedValue({
+					id: 'listing-1',
+					sellerId: 'misty',
+					userPokemonId: 'misty-staryu',
+					price: 150,
+					status: 'OPEN',
+				}),
+				update: jest.fn(),
+			},
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue({ id: 'misty-staryu', userId: 'misty', pokemonId: 120, inParty: false }),
+				findFirst: jest.fn().mockResolvedValue(null),
+				update: jest.fn(),
+			},
+			user: { update: jest.fn() },
+		};
+		const { repository, close } = await createRepository(transaction);
+
+		await expect(repository.buySaleListing('listing-1', 'ash')).rejects.toBeInstanceOf(InsufficientCoinsError);
 		expect(transaction.user.update).not.toHaveBeenCalled();
-		expect(transaction.userPokemon.create).not.toHaveBeenCalled();
-		await moduleRef.close();
+		expect(transaction.userPokemon.update).not.toHaveBeenCalled();
+		await close();
 	});
 });
 
@@ -164,7 +306,7 @@ describe('trade market', () => {
 	it('validates the requested species and maps offer rule violations', async () => {
 		const createTradeOffer = jest.fn().mockRejectedValue(new PokemonAlreadyOfferedError());
 		const { useCase, close } = await createUseCase(CreateTradeOfferUseCase, {
-			findShopPokemonById: jest.fn().mockResolvedValueOnce(null).mockResolvedValue(pikachu),
+			findSpecies: jest.fn().mockResolvedValueOnce(null).mockResolvedValue(pikachu),
 			createTradeOffer,
 		});
 
@@ -180,7 +322,7 @@ describe('trade market', () => {
 				offer: createOffer({ status: 'COMPLETED', acceptedBy: { id: 'ash', username: 'ash' } }),
 				receivedPokemon: { id: 'misty-staryu', userId: 'ash' },
 			})
-			.mockRejectedValueOnce(new TradeOfferUnavailableError('Este anúncio não está mais disponível'));
+			.mockRejectedValueOnce(new MarketEntryUnavailableError('Este anúncio não está mais disponível'));
 		const { useCase, close } = await createUseCase(AcceptTradeOfferUseCase, { acceptTradeOffer });
 
 		await expect(useCase.execute('ash', 'offer-1', null)).resolves.toMatchObject({
@@ -203,13 +345,15 @@ describe('trade market', () => {
 });
 
 describe('market routes', () => {
-	it('validates the purchase body and the trade offer body', async () => {
-		const purchase = jest.fn().mockResolvedValue({ coins: 0, pokemon: {} });
+	it('validates the sale and trade offer bodies', async () => {
+		const createSale = jest.fn().mockResolvedValue(createListing());
 		const moduleRef = await Test.createTestingModule({
 			controllers: [MarketController],
 			providers: [
-				{ provide: GetMarketShopUseCase, useValue: { execute: jest.fn() } },
-				{ provide: PurchaseMarketPokemonUseCase, useValue: { execute: purchase } },
+				{ provide: ListSaleListingsUseCase, useValue: { execute: jest.fn(), listMine: jest.fn() } },
+				{ provide: CreateSaleListingUseCase, useValue: { execute: createSale } },
+				{ provide: BuySaleListingUseCase, useValue: { execute: jest.fn() } },
+				{ provide: CancelSaleListingUseCase, useValue: { execute: jest.fn() } },
 				{ provide: ListTradeOffersUseCase, useValue: { execute: jest.fn(), listMine: jest.fn() } },
 				{ provide: CreateTradeOfferUseCase, useValue: { execute: jest.fn() } },
 				{ provide: AcceptTradeOfferUseCase, useValue: { execute: jest.fn() } },
@@ -230,21 +374,23 @@ describe('market routes', () => {
 		await app.init();
 
 		try {
-			const invalid = await app.inject({
-				method: 'POST',
-				url: '/api/market/shop/purchases',
-				payload: { type: 'ITEM', pokemonId: 25 },
-			});
-			expect(invalid.statusCode).toBe(400);
-			expect(purchase).not.toHaveBeenCalled();
+			for (const price of [0, 100_001, 1.5]) {
+				const invalid = await app.inject({
+					method: 'POST',
+					url: '/api/market/sales',
+					payload: { userPokemonId: 'ash-pikachu', price },
+				});
+				expect(invalid.statusCode).toBe(400);
+			}
+			expect(createSale).not.toHaveBeenCalled();
 
 			const valid = await app.inject({
 				method: 'POST',
-				url: '/api/market/shop/purchases',
-				payload: { type: 'POKEMON', pokemonId: '25' },
+				url: '/api/market/sales',
+				payload: { userPokemonId: 'ash-pikachu', price: '150' },
 			});
 			expect(valid.statusCode).toBe(201);
-			expect(purchase).toHaveBeenCalledWith('ash', 25);
+			expect(createSale).toHaveBeenCalledWith('ash', 'ash-pikachu', 150);
 
 			const invalidOffer = await app.inject({
 				method: 'POST',

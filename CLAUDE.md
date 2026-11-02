@@ -48,7 +48,7 @@ Módulos:
 - **auth** — `POST /api/auth/register`, `POST /api/auth/login` (username ou e-mail). Exporta `JwtModule` para outros módulos.
 - **users** — `/api/users/me` (perfil com XP/nível do treinador e moedas, pokemon, party, pokedex, starter, adicionar/remover da party) e `/api/ranking` (ranking global por pontuação `pokedexCount × 10 + nível × 25`, perfil público e `/:userId/matches` com as últimas 10 partidas online).
 - **pokemon** — `GET /api/pokemon/starters` (Bulbasaur, Charmander, Squirtle).
-- **market** — `/api/market/shop` (compra de Pokémon com moedas; preço = `baseExperience × 2`, nível 5) e `/api/market/trades` (troca Pokémon por Pokémon: anúncio oferece um Pokémon fora da party e pede uma espécie). Operações que movem moedas ou Pokémon travam os usuários com `FOR UPDATE` (dois usuários em ordem de id na troca). Um treinador nunca tem duas vezes a mesma espécie.
+- **market** — mercado só entre jogadores (o sistema não vende Pokémon). `/api/market/sales`: o jogador anuncia um Pokémon seu por um preço; na compra as moedas vão do comprador ao vendedor e o Pokémon muda de dono de vez. `/api/market/trades`: troca Pokémon por Pokémon (anúncio oferece um Pokémon e pede uma espécie). Um Pokémon só pode estar em um anúncio aberto, fora da party; o vendedor precisa manter ao menos um Pokémon fora das vendas (senão poderia escolher um inicial de novo); um treinador nunca tem duas vezes a mesma espécie. Operações que movem moedas ou Pokémon travam os usuários com `FOR UPDATE`, em ordem de id quando são dois.
 - **rooms** — o mais complexo. Contém duas coisas:
   - Salas online: `/api/rooms` + `RoomsGateway` (namespace Socket.IO `rooms`, token JWT em `handshake.auth.token`; máx. 2 membros; status `WAITING` → `IN_PROGRESS` → `FINISHED`).
     - Batalha online em `online-battle.use-case.ts` (eventos `battle:select-pokemon`, `battle:move`, `battle:get`). O estado fica em `Room.battleData`, com concorrência otimista por `battleVersion`; cada membro recebe a própria visão (`battle:state`) pelo canal `user:<id>`.
@@ -72,8 +72,8 @@ Autenticação HTTP: `@UseGuards(JwtAuthGuard)` (`src/shared/guards/jwt-auth.gua
 - Tipos de nó: `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, `BOSS` (EVENT/SHOP ainda sem efeito).
 - Regras de combate (campanha e online) em `battles/domain/battle-rules.ts`: sem efetividade de tipos nem crítico; aleatoriedade via `randomInt` de `node:crypto`.
 - Batalha online: party copiada com HP cheio no início, não altera o `currentHp` salvo, não dá XP aos Pokémon nem captura. Dá XP ao treinador (vencedor 50; perdedor 15 por nocaute, 0 se desistiu; 0 para os dois se nenhum turno foi jogado) e grava `OnlineMatch`, tudo na transação de `saveBattle`. Nível do treinador = `floor(experience / 100) + 1` (`trainer-level.ts`).
-- Moedas vêm só da campanha: 10 por batalha vencida, 30 pelo chefe e 100 ao concluir (`match-rewards.ts`).
-- Experiência por Pokémon (não há mais XP/nível de treinador): nível = curva cúbica (`pokemon-experience.ts`), XP dividida entre participantes sobreviventes. HP máximo em `pokemon-health.ts`.
+- Moedas só entram no jogo pela campanha: 10 por batalha vencida, 30 pelo chefe e 100 ao concluir (`match-rewards.ts`). Depois só mudam de mãos nas vendas do mercado.
+- Experiência dos Pokémon (separada da XP do treinador): nível = curva cúbica (`pokemon-experience.ts`), XP dividida entre participantes sobreviventes. HP máximo em `pokemon-health.ts`.
 - Captura pós-vitória com 30% de chance (`pendingCapturePokemonId`); exige ter um inicial.
 - Operações multi-tabela usam `prisma.$transaction` nos repositórios.
 

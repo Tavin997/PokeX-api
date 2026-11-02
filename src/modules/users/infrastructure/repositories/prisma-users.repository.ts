@@ -7,7 +7,7 @@ import {
 	PokemonAlreadyInPartyError,
 	PokemonNotInPartyError,
 	PokemonNotOwnedError,
-	PokemonOfferedInTradeError,
+	PokemonOnMarketError,
 	UserAlreadyHasPokemonError,
 	UserNotFoundError,
 } from '../../domain/errors/user-pokemon.errors';
@@ -310,12 +310,18 @@ export class PrismaUsersRepository implements UsersRepository {
 			if (pokemon.inParty) {
 				throw new PokemonAlreadyInPartyError();
 			}
-			const openTradeOffer = await transaction.tradeOffer.findFirst({
-				where: { offeredUserPokemonId: userPokemonId, status: 'OPEN' },
-				select: { id: true },
-			});
-			if (openTradeOffer) {
-				throw new PokemonOfferedInTradeError();
+			const [openTradeOffer, openSaleListing] = await Promise.all([
+				transaction.tradeOffer.findFirst({
+					where: { offeredUserPokemonId: userPokemonId, status: 'OPEN' },
+					select: { id: true },
+				}),
+				transaction.saleListing.findFirst({
+					where: { userPokemonId, status: 'OPEN' },
+					select: { id: true },
+				}),
+			]);
+			if (openTradeOffer || openSaleListing) {
+				throw new PokemonOnMarketError();
 			}
 
 			const partyPokemon = await transaction.userPokemon.findMany({

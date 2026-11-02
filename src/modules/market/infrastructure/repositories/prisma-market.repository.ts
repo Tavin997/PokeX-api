@@ -1,37 +1,32 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, TradeOfferStatus } from '@prisma/client';
+import { Prisma, SaleListingStatus, TradeOfferStatus, UserPokemon } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
-import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
 import {
 	InsufficientCoinsError,
+	LastPokemonSaleError,
+	MarketEntryUnavailableError,
 	MarketPokemonInPartyError,
 	MarketPokemonNotOwnedError,
 	MarketUserNotFoundError,
-	OwnTradeOfferError,
+	OwnMarketEntryError,
+	PokemonAlreadyListedError,
 	PokemonAlreadyOfferedError,
+	SaleListingNotFoundError,
 	SpeciesAlreadyOwnedError,
 	TradeOfferNotFoundError,
-	TradeOfferUnavailableError,
 	TradePokemonUnavailableError,
 } from '../../domain/errors/market.errors';
 import {
 	CollectionEntry,
 	MarketRepository,
-	PokemonPurchase,
-	ShopPokemon,
+	MarketSpecies,
+	saleListingInclude,
+	SaleListingWithDetails,
+	SalePurchase,
 	TradeCompletion,
 	tradeOfferInclude,
 	TradeOfferWithDetails,
 } from '../../domain/repositories/market.repository';
-
-const shopPokemonSelect = {
-	id: true,
-	name: true,
-	frontSpriteUrl: true,
-	backSpriteUrl: true,
-	types: true,
-	baseExperience: true,
-} as const;
 
 @Injectable()
 export class PrismaMarketRepository implements MarketRepository {
@@ -45,12 +40,11 @@ export class PrismaMarketRepository implements MarketRepository {
 		return user?.coins ?? null;
 	}
 
-	findShopPokemon(): Promise<ShopPokemon[]> {
-		return this.prisma.pokemon.findMany({ select: shopPokemonSelect, orderBy: { id: 'asc' } });
-	}
-
-	findShopPokemonById(pokemonId: number): Promise<ShopPokemon | null> {
-		return this.prisma.pokemon.findUnique({ where: { id: pokemonId }, select: shopPokemonSelect });
+	findSpecies(pokemonId: number): Promise<MarketSpecies | null> {
+		return this.prisma.pokemon.findUnique({
+			where: { id: pokemonId },
+			select: { id: true, name: true, frontSpriteUrl: true, backSpriteUrl: true, types: true },
+		});
 	}
 
 	findCollection(userId: string): Promise<CollectionEntry[]> {
@@ -60,42 +54,115 @@ export class PrismaMarketRepository implements MarketRepository {
 		});
 	}
 
-	purchasePokemon(
+	findOpenSaleListings(excludingUserId: string, limit: number): Promise<SaleListingWithDetails[]> {
+		return this.prisma.saleListing.findMany({
+			where: { status: SaleListingStatus.OPEN, sellerId: { not: excludingUserId } },
+			include: saleListingInclude,
+			orderBy: { createdAt: 'desc' },
+			take: limit,
+		});
+	}
+
+	findUserSaleListings(userId: string, limit: number): Promise<SaleListingWithDetails[]> {
+		return this.prisma.saleListing.findMany({
+			where: { OR: [{ sellerId: userId }, { buyerId: userId }] },
+			include: saleListingInclude,
+			orderBy: { createdAt: 'desc' },
+			take: limit,
+		});
+	}
+
+	createSaleListing(
 		userId: string,
-		pokemonId: number,
+		userPokemonId: string,
 		price: number,
-		level: number,
-	): Promise<PokemonPurchase> {
+	): Promise<SaleListingWithDetails> {
 		return this.prisma.$transaction(async (transaction) => {
-			const user = await this.lockUser(transaction, userId);
-			if (user.coins < price) {
-				throw new InsufficientCoinsError();
-			}
-			if (await this.ownsSpecies(transaction, userId, pokemonId)) {
-				throw new SpeciesAlreadyOwnedError();
+			await this.lockUser(transaction, userId);
+			await this.requireTradablePokemon(transaction, userId, userPokemonId);
+
+			// Selling the whole collection would let the trainer pick a new starter and sell it again.
+			const [ownedPokemon, openListings] = await Promise.all([
+				transaction.userPokemon.count({ where: { userId } }),
+				transaction.saleListing.count({ where: { sellerId: userId, status: SaleListingStatus.OPEN } }),
+			]);
+			if (ownedPokemon - openListings <= 1) {
+				throw new LastPokemonSaleError();
 			}
 
-			const species = await transaction.pokemon.findUniqueOrThrow({
-				where: { id: pokemonId },
-				select: { stats: true },
+			return transaction.saleListing.create({
+				data: { sellerId: userId, userPokemonId, price },
+				include: saleListingInclude,
 			});
-			const updatedUser = await transaction.user.update({
-				where: { id: userId },
-				data: { coins: { decrement: price } },
+		});
+	}
+
+	buySaleListing(listingId: string, buyerId: string): Promise<SalePurchase> {
+		return this.prisma.$transaction(async (transaction) => {
+			const lockedListings = await transaction.$queryRaw<Array<{ id: string }>>`
+				SELECT id FROM sale_listings WHERE id = ${listingId} FOR UPDATE
+			`;
+			if (lockedListings.length === 0) {
+				throw new SaleListingNotFoundError();
+			}
+			const listing = await transaction.saleListing.findUniqueOrThrow({ where: { id: listingId } });
+			if (listing.status !== SaleListingStatus.OPEN) {
+				throw new MarketEntryUnavailableError('Este Pokémon não está mais à venda');
+			}
+			if (listing.sellerId === buyerId) {
+				throw new OwnMarketEntryError('Você não pode comprar o próprio anúncio');
+			}
+
+			const lockedUsers = await this.lockUsersInOrder(transaction, [listing.sellerId, buyerId]);
+			const pokemon = await transaction.userPokemon.findUnique({ where: { id: listing.userPokemonId } });
+			if (!pokemon || pokemon.userId !== listing.sellerId || pokemon.inParty) {
+				throw new MarketEntryUnavailableError('O Pokémon anunciado não está mais disponível');
+			}
+			if (await this.ownsSpecies(transaction, buyerId, pokemon.pokemonId)) {
+				throw new SpeciesAlreadyOwnedError();
+			}
+			if ((lockedUsers.get(buyerId) ?? 0) < listing.price) {
+				throw new InsufficientCoinsError();
+			}
+
+			const buyer = await transaction.user.update({
+				where: { id: buyerId },
+				data: { coins: { decrement: listing.price } },
 				select: { coins: true },
 			});
-			const pokemon = await transaction.userPokemon.create({
-				data: {
-					userId,
-					pokemonId,
-					inParty: false,
-					experience: level === 1 ? 0 : level ** 3,
-					level,
-					currentHp: calculateMaxHp(species.stats, level),
-				},
+			await transaction.user.update({
+				where: { id: listing.sellerId },
+				data: { coins: { increment: listing.price } },
 			});
-			await this.markCaught(transaction, userId, pokemonId);
-			return { coins: updatedUser.coins, pokemon };
+			const boughtPokemon = await this.transferPokemon(transaction, pokemon, buyerId);
+			const soldListing = await transaction.saleListing.update({
+				where: { id: listingId },
+				data: { status: SaleListingStatus.SOLD, buyerId, soldAt: new Date() },
+				include: saleListingInclude,
+			});
+			return { coins: buyer.coins, listing: soldListing, pokemon: boughtPokemon };
+		});
+	}
+
+	cancelSaleListing(listingId: string, userId: string): Promise<SaleListingWithDetails> {
+		return this.prisma.$transaction(async (transaction) => {
+			const lockedListings = await transaction.$queryRaw<Array<{ id: string }>>`
+				SELECT id FROM sale_listings WHERE id = ${listingId} FOR UPDATE
+			`;
+			const listing = lockedListings.length === 0
+				? null
+				: await transaction.saleListing.findUniqueOrThrow({ where: { id: listingId } });
+			if (!listing || listing.sellerId !== userId) {
+				throw new SaleListingNotFoundError();
+			}
+			if (listing.status !== SaleListingStatus.OPEN) {
+				throw new MarketEntryUnavailableError('Este anúncio de venda não está mais aberto');
+			}
+			return transaction.saleListing.update({
+				where: { id: listingId },
+				data: { status: SaleListingStatus.CANCELLED },
+				include: saleListingInclude,
+			});
 		});
 	}
 
@@ -124,20 +191,7 @@ export class PrismaMarketRepository implements MarketRepository {
 	): Promise<TradeOfferWithDetails> {
 		return this.prisma.$transaction(async (transaction) => {
 			await this.lockUser(transaction, userId);
-			const pokemon = await transaction.userPokemon.findUnique({ where: { id: userPokemonId } });
-			if (!pokemon || pokemon.userId !== userId) {
-				throw new MarketPokemonNotOwnedError();
-			}
-			if (pokemon.inParty) {
-				throw new MarketPokemonInPartyError();
-			}
-			const existingOffer = await transaction.tradeOffer.findFirst({
-				where: { offeredUserPokemonId: userPokemonId, status: TradeOfferStatus.OPEN },
-				select: { id: true },
-			});
-			if (existingOffer) {
-				throw new PokemonAlreadyOfferedError();
-			}
+			await this.requireTradablePokemon(transaction, userId, userPokemonId);
 			if (await this.ownsSpecies(transaction, userId, requestedPokemonId)) {
 				throw new SpeciesAlreadyOwnedError();
 			}
@@ -163,25 +217,21 @@ export class PrismaMarketRepository implements MarketRepository {
 			}
 			const offer = await transaction.tradeOffer.findUniqueOrThrow({ where: { id: offerId } });
 			if (offer.status !== TradeOfferStatus.OPEN) {
-				throw new TradeOfferUnavailableError('Este anúncio não está mais disponível');
+				throw new MarketEntryUnavailableError('Este anúncio não está mais disponível');
 			}
 			if (offer.ownerId === userId) {
-				throw new OwnTradeOfferError();
+				throw new OwnMarketEntryError('Você não pode aceitar o próprio anúncio');
 			}
 
-			// Both trainers are locked in a fixed order so two crossed trades cannot deadlock.
-			for (const id of [offer.ownerId, userId].sort()) {
-				await this.lockUser(transaction, id);
-			}
-
+			await this.lockUsersInOrder(transaction, [offer.ownerId, userId]);
 			const offeredPokemon = await transaction.userPokemon.findUnique({
 				where: { id: offer.offeredUserPokemonId },
 			});
 			if (!offeredPokemon || offeredPokemon.userId !== offer.ownerId || offeredPokemon.inParty) {
-				throw new TradeOfferUnavailableError('O Pokémon anunciado não está mais disponível');
+				throw new MarketEntryUnavailableError('O Pokémon anunciado não está mais disponível');
 			}
 			if (await this.ownsSpecies(transaction, offer.ownerId, offer.requestedPokemonId)) {
-				throw new TradeOfferUnavailableError('O dono do anúncio já possui a espécie pedida');
+				throw new MarketEntryUnavailableError('O dono do anúncio já possui a espécie pedida');
 			}
 			if (await this.ownsSpecies(transaction, userId, offeredPokemon.pokemonId)) {
 				throw new SpeciesAlreadyOwnedError();
@@ -200,25 +250,8 @@ export class PrismaMarketRepository implements MarketRepository {
 				throw new TradePokemonUnavailableError();
 			}
 
-			// A Pokémon leaving its trainer cannot stay announced in another offer.
-			await transaction.tradeOffer.updateMany({
-				where: {
-					offeredUserPokemonId: givenPokemon.id,
-					status: TradeOfferStatus.OPEN,
-				},
-				data: { status: TradeOfferStatus.CANCELLED },
-			});
-			const receivedPokemon = await transaction.userPokemon.update({
-				where: { id: offeredPokemon.id },
-				data: { userId, inParty: false, partySlot: null },
-			});
-			await transaction.userPokemon.update({
-				where: { id: givenPokemon.id },
-				data: { userId: offer.ownerId, inParty: false, partySlot: null },
-			});
-			await this.markCaught(transaction, userId, offeredPokemon.pokemonId);
-			await this.markCaught(transaction, offer.ownerId, givenPokemon.pokemonId);
-
+			const receivedPokemon = await this.transferPokemon(transaction, offeredPokemon, userId);
+			await this.transferPokemon(transaction, givenPokemon, offer.ownerId);
 			const completedOffer = await transaction.tradeOffer.update({
 				where: { id: offerId },
 				data: {
@@ -238,15 +271,14 @@ export class PrismaMarketRepository implements MarketRepository {
 			const lockedOffers = await transaction.$queryRaw<Array<{ id: string }>>`
 				SELECT id FROM trade_offers WHERE id = ${offerId} FOR UPDATE
 			`;
-			if (lockedOffers.length === 0) {
-				throw new TradeOfferNotFoundError();
-			}
-			const offer = await transaction.tradeOffer.findUniqueOrThrow({ where: { id: offerId } });
-			if (offer.ownerId !== userId) {
+			const offer = lockedOffers.length === 0
+				? null
+				: await transaction.tradeOffer.findUniqueOrThrow({ where: { id: offerId } });
+			if (!offer || offer.ownerId !== userId) {
 				throw new TradeOfferNotFoundError();
 			}
 			if (offer.status !== TradeOfferStatus.OPEN) {
-				throw new TradeOfferUnavailableError('Este anúncio não está mais aberto');
+				throw new MarketEntryUnavailableError('Este anúncio não está mais aberto');
 			}
 			return transaction.tradeOffer.update({
 				where: { id: offerId },
@@ -256,17 +288,86 @@ export class PrismaMarketRepository implements MarketRepository {
 		});
 	}
 
+	// A Pokémon can be on the market once: in one open trade offer or one open sale listing.
+	private async requireTradablePokemon(
+		transaction: Prisma.TransactionClient,
+		userId: string,
+		userPokemonId: string,
+	): Promise<void> {
+		const pokemon = await transaction.userPokemon.findUnique({ where: { id: userPokemonId } });
+		if (!pokemon || pokemon.userId !== userId) {
+			throw new MarketPokemonNotOwnedError();
+		}
+		if (pokemon.inParty) {
+			throw new MarketPokemonInPartyError();
+		}
+		const [openOffer, openListing] = await Promise.all([
+			transaction.tradeOffer.findFirst({
+				where: { offeredUserPokemonId: userPokemonId, status: TradeOfferStatus.OPEN },
+				select: { id: true },
+			}),
+			transaction.saleListing.findFirst({
+				where: { userPokemonId, status: SaleListingStatus.OPEN },
+				select: { id: true },
+			}),
+		]);
+		if (openOffer) {
+			throw new PokemonAlreadyOfferedError();
+		}
+		if (openListing) {
+			throw new PokemonAlreadyListedError();
+		}
+	}
+
+	// Moves a Pokémon to another trainer's collection and withdraws it from the market.
+	private async transferPokemon(
+		transaction: Prisma.TransactionClient,
+		pokemon: UserPokemon,
+		newOwnerId: string,
+	): Promise<UserPokemon> {
+		await transaction.tradeOffer.updateMany({
+			where: { offeredUserPokemonId: pokemon.id, status: TradeOfferStatus.OPEN },
+			data: { status: TradeOfferStatus.CANCELLED },
+		});
+		await transaction.saleListing.updateMany({
+			where: { userPokemonId: pokemon.id, status: SaleListingStatus.OPEN },
+			data: { status: SaleListingStatus.CANCELLED },
+		});
+		const transferred = await transaction.userPokemon.update({
+			where: { id: pokemon.id },
+			data: { userId: newOwnerId, inParty: false, partySlot: null },
+		});
+		await transaction.pokedexEntry.upsert({
+			where: { userId_pokemonId: { userId: newOwnerId, pokemonId: pokemon.pokemonId } },
+			create: { userId: newOwnerId, pokemonId: pokemon.pokemonId, seen: true, caught: true },
+			update: { seen: true, caught: true },
+		});
+		return transferred;
+	}
+
 	private async lockUser(
 		transaction: Prisma.TransactionClient,
 		userId: string,
-	): Promise<{ id: string; coins: number }> {
+	): Promise<number> {
 		const users = await transaction.$queryRaw<Array<{ id: string; coins: number }>>`
 			SELECT id, coins FROM users WHERE id = ${userId} FOR UPDATE
 		`;
 		if (users.length === 0) {
 			throw new MarketUserNotFoundError();
 		}
-		return users[0];
+		return users[0].coins;
+	}
+
+	// Two trainers are always locked in id order so crossed operations cannot deadlock.
+	private async lockUsersInOrder(
+		transaction: Prisma.TransactionClient,
+		userIds: string[],
+	): Promise<Map<string, number>> {
+		const coins = new Map<string, number>();
+		for (const id of [...userIds].sort()) {
+			coins.set(id, await this.lockUser(transaction, id));
+		}
+		return coins;
 	}
 
 	private async ownsSpecies(
@@ -279,17 +380,5 @@ export class PrismaMarketRepository implements MarketRepository {
 			select: { id: true },
 		});
 		return owned !== null;
-	}
-
-	private async markCaught(
-		transaction: Prisma.TransactionClient,
-		userId: string,
-		pokemonId: number,
-	): Promise<void> {
-		await transaction.pokedexEntry.upsert({
-			where: { userId_pokemonId: { userId, pokemonId } },
-			create: { userId, pokemonId, seen: true, caught: true },
-			update: { seen: true, caught: true },
-		});
 	}
 }
