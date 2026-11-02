@@ -49,9 +49,10 @@ Módulos:
 - **users** — `/api/users/me` (perfil, pokemon, party, pokedex, starter, adicionar/remover da party) e `/api/ranking` (ranking global de treinadores).
 - **pokemon** — `GET /api/pokemon/starters` (Bulbasaur, Charmander, Squirtle).
 - **rooms** — o mais complexo. Contém duas coisas:
-  - Salas online: `/api/rooms` + `RoomsGateway` (namespace Socket.IO `rooms`, token JWT em `handshake.auth.token`, eventos `room:join`, `room:error`…; máx. 2 membros).
+  - Salas online: `/api/rooms` + `RoomsGateway` (namespace Socket.IO `rooms`, token JWT em `handshake.auth.token`, eventos `room:join`, `room:error`…; máx. 2 membros). Batalhas online em `online-battle.use-case.ts` (eventos `battle:*`): estado em `Room.battleData` com concorrência otimista por `battleVersion`; cada membro recebe sua própria visão via canal `user:<id>`.
   - Campanha roguelike single-player: `GameMapController` em `/api/game/map` (criar/obter mapa, entrar em nó, batalha start/turn/capture, complete/abandon/defeat, history, pending). Lógica principal em `roguelike-battle.use-case.ts`, `enter-map-node.use-case.ts` e `generate-roguelike-map.use-case.ts`.
-- **battles**, **players** — módulos vazios (placeholders).
+- **battles** — só `domain/battle-rules.ts`: fórmula de dano, ordem por velocidade, PP e resolução de turno. Campanha e batalha online usam essas funções; mudanças de regra de combate vão aqui.
+- **players** — módulo vazio (placeholder).
 - `health/` — `GET /api/health` (503 se o banco cair; usado pelo Render).
 
 Autenticação HTTP: `@UseGuards(JwtAuthGuard)` (`src/shared/guards/jwt-auth.guard.ts`) e `@Req() request: { user: AuthenticatedUser }`; o id do usuário é `request.user.sub`.

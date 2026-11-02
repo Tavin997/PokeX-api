@@ -7,6 +7,14 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomInt } from 'node:crypto';
+import {
+	BATTLE_MOVE_COUNT,
+	BattleMove,
+	initialPp,
+	NO_MOVE,
+	resolveTurn,
+	toBattleMoves,
+} from '../../../battles/domain/battle-rules';
 import { PokemonBattleEncounter, PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
 import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
 import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
@@ -21,16 +29,6 @@ import {
 	BattleCaptureResolution,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
-
-interface BattleMove {
-	id: number;
-	name: string;
-	power: number | null;
-	accuracy: number | null;
-	pp: number | null;
-	type: string;
-	damageClass: string;
-}
 
 export interface BattleStateResponse {
 	status: BattleStatus;
@@ -233,31 +231,22 @@ export class RoguelikeBattleUseCase {
 
 		const enemyMove = this.chooseEnemyMove(enemyData, battle.enemyMovePp);
 		const playerMaxHp = calculateMaxHp(player.pokemon.stats, player.level);
-		let playerHp = Math.min(player.currentHp ?? playerMaxHp, playerMaxHp);
-		let enemyHp = battle.enemyCurrentHp;
-		const playerFirst = this.getSpeed(player.pokemon.stats) === this.getSpeed(enemyData.stats)
-			? randomInt(2) === 0
-			: this.getSpeed(player.pokemon.stats) > this.getSpeed(enemyData.stats);
-
-		let playerDamage = 0;
-		let enemyDamage = 0;
-		if (enemyHp > 0 && playerHp > 0) {
-			if (playerFirst) {
-				playerDamage = this.performAttack(player.pokemon, player.level, playerMove, enemyData);
-				enemyHp = Math.max(0, enemyHp - playerDamage);
-				if (enemyHp > 0) {
-					enemyDamage = this.performAttack(enemyData, battle.enemyLevel, enemyMove, player.pokemon);
-					playerHp = Math.max(0, playerHp - enemyDamage);
-				}
-			} else {
-				enemyDamage = this.performAttack(enemyData, battle.enemyLevel, enemyMove, player.pokemon);
-				playerHp = Math.max(0, playerHp - enemyDamage);
-				if (playerHp > 0) {
-					playerDamage = this.performAttack(player.pokemon, player.level, playerMove, enemyData);
-					enemyHp = Math.max(0, enemyHp - playerDamage);
-				}
-			}
-		}
+		const resolution = resolveTurn(
+			{
+				combatant: { stats: player.pokemon.stats, types: player.pokemon.types, level: player.level },
+				currentHp: Math.min(player.currentHp ?? playerMaxHp, playerMaxHp),
+				move: playerMove,
+			},
+			{
+				combatant: { stats: enemyData.stats, types: enemyData.types, level: battle.enemyLevel },
+				currentHp: battle.enemyCurrentHp,
+				move: enemyMove,
+			},
+		);
+		const playerHp = resolution.sideA.currentHp;
+		const enemyHp = resolution.sideB.currentHp;
+		const playerDamage = resolution.sideA.damageDealt;
+		const enemyDamage = resolution.sideB.damageDealt;
 
 		const playerMovePp = { ...battle.playerMovePp, [String(moveId)]: battle.playerMovePp[String(moveId)] - 1 };
 		const enemyMovePp = { ...battle.enemyMovePp };
@@ -452,7 +441,7 @@ export class RoguelikeBattleUseCase {
 	}
 
 	private requireSixMoves(pokemon: PokemonBattleEncounter): void {
-		if (pokemon.moves.length !== 6) {
+		if (pokemon.moves.length !== BATTLE_MOVE_COUNT) {
 			throw new InternalServerErrorException(
 				`Pokémon ${pokemon.name} não possui os seis movimentos necessários para a batalha`,
 			);
@@ -460,19 +449,11 @@ export class RoguelikeBattleUseCase {
 	}
 
 	private toMoves(pokemon: PokemonBattleEncounter): BattleMove[] {
-		return pokemon.moves.map(({ move }) => ({
-			id: move.id,
-			name: move.name,
-			power: move.power,
-			accuracy: move.accuracy,
-			pp: move.pp,
-			type: move.type,
-			damageClass: move.damageClass,
-		}));
+		return toBattleMoves(pokemon);
 	}
 
 	private initialPp(pokemon: PokemonBattleEncounter): Record<string, number> {
-		return Object.fromEntries(this.toMoves(pokemon).map((move) => [String(move.id), move.pp ?? 1]));
+		return initialPp(this.toMoves(pokemon));
 	}
 
 	private chooseEnemyMove(
@@ -483,55 +464,9 @@ export class RoguelikeBattleUseCase {
 		const damagingMoves = available.filter((move) => (move.power ?? 0) > 0);
 		const candidates = damagingMoves.length > 0 ? damagingMoves : available;
 		if (candidates.length === 0) {
-			return { id: 0, name: 'no-move', power: null, accuracy: 100, pp: 0, type: 'normal', damageClass: 'status' };
+			return NO_MOVE;
 		}
 		return candidates[randomInt(candidates.length)];
-	}
-
-	private performAttack(
-		attacker: { stats: unknown; types: unknown },
-		attackerLevel: number,
-		move: BattleMove,
-		defender: { stats: unknown },
-	): number {
-		const power = move.power;
-		if (move.id === 0 || power === null || power <= 0) {
-			return 0;
-		}
-		if (move.accuracy !== null && randomInt(1, 101) > move.accuracy) {
-			return 0;
-		}
-
-		const isPhysical = move.damageClass === 'physical';
-		const attack = this.getStat(attacker.stats, isPhysical ? 'attack' : 'special-attack');
-		const defense = Math.max(1, this.getStat(defender.stats, isPhysical ? 'defense' : 'special-defense'));
-		let damage = Math.floor((((2 * attackerLevel) / 5 + 2) * power * attack / defense) / 50) + 2;
-		if (Array.isArray(attacker.types) && attacker.types.includes(move.type)) {
-			damage = Math.floor(damage * 1.5);
-		}
-		return Math.max(1, damage + randomInt(-2, 3));
-	}
-
-	private getStat(stats: unknown, name: string): number {
-		if (!Array.isArray(stats)) {
-			throw new InternalServerErrorException('Os atributos de batalha do Pokémon são inválidos');
-		}
-		const stat = stats.find((entry) =>
-			typeof entry === 'object' && entry !== null && 'name' in entry && entry.name === name,
-		);
-		if (
-			typeof stat !== 'object' ||
-			stat === null ||
-			!('baseStat' in stat) ||
-			typeof stat.baseStat !== 'number'
-		) {
-			throw new InternalServerErrorException(`O Pokémon não possui o atributo ${name}`);
-		}
-		return stat.baseStat;
-	}
-
-	private getSpeed(stats: unknown): number {
-		return this.getStat(stats, 'speed');
 	}
 
 	private toBattleResponse(

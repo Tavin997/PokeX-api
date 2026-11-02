@@ -501,7 +501,89 @@ The event name is `room:join`. Listen for:
 The second authenticated user fills slot 2. Membership persists after
 disconnect, so a member can reconnect with the same token; another user cannot
 take their slot. A third user is rejected. This room system is separate from
-the single-player campaign. Online battle events are not implemented yet.
+the single-player campaign.
+
+### Online battles
+
+Once both players are in the room (`IN_PROGRESS`), they battle over the same
+`rooms` socket. Battles use the campaign rules: six moves per Pokémon, PP,
+speed-based turn order (random on ties), accuracy, the same damage formula with
+same-type bonus and small random variation, no type effectiveness or critical
+hits, and a fainted Pokémon is replaced by another party member that can still
+battle. The faster Pokémon attacks first; if it knocks out the opponent, the
+slower one does not act but its chosen move still spends PP.
+
+Differences from the campaign: each player's current party is copied when the
+battle starts and every Pokémon starts at full HP; online damage never changes
+the stored `currentHp`, and online battles award no experience and offer no
+capture. Both players choose their move for the turn, and the turn resolves
+when the second move arrives.
+
+Events sent by the client (every payload includes the room `code`):
+
+| Event | Payload | Effect |
+|---|---|---|
+| `battle:select-pokemon` | `{ "code": "123456", "userPokemonId": "<uuid>" }` | Choose the lead Pokémon, or the replacement after a faint. The first selection in a room starts the battle. |
+| `battle:move` | `{ "code": "123456", "moveId": 84 }` | Choose this turn's move. It cannot be changed once sent. |
+| `battle:forfeit` | `{ "code": "123456" }` | Give up; the opponent wins. |
+| `battle:get` | `{ "code": "123456" }` | Ask for the current state (only the requester receives it). |
+
+After each accepted action, both members receive `battle:state` with their own
+view. A member who rejoins with `room:join` also receives it if the battle has
+started.
+
+```json
+{
+  "roomCode": "123456",
+  "status": "ACTIVE",
+  "turn": 3,
+  "winnerUserId": null,
+  "you": {
+    "userId": "<user-uuid>",
+    "needsPokemonSelection": false,
+    "moveSubmitted": false,
+    "active": {
+      "userPokemonId": "<uuid>", "pokemonId": 25, "name": "pikachu",
+      "frontSpriteUrl": "...", "backSpriteUrl": "...",
+      "level": 5, "currentHp": 14, "maxHp": 21,
+      "types": ["electric"], "stats": [],
+      "moves": [{ "id": 84, "name": "thunder-shock", "power": 40, "accuracy": 100, "pp": 30, "type": "electric", "damageClass": "special", "ppRemaining": 28 }]
+    },
+    "team": [{ "userPokemonId": "<uuid>", "pokemonId": 25, "name": "pikachu", "level": 5, "currentHp": 14, "maxHp": 21 }]
+  },
+  "opponent": {
+    "userId": "<user-uuid>",
+    "needsPokemonSelection": false,
+    "moveSubmitted": true,
+    "active": { "userPokemonId": "<uuid>", "pokemonId": 1, "name": "bulbasaur", "level": 5, "currentHp": 9, "maxHp": 21, "types": ["grass", "poison"] },
+    "pokemonAbleToBattle": 2,
+    "teamSize": 3
+  },
+  "lastTurn": {
+    "turn": 2,
+    "firstUserId": "<user-uuid>",
+    "actions": [
+      { "userId": "<user-uuid>", "userPokemonId": "<uuid>", "move": { "id": 84, "name": "thunder-shock" }, "damage": 7, "targetCurrentHp": 9 },
+      { "userId": "<user-uuid>", "userPokemonId": "<uuid>", "move": { "id": 33, "name": "tackle" }, "damage": 5, "targetCurrentHp": 14 }
+    ]
+  }
+}
+```
+
+- `status` is `SELECTING` while either player needs to choose a Pokémon,
+  `ACTIVE` while moves are being chosen, and `FINISHED` once there is a winner.
+  The opponent's moves and bench are not revealed.
+- `lastTurn.actions` lists only the attacks that happened, in order.
+- When a player's last Pokémon faints, or a player forfeits, `winnerUserId` is
+  set and the room status becomes `FINISHED`; further battle events are rejected.
+
+Rejected actions emit `battle:error` to the sender only, with `code`
+`UNAUTHORIZED`, `VALIDATION_ERROR`, `BAD_REQUEST` (rule violation, such as no PP
+left or choosing before both Pokémon are in), `NOT_FOUND` (room you are not in,
+Pokémon not in your party), `CONFLICT`, or `INTERNAL_ERROR`, plus a `message`.
+
+There is no turn timer and no way to leave a room yet. A player whose active
+Pokémon has no PP left on any move cannot act and can only forfeit.
 
 ## Errors and client handling
 
@@ -526,4 +608,5 @@ These features do not have routes yet and cannot be integrated by the frontend
 against the current backend:
 
 - effects for event and shop nodes;
-- trainer/trade/item/EV bonuses, type effectiveness, and online battle events.
+- trainer/trade/item/EV bonuses and type effectiveness;
+- turn timers and leaving online rooms.

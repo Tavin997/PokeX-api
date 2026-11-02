@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { RoomStatus } from '@prisma/client';
+import { Prisma, RoomStatus } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
+	BattlePartyPokemon,
 	JoinRoomResult,
 	RoomRepository,
 	RoomWithMembers,
@@ -88,5 +89,36 @@ export class PrismaRoomRepository implements RoomRepository {
 			}
 			return { room, error: null, added: true };
 		});
+	}
+
+	findBattleParty(userId: string): Promise<BattlePartyPokemon[]> {
+		return this.prisma.userPokemon.findMany({
+			where: { userId, inParty: true },
+			include: {
+				pokemon: {
+					include: {
+						moves: { include: { move: true }, orderBy: { moveId: 'asc' } },
+					},
+				},
+			},
+			orderBy: { partySlot: 'asc' },
+		});
+	}
+
+	async saveBattle(
+		roomId: string,
+		expectedVersion: number,
+		battle: Prisma.InputJsonValue,
+		winnerId: string | null,
+	): Promise<boolean> {
+		const result = await this.prisma.room.updateMany({
+			where: { id: roomId, battleVersion: expectedVersion, status: RoomStatus.IN_PROGRESS },
+			data: {
+				battleData: battle,
+				battleVersion: { increment: 1 },
+				...(winnerId === null ? {} : { status: RoomStatus.FINISHED, winnerId }),
+			},
+		});
+		return result.count === 1;
 	}
 }

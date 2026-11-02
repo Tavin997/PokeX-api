@@ -12,6 +12,7 @@ import { GetMapProgressUseCase } from './application/use-cases/get-map-progress.
 import { GetUserMapUseCase } from './application/use-cases/get-user-map.use-case';
 import { GetUserCampaignHistoryUseCase } from './application/use-cases/get-user-campaign-history.use-case';
 import { HasPendingCampaignUseCase } from './application/use-cases/has-pending-campaign.use-case';
+import { OnlineBattleUseCase } from './application/use-cases/online-battle.use-case';
 import { RoguelikeBattleUseCase } from './application/use-cases/roguelike-battle.use-case';
 import { PrismaRoomRepository } from './infrastructure/repositories/prisma-room.repository';
 import { PrismaUserMapRepository } from './infrastructure/repositories/prisma-user-map.repository';
@@ -38,6 +39,7 @@ import { UserMapProgressCleanupService } from './application/user-map-progress-c
 		GetUserCampaignHistoryUseCase,
 		HasPendingCampaignUseCase,
 		RoguelikeBattleUseCase,
+		OnlineBattleUseCase,
 		PrismaRoomRepository,
 		PrismaUserMapRepository,
 		RoomsGateway,
