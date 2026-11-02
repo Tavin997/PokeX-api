@@ -6,6 +6,7 @@ import {
 	NotFoundException,
 } from '@nestjs/common';
 import { PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
+import { isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { UserMapRepository } from '../../domain/repositories/user-map.repository';
 import {
 	isRoguelikeMap,
@@ -93,6 +94,13 @@ export class EnterMapNodeUseCase {
 		const currentNode = this.findNode(map, progress.currentNodeId);
 		if (!currentNode?.nextNodeIds.includes(node.id)) {
 			throw new BadRequestException('A casa selecionada não está conectada à posição atual');
+		}
+
+		const party = await this.userMapRepository.findParty(userId);
+		if (!party.some(isAbleToBattle)) {
+			throw new BadRequestException(
+				'A party não possui Pokémon em condições de lutar; encerre a campanha como derrota',
+			);
 		}
 
 		const encounter = node.type === 'BATTLE' || node.type === 'BOSS'

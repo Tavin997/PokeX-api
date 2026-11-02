@@ -187,7 +187,9 @@ The relationship is data-only for now; no evolution trigger is implemented.
 - `GET /users/me/party` returns `{ "party": [...] }`, filtered to party members
   and ordered by `partySlot`.
 - `GET /users/me/pokedex` returns an array of species and `seen`/`caught`
-  booleans. Unseen species have both values `false`.
+  booleans. Unseen species have both values `false`. Entering a `BATTLE` or
+  `BOSS` node marks the encountered species as `seen`, whatever the battle
+  outcome; `caught` only changes on a starter choice or successful capture.
 
 Collection item shape:
 
@@ -224,11 +226,14 @@ collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
 added; the party limit is six. An already-present Pokémon or full party returns
 `400`; an entry not owned by the account returns `404`.
 
+The party is locked while the user has an active (unexpired) campaign: adding or
+removing party members returns `400` until the campaign is completed,
+abandoned, lost, or expires. Pokémon captured during a campaign go to the
+collection and can join the party afterwards.
+
 `DELETE /users/me/party/{userPokemonId}` removes a member from the active party
 without releasing it from the collection. The backend sets `inParty: false`,
-clears `partySlot`, and compacts remaining party slots. The current battle
-Pokémon cannot be removed while the battle is active or awaiting a replacement
-after a faint (`400`).
+clears `partySlot`, and compacts remaining party slots.
 
 ### Profile
 
@@ -253,7 +258,8 @@ Campaign lifecycle routes (all require the authenticated user's token):
 | `GET` | `/api/game/map/pending` | `200`; indicates whether the user has an active campaign |
 
 1. Call `POST /game/map` to generate and store a new campaign map. Every call
-   generates a new map and resets any active campaign for that user.
+   generates a new map and resets any active campaign for that user. The user
+   needs at least one party Pokémon; an empty party returns `400`.
 2. Call `GET /game/map/pending` to check whether the user has an active campaign.
    The response is `{ "hasPendingProgress": true }` or
    `{ "hasPendingProgress": false }`. Expired campaigns are not considered active.
@@ -264,14 +270,18 @@ Campaign lifecycle routes (all require the authenticated user's token):
 5. `GET /game/map` and `/game/map/progress` can restore the active run after a
    reload, but only until it expires 24 hours after creation.
 6. When the party has no Pokémon able to battle, call `POST /game/map/defeat` to
-  finish the campaign as a defeat; it returns `204 No Content`. After the user
+  finish the campaign as a defeat; it returns `204 No Content`. While the party
+  has no Pokémon able to battle, entering a new node returns `400`. Calling
+  `defeat` while any party Pokémon still has HP also returns `400`. After the user
   defeats the final boss, call `POST /game/map/complete`. It also returns
   `204 No Content` and deletes the map, node progress, and active encounter or
   battle state. Starting a new map also replaces the old campaign.
 
 Expired campaigns are unavailable and are removed from storage automatically.
 If the user does not complete the run, its saved state is deleted after 24
-hours.
+hours, recorded in history as `EXPIRED`, and the party is restored to maximum
+HP. Starting a new map over an expired campaign that was not yet removed also
+records it as `EXPIRED`.
 
 `POST /game/map/complete` marks the active campaign as `VICTORY` and stores it in
 the authenticated user's history. `POST /game/map/abandon` marks it as
@@ -281,7 +291,8 @@ All three restore the current party to maximum HP. Starting a new map also
 restores the party and records any still-active campaign as abandoned.
 
 `GET /game/map/history` returns the authenticated user's campaigns, newest
-first. Each item includes its result, the party snapshot taken when the map
+first. `result` is `VICTORY`, `ABANDONED`, `DEFEAT`, or `EXPIRED`. Each item
+includes its result, the party snapshot taken when the map
 started, and the finish date:
 
 ```json
@@ -424,8 +435,10 @@ Turn response:
 ```
 
 `outcome` can be `ACTIVE`, `PLAYER_FAINTED`, `VICTORY`, or `DEFEAT`. When all
-party Pokémon faint, the encounter ends in defeat. Victory and defeat clear
-the encounter so the player can continue to the next map node. Defeating the
+party Pokémon faint, the encounter ends in defeat. Victory clears the encounter
+so the player can continue to the next map node. Defeat also clears the
+encounter, but the campaign cannot advance while the party has no Pokémon able
+to battle; call `POST /game/map/defeat` to finish it. Defeating the
 opponent awards experience immediately; defeat and other turn outcomes return
 an empty `experienceAwarded` array. No capture is attempted automatically.
 
@@ -458,11 +471,27 @@ the trainer has neither a level nor experience.
 
 ## Online rooms and Socket.IO
 
+### Room lifecycle
+
+A room holds one match between two players and moves through these statuses:
+
+| Status | Meaning | How it is reached |
+|---|---|---|
+| `WAITING` | Only the host is in the room | `POST /rooms` |
+| `IN_PROGRESS` | Both players are in; the match can be played | The second player emits `room:join` |
+| `FINISHED` | The match has a winner | Last Pokémon fainted, `room:forfeit`, or `room:leave` during the match |
+
+A room is deleted when its last member leaves; its code can then be reused by a
+new room.
+
+### Creating and joining
+
 Create a room with authenticated `POST /rooms`, no body. The creator becomes
 host in slot 1. The response includes a six-digit `code`, initial `WAITING`
 status, and the host member. `GET /rooms/{roomCode}` returns room state to
-members only. Connect to the Socket.IO
-namespace `/rooms` on the backend origin (for example
+members only (a user who left gets `404`).
+
+Connect to the Socket.IO namespace `/rooms` on the backend origin (for example
 `http://localhost:3000/rooms`) with the token in the Socket.IO auth payload:
 
 ```typescript
@@ -471,24 +500,174 @@ const socket = io('http://localhost:3000/rooms', {
 });
 ```
 
-Then emit:
+Both players, the host included, then emit `room:join` with the code:
 
-```json
-{ "code": "123456" }
+```typescript
+socket.emit('room:join', { code: '123456' });
 ```
 
-The event name is `room:join`. Listen for:
+The second authenticated user fills slot 2 and the room becomes `IN_PROGRESS`.
+A third user is rejected. Membership persists after a disconnect, so a member
+can reconnect with the same token and emit `room:join` again; another user
+cannot take their slot. Rooms are separate from the single-player campaign.
 
-- `room:joined`: `{ "roomId": "<uuid>", "code": "123456", "status": "WAITING", "members": [{ "id": "<user-uuid>", "username": "ash", "slot": 1 }] }`
-- `room:player-joined`: informs current members when slot 2 joins and status
-  becomes `IN_PROGRESS`.
-- `room:error`: includes `UNAUTHORIZED`, `ROOM_NOT_FOUND`, `ROOM_FULL`, or
-  `ROOM_UNAVAILABLE`.
+### Socket events
 
-The second authenticated user fills slot 2. Membership persists after
-disconnect, so a member can reconnect with the same token; another user cannot
-take their slot. A third user is rejected. This room system is separate from
-the single-player campaign. Online battle events are not implemented yet.
+Every client event payload includes the room `code` (six digits).
+
+Client → server:
+
+| Event | Payload | Effect |
+|---|---|---|
+| `room:join` | `{ "code": "123456" }` | Enter (or re-enter) the room. |
+| `room:forfeit` | `{ "code": "123456" }` | Give up the match and stay in the room; the opponent wins. |
+| `room:leave` | `{ "code": "123456" }` | Leave the room. During a match it also counts as giving up. |
+| `battle:select-pokemon` | `{ "code": "123456", "userPokemonId": "<uuid>" }` | Choose the lead Pokémon, or the replacement after a faint. The first selection in a room starts the battle. |
+| `battle:move` | `{ "code": "123456", "moveId": 84 }` | Choose this turn's move. It cannot be changed once sent. |
+| `battle:get` | `{ "code": "123456" }` | Ask for the current battle state (only the requester receives it). |
+
+Server → client:
+
+| Event | Sent to | Payload |
+|---|---|---|
+| `room:joined` | The user who joined | Room payload (below) |
+| `room:player-joined` | The other member, when slot 2 joins | Room payload with `status: "IN_PROGRESS"` |
+| `room:forfeited` | Both members | `{ "code", "status": "FINISHED", "winnerUserId", "forfeitedBy" }` |
+| `room:left` | The user who left (all of their connected tabs) | `{ "code": "123456" }` |
+| `room:player-left` | The member who stays | Room payload with the remaining member and current status |
+| `room:error` | The sender only | `{ "code", "message" }` |
+| `battle:state` | Each member, with their own view | Battle view (see Online battles) |
+| `battle:error` | The sender only | `{ "code", "message" }` |
+
+Room payload:
+
+```json
+{
+  "roomId": "<uuid>",
+  "code": "123456",
+  "status": "WAITING",
+  "members": [{ "id": "<user-uuid>", "username": "ash", "slot": 1 }]
+}
+```
+
+### Giving up and leaving
+
+`room:forfeit` and `room:leave` work at any point of the match, including
+before either player chooses a Pokémon.
+
+- **Giving up (`room:forfeit`)**: only allowed while the room is
+  `IN_PROGRESS`. The opponent wins, the room becomes `FINISHED`, and both
+  members receive `room:forfeited`. If the battle had already started, both
+  also receive the final `battle:state` with `status: "FINISHED"`. The player
+  who gave up stays in the room and can still read the result.
+- **Leaving (`room:leave`)**: removes the user from the room and stops room
+  events for all of their tabs; they receive `room:left`.
+  - In a `WAITING` room (host alone), the room is closed and deleted.
+  - In an `IN_PROGRESS` room, leaving first counts as giving up: both members
+    receive `room:forfeited` (and the final `battle:state` if the battle
+    started). The member who stays then receives `room:player-left`.
+  - In a `FINISHED` room, the user just leaves; the remaining member receives
+    `room:player-left`. When the last member leaves, the room is deleted.
+- After leaving, the user can no longer re-enter that room: `room:join` returns
+  `ROOM_UNAVAILABLE` for a finished room and `ROOM_NOT_FOUND` for a deleted one.
+
+Typical frontend handling: on `room:forfeited`, show the result using
+`winnerUserId`; on `room:left`, navigate away from the room screen; on
+`room:player-left`, tell the remaining player that the opponent left.
+
+`room:error` codes:
+
+- from `room:join`: `UNAUTHORIZED`, `ROOM_NOT_FOUND`, `ROOM_FULL`,
+  `ROOM_UNAVAILABLE`;
+- from `room:forfeit` and `room:leave`: `UNAUTHORIZED`, `VALIDATION_ERROR`,
+  `BAD_REQUEST` (giving up in a room that is `WAITING` or already `FINISHED`),
+  `NOT_FOUND` (room you are not in), `CONFLICT`, `INTERNAL_ERROR`.
+
+### Online battles
+
+Once both players are in the room (`IN_PROGRESS`), they battle over the same
+`rooms` socket. Battles use the campaign rules: six moves per Pokémon, PP,
+speed-based turn order (random on ties), accuracy, the same damage formula with
+same-type bonus and small random variation, no type effectiveness or critical
+hits, and a fainted Pokémon is replaced by another party member that can still
+battle. The faster Pokémon attacks first; if it knocks out the opponent, the
+slower one does not act but its chosen move still spends PP.
+
+Differences from the campaign: each player's current party is copied when the
+battle starts and every Pokémon starts at full HP; online damage never changes
+the stored `currentHp`, and online battles award no experience and offer no
+capture. Both players choose their move for the turn, and the turn resolves
+when the second move arrives.
+
+Flow:
+
+1. Each player emits `battle:select-pokemon` with a party Pokémon. Until both
+   have chosen, `status` is `SELECTING`.
+2. Each player emits `battle:move`. The turn resolves when the second move
+   arrives, and both receive `battle:state` with `lastTurn`.
+3. If a Pokémon faints and its owner still has Pokémon able to battle, that
+   player's `you.needsPokemonSelection` becomes `true`; they emit
+   `battle:select-pokemon` again before anyone can move.
+4. The match ends when a player has no Pokémon able to battle, gives up, or
+   leaves.
+
+After each accepted action, both members receive `battle:state` with their own
+view. A member who rejoins with `room:join` also receives it if the battle has
+started.
+
+```json
+{
+  "roomCode": "123456",
+  "status": "ACTIVE",
+  "turn": 3,
+  "winnerUserId": null,
+  "you": {
+    "userId": "<user-uuid>",
+    "needsPokemonSelection": false,
+    "moveSubmitted": false,
+    "active": {
+      "userPokemonId": "<uuid>", "pokemonId": 25, "name": "pikachu",
+      "frontSpriteUrl": "...", "backSpriteUrl": "...",
+      "level": 5, "currentHp": 14, "maxHp": 21,
+      "types": ["electric"], "stats": [],
+      "moves": [{ "id": 84, "name": "thunder-shock", "power": 40, "accuracy": 100, "pp": 30, "type": "electric", "damageClass": "special", "ppRemaining": 28 }]
+    },
+    "team": [{ "userPokemonId": "<uuid>", "pokemonId": 25, "name": "pikachu", "level": 5, "currentHp": 14, "maxHp": 21 }]
+  },
+  "opponent": {
+    "userId": "<user-uuid>",
+    "needsPokemonSelection": false,
+    "moveSubmitted": true,
+    "active": { "userPokemonId": "<uuid>", "pokemonId": 1, "name": "bulbasaur", "level": 5, "currentHp": 9, "maxHp": 21, "types": ["grass", "poison"] },
+    "pokemonAbleToBattle": 2,
+    "teamSize": 3
+  },
+  "lastTurn": {
+    "turn": 2,
+    "firstUserId": "<user-uuid>",
+    "actions": [
+      { "userId": "<user-uuid>", "userPokemonId": "<uuid>", "move": { "id": 84, "name": "thunder-shock" }, "damage": 7, "targetCurrentHp": 9 },
+      { "userId": "<user-uuid>", "userPokemonId": "<uuid>", "move": { "id": 33, "name": "tackle" }, "damage": 5, "targetCurrentHp": 14 }
+    ]
+  }
+}
+```
+
+- `status` is `SELECTING` while either player needs to choose a Pokémon,
+  `ACTIVE` while moves are being chosen, and `FINISHED` once there is a winner.
+  The opponent's moves and bench are not revealed.
+- `lastTurn.actions` lists only the attacks that happened, in order.
+- When a player's last Pokémon faints, or a player gives up or leaves,
+  `winnerUserId` is set and the room status becomes `FINISHED`; further battle
+  events are rejected.
+
+Rejected battle actions emit `battle:error` to the sender only, with `code`
+`UNAUTHORIZED`, `VALIDATION_ERROR`, `BAD_REQUEST` (rule violation, such as no PP
+left or choosing before both Pokémon are in), `NOT_FOUND` (room you are not in,
+Pokémon not in your party), `CONFLICT`, or `INTERNAL_ERROR`, plus a `message`.
+
+There is no turn timer. A player whose active Pokémon has no PP left on any
+move cannot act and can only give up or leave.
 
 ## Errors and client handling
 
@@ -513,4 +692,5 @@ These features do not have routes yet and cannot be integrated by the frontend
 against the current backend:
 
 - effects for event and shop nodes;
-- trainer/trade/item/EV bonuses, type effectiveness, and online battle events.
+- trainer/trade/item/EV bonuses and type effectiveness;
+- turn timers for online battles.

@@ -33,7 +33,7 @@ Limitações conhecidas:
 
 - Batalhas single-player não aplicam efetividade de tipos.
 - Casas `EVENT` e `SHOP` são visitáveis, mas ainda não aplicam efeitos.
-- Salas online persistem até dois membros, mas ainda não possuem batalhas/eventos de combate.
+- Batalhas online não têm limite de tempo por turno.
 - A carga de Pokémon e movimentos é local; o backend não consulta a PokéAPI em tempo real.
 
 ## Stack
@@ -92,7 +92,7 @@ src/
 - **auth:** registro e login.
 - **users:** perfil e progresso do usuário.
 - **pokemon:** dados e integração com a PokéAPI.
-- **battles:** regras de combate.
+- **battles:** regras de combate compartilhadas pela campanha e pelas batalhas online (`battles/domain/battle-rules.ts`).
 - **rooms:** criação e gerenciamento de salas online.
 - **players:** jogadores vinculados às partidas e salas.
 - **shared:** recursos reutilizáveis entre módulos.
@@ -734,7 +734,7 @@ Resposta `200 OK`: lista dos Pokémon cadastrados no banco, ordenada por `pokemo
 ]
 ```
 
-Pokémon sem registro de Pokédex para o usuário aparecem com `seen: false` e `caught: false`. Capturar um Pokémon ou escolher um Pokémon inicial define ambos os campos como `true`.
+Pokémon sem registro de Pokédex para o usuário aparecem com `seen: false` e `caught: false`. Entrar numa casa `BATTLE` ou `BOSS` marca a espécie encontrada como `seen: true`, independentemente do resultado da batalha. Capturar um Pokémon ou escolher um Pokémon inicial define ambos os campos como `true`.
 
 #### Adicionar Pokémon à coleção
 
@@ -823,7 +823,7 @@ Eventos:
 - `room:player-joined`: informa aos participantes existentes que o segundo usuário entrou.
 - `room:error`: informa token ausente/inválido, sala inexistente, cheia ou indisponível.
 
-O campo `code` enviado em `room:join` deve conter exatamente seis dígitos. O criador é o anfitrião (espaço 1); o segundo usuário autenticado ocupa o espaço 2 e altera o status para `IN_PROGRESS`. A associação é persistida e permite reconexão. Ainda não existem eventos de batalha online.
+O campo `code` enviado em `room:join` deve conter exatamente seis dígitos. O criador é o anfitrião (espaço 1); o segundo usuário autenticado ocupa o espaço 2 e altera o status para `IN_PROGRESS`. A associação é persistida e permite reconexão. Com os dois jogadores na sala, a batalha online acontece pelos eventos `battle:select-pokemon`, `battle:move` e `battle:get`; `room:forfeit` desiste da partida e `room:leave` sai da sala (durante a partida, sair conta como desistência). As batalhas usam as mesmas regras de combate da campanha; o contrato completo está em [docs/frontend-integration.md](./docs/frontend-integration.md).
 
 Erros possíveis:
 

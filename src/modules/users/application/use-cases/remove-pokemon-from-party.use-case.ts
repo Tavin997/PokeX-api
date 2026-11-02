@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-	PokemonInActiveBattleError,
+	CampaignInProgressError,
 	PokemonNotInPartyError,
 	PokemonNotOwnedError,
 } from '../../domain/errors/user-pokemon.errors';
@@ -25,8 +25,8 @@ export class RemovePokemonFromPartyUseCase {
 			if (error instanceof PokemonNotInPartyError) {
 				throw new BadRequestException('Esse Pokémon não está na party');
 			}
-			if (error instanceof PokemonInActiveBattleError) {
-				throw new BadRequestException('Não é possível remover o Pokémon que está em uma batalha ativa');
+			if (error instanceof CampaignInProgressError) {
+				throw new BadRequestException('Não é possível alterar a party durante uma campanha ativa');
 			}
 			throw error;
 		}

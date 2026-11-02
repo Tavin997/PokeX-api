@@ -1,5 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+	CampaignInProgressError,
+	PartyFullError,
+	PokemonAlreadyInPartyError,
+	PokemonNotOwnedError,
+} from '../../domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../../domain/repositories/users.repository';
 import { UserPokemonDto } from '../../presentation/dto/user-pokemon.dto';
 
@@ -28,6 +34,18 @@ export class AddPokemonToPartyUseCase {
 			const updatedPokemon = await this.usersRepository.addPokemonToParty(userId, userPokemonId);
 			return Object.assign(new UserPokemonDto(), updatedPokemon);
 		} catch (error) {
+			if (error instanceof PokemonNotOwnedError) {
+				throw new NotFoundException('Pokémon capturado pelo usuário não encontrado');
+			}
+			if (error instanceof PokemonAlreadyInPartyError) {
+				throw new BadRequestException('Esse Pokémon já está na party');
+			}
+			if (error instanceof CampaignInProgressError) {
+				throw new BadRequestException('Não é possível alterar a party durante uma campanha ativa');
+			}
+			if (error instanceof PartyFullError) {
+				throw new BadRequestException('A party já está cheia');
+			}
 			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
 				throw new NotFoundException('Usuário não encontrado');
 			}

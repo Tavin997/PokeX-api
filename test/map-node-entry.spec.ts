@@ -37,6 +37,7 @@ describe('entering roguelike map nodes', () => {
 			activeEncounterPokemonId: number | null;
 			activeBattleData?: null;
 		} | null,
+		party: Array<{ currentHp: number | null }> = [{ currentHp: 10 }],
 	) {
 		const userMapRepository = {
 			findByUserId: jest.fn().mockResolvedValue(
@@ -44,6 +45,7 @@ describe('entering roguelike map nodes', () => {
 			),
 			startProgress: jest.fn().mockResolvedValue(true),
 			advanceProgress: jest.fn().mockResolvedValue(true),
+			findParty: jest.fn().mockResolvedValue(party),
 		};
 		const pokemonRepository = {
 			findRandomBattleEncounter: jest.fn().mockResolvedValue(encounterPokemon),
@@ -158,6 +160,25 @@ describe('entering roguelike map nodes', () => {
 		expect(context.pokemonRepository.findBattleEncounterById).toHaveBeenCalledWith(
 			encounterPokemon.id,
 		);
+		await context.close();
+	});
+
+	it('does not let a defeated party advance to another node', async () => {
+		const context = await createUseCase(
+			{
+				currentNodeId: startNode.id,
+				visitedNodeIds: [startNode.id],
+				activeEncounterPokemonId: null,
+			},
+			[{ currentHp: 0 }, { currentHp: 0 }],
+		);
+
+		await expect(
+			context.useCase.execute('user-1', battleNode.id),
+		).rejects.toBeInstanceOf(BadRequestException);
+		expect(context.userMapRepository.findParty).toHaveBeenCalledWith('user-1');
+		expect(context.pokemonRepository.findRandomBattleEncounter).not.toHaveBeenCalled();
+		expect(context.userMapRepository.advanceProgress).not.toHaveBeenCalled();
 		await context.close();
 	});
 });

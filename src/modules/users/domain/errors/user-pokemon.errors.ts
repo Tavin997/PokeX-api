@@ -6,4 +6,8 @@ export class PokemonNotOwnedError extends Error {}
 
 export class PokemonNotInPartyError extends Error {}
 
-export class PokemonInActiveBattleError extends Error {}
+export class CampaignInProgressError extends Error {}
+
+export class PokemonAlreadyInPartyError extends Error {}
+
+export class PartyFullError extends Error {}

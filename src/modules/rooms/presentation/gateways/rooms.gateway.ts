@@ -1,3 +1,4 @@
+import { HttpException } from '@nestjs/common';
 import {
 	ConnectedSocket,
 	OnGatewayConnection,
@@ -5,19 +6,53 @@ import {
 	OnGatewayDisconnect,
 	SubscribeMessage,
 	WebSocketGateway,
+	WebSocketServer,
 } from '@nestjs/websockets';
-import { Socket } from 'socket.io';
+import { ClassConstructor, plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { Namespace, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { AuthenticatedUser } from '../../../../shared/guards/jwt-auth.guard';
+import { LeaveRoomUseCase } from '../../application/use-cases/leave-room.use-case';
+import {
+	OnlineBattleUpdate,
+	OnlineBattleUseCase,
+	RoomForfeitResult,
+	toOnlineBattleView,
+} from '../../application/use-cases/online-battle.use-case';
 import { RoomRepository } from '../../domain/repositories/room.repository';
+import { ChooseBattleMoveDto, SelectBattlePokemonDto } from '../dto/battle-events.dto';
 import { JoinRoomDto } from '../dto/join-room.dto';
-import { RoomErrorDto, RoomJoinedDto } from '../dto/room-events.dto';
+import { RoomCodeDto } from '../dto/room-code.dto';
+import {
+	RoomErrorDto,
+	RoomForfeitedDto,
+	RoomJoinedDto,
+	RoomLeftDto,
+} from '../dto/room-events.dto';
+
+class SocketEventError extends Error {
+	constructor(readonly code: string, message: string) {
+		super(message);
+	}
+}
+
+const HTTP_STATUS_ERROR_CODES: Record<number, string> = {
+	400: 'BAD_REQUEST',
+	404: 'NOT_FOUND',
+	409: 'CONFLICT',
+};
 
 @WebSocketGateway({ namespace: 'rooms', cors: { origin: '*' } })
 export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
+	@WebSocketServer()
+	server!: Namespace;
+
 	constructor(
 		private readonly roomRepository: RoomRepository,
 		private readonly jwtService: JwtService,
+		private readonly onlineBattleUseCase: OnlineBattleUseCase,
+		private readonly leaveRoomUseCase: LeaveRoomUseCase,
 	) {}
 
 	async handleConnection(client: Socket): Promise<void> {
@@ -32,6 +67,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 			const user = await this.jwtService.verifyAsync<AuthenticatedUser>(token);
 			client.data.userId = user.sub;
 			client.data.username = user.username;
+			await client.join(this.userChannel(user.sub));
 		} catch {
 			client.emit('room:error', { code: 'UNAUTHORIZED', message: 'Token inválido ou expirado' });
 			client.disconnect(true);
@@ -78,6 +114,86 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		if (result.added) {
 			client.to(this.roomName(room.code)).emit('room:player-joined', joinedPayload);
 		}
+		if (room.battleData !== null && room.battleData !== undefined) {
+			await this.getBattle(client, { code: room.code });
+		}
+	}
+
+	@SubscribeMessage('room:forfeit')
+	forfeitRoom(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'room:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			this.emitForfeit(await this.onlineBattleUseCase.forfeit(code, userId));
+		});
+	}
+
+	@SubscribeMessage('room:leave')
+	leaveRoom(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'room:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			const result = await this.leaveRoomUseCase.execute(code, userId);
+			if (result.forfeit) {
+				this.emitForfeit(result.forfeit);
+			}
+
+			this.server.in(this.userChannel(userId)).socketsLeave(this.roomName(result.roomCode));
+			if (client.data.roomCode === result.roomCode) {
+				delete client.data.roomCode;
+			}
+			const leftPayload = new RoomLeftDto();
+			leftPayload.code = result.roomCode;
+			this.server.to(this.userChannel(userId)).emit('room:left', leftPayload);
+
+			if (!result.roomDeleted) {
+				const roomPayload = new RoomJoinedDto();
+				roomPayload.roomId = result.roomId;
+				roomPayload.code = result.roomCode;
+				roomPayload.status = result.status;
+				roomPayload.members = result.remainingMembers;
+				for (const member of result.remainingMembers) {
+					this.server.to(this.userChannel(member.id)).emit('room:player-left', roomPayload);
+				}
+			}
+		});
+	}
+
+	@SubscribeMessage('battle:get')
+	getBattle(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'battle:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			const update = await this.onlineBattleUseCase.get(code, userId);
+			client.emit('battle:state', toOnlineBattleView(update, userId));
+		});
+	}
+
+	@SubscribeMessage('battle:select-pokemon')
+	selectBattlePokemon(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'battle:error', SelectBattlePokemonDto, payload, async (selection, userId) => {
+			this.emitBattleState(
+				await this.onlineBattleUseCase.selectPokemon(selection.code, userId, selection.userPokemonId),
+			);
+		});
+	}
+
+	@SubscribeMessage('battle:move')
+	chooseBattleMove(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'battle:error', ChooseBattleMoveDto, payload, async (choice, userId) => {
+			this.emitBattleState(
+				await this.onlineBattleUseCase.chooseMove(choice.code, userId, choice.moveId),
+			);
+		});
 	}
 
 	handleDisconnect(client: Socket): void {
@@ -86,5 +202,75 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
 	private roomName(code: string): string {
 		return `room:${code}`;
+	}
+
+	private userChannel(userId: string): string {
+		return `user:${userId}`;
+	}
+
+	// Each member receives their own view of the battle on their personal channel.
+	private emitBattleState(update: OnlineBattleUpdate): void {
+		for (const memberId of update.memberIds) {
+			this.server
+				.to(this.userChannel(memberId))
+				.emit('battle:state', toOnlineBattleView(update, memberId));
+		}
+	}
+
+	private emitForfeit(result: RoomForfeitResult): void {
+		const forfeitPayload = new RoomForfeitedDto();
+		forfeitPayload.code = result.roomCode;
+		forfeitPayload.status = 'FINISHED';
+		forfeitPayload.winnerUserId = result.winnerUserId;
+		forfeitPayload.forfeitedBy = result.forfeitedBy;
+		for (const memberId of result.memberIds) {
+			this.server.to(this.userChannel(memberId)).emit('room:forfeited', forfeitPayload);
+		}
+		if (result.battle) {
+			this.emitBattleState({
+				roomCode: result.roomCode,
+				memberIds: result.memberIds,
+				battle: result.battle,
+			});
+		}
+	}
+
+	// Authenticates and validates the payload; failures go back to the sender only.
+	private async handleEvent<T extends object>(
+		client: Socket,
+		errorEvent: 'room:error' | 'battle:error',
+		dto: ClassConstructor<T>,
+		payload: unknown,
+		handler: (input: T, userId: string) => Promise<void>,
+	): Promise<void> {
+		try {
+			const userId = client.data.userId;
+			if (typeof userId !== 'string' || userId.length === 0) {
+				throw new SocketEventError('UNAUTHORIZED', 'Autentique-se antes de continuar');
+			}
+			const input = plainToInstance(dto, payload ?? {});
+			const errors = await validate(input);
+			if (errors.length > 0) {
+				throw new SocketEventError('VALIDATION_ERROR', 'Dados do evento inválidos');
+			}
+			await handler(input, userId);
+		} catch (error) {
+			client.emit(errorEvent, this.toEventError(error));
+		}
+	}
+
+	private toEventError(error: unknown): RoomErrorDto {
+		const errorPayload = new RoomErrorDto();
+		if (error instanceof SocketEventError) {
+			errorPayload.code = error.code;
+			errorPayload.message = error.message;
+		} else if (error instanceof HttpException && HTTP_STATUS_ERROR_CODES[error.getStatus()]) {
+			errorPayload.code = HTTP_STATUS_ERROR_CODES[error.getStatus()];
+			errorPayload.message = error.message;
+		} else {
+			errorPayload.code = 'INTERNAL_ERROR';
+			errorPayload.message = 'Não foi possível processar o evento';
+		}
+		return errorPayload;
 	}
 }
