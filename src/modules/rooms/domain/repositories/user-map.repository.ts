@@ -4,7 +4,7 @@ import {
 	UserPokemonWithPokemon,
 } from '../../../users/domain/repositories/users.repository';
 
-export type CampaignFinishResult = 'FINISHED' | 'NOT_FOUND' | 'NOT_COMPLETE';
+export type CampaignFinishResult = 'FINISHED' | 'NOT_FOUND' | 'NOT_COMPLETE' | 'NOT_DEFEATED';
 export type BattleExperienceAward = {
 	userPokemonId: string;
 	experience: number;
@@ -35,7 +35,7 @@ export abstract class UserMapRepository {
 
 	abstract restorePartyHealth(userId: string): Promise<void>;
 
-	abstract deleteExpired(now: Date): Promise<number>;
+	abstract finishExpired(now: Date): Promise<number>;
 
 	abstract startProgress(userId: string, nodeId: string): Promise<boolean>;
 

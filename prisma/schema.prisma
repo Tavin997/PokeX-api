@@ -33,6 +33,7 @@ enum CampaignResult {
   VICTORY
   ABANDONED
   DEFEAT
+  EXPIRED
 }
 
 model Room {

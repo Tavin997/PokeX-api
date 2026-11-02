@@ -1,5 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { Prisma } from '@prisma/client';
 import { hash } from 'bcryptjs';
 import { UserRepository } from '../../domain/repositories/user.repository';
 import {
@@ -37,11 +38,7 @@ export class RegisterUseCase {
 		}
 
 		const passwordHash = await hash(input.password, 12);
-		const user = await this.userRepository.create({
-			username: input.username,
-			email: input.email,
-			passwordHash,
-		});
+		const user = await this.createUser(input, passwordHash);
 
 		const response = new AuthResponseDto();
 		response.accessToken = await this.jwtService.signAsync({
@@ -57,5 +54,23 @@ export class RegisterUseCase {
 			updatedAt: user.updatedAt,
 		});
 		return response;
+	}
+
+	private async createUser(input: RegisterInput, passwordHash: string) {
+		try {
+			return await this.userRepository.create({
+				username: input.username,
+				email: input.email,
+				passwordHash,
+			});
+		} catch (error) {
+			if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+				const target = String(error.meta?.target ?? '');
+				throw new ConflictException(
+					target.includes('email') ? 'E-mail já está em uso' : 'Username já está em uso',
+				);
+			}
+			throw error;
+		}
 	}
 }

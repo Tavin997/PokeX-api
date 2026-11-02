@@ -1,0 +1,1 @@
+ALTER TYPE "CampaignResult" ADD VALUE 'EXPIRED';

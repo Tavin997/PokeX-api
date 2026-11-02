@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { GenerateRoguelikeMapUseCase } from './generate-roguelike-map.use-case';
 import { RoguelikeMap } from '../../domain/entities/roguelike-map.entity';
@@ -14,10 +14,13 @@ export class CreateUserMapUseCase {
 	) {}
 
 	async execute(userId: string): Promise<RoguelikeMap> {
-		const map = this.generateRoguelikeMapUseCase.execute();
-		const mapData = JSON.parse(JSON.stringify(map)) as Prisma.InputJsonValue;
 		await this.userMapRepository.restorePartyHealth(userId);
 		const party = await this.userMapRepository.findParty(userId);
+		if (party.length === 0) {
+			throw new BadRequestException('Monte uma party antes de iniciar uma campanha');
+		}
+		const map = this.generateRoguelikeMapUseCase.execute();
+		const mapData = JSON.parse(JSON.stringify(map)) as Prisma.InputJsonValue;
 		const partyData = JSON.parse(
 			JSON.stringify(
 				party.map(({

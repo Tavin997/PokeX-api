@@ -224,11 +224,14 @@ collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
 added; the party limit is six. An already-present Pokémon or full party returns
 `400`; an entry not owned by the account returns `404`.
 
+The party is locked while the user has an active (unexpired) campaign: adding or
+removing party members returns `400` until the campaign is completed,
+abandoned, lost, or expires. Pokémon captured during a campaign go to the
+collection and can join the party afterwards.
+
 `DELETE /users/me/party/{userPokemonId}` removes a member from the active party
 without releasing it from the collection. The backend sets `inParty: false`,
-clears `partySlot`, and compacts remaining party slots. The current battle
-Pokémon cannot be removed while the battle is active or awaiting a replacement
-after a faint (`400`).
+clears `partySlot`, and compacts remaining party slots.
 
 ### Profile
 
@@ -253,7 +256,8 @@ Campaign lifecycle routes (all require the authenticated user's token):
 | `GET` | `/api/game/map/pending` | `200`; indicates whether the user has an active campaign |
 
 1. Call `POST /game/map` to generate and store a new campaign map. Every call
-   generates a new map and resets any active campaign for that user.
+   generates a new map and resets any active campaign for that user. The user
+   needs at least one party Pokémon; an empty party returns `400`.
 2. Call `GET /game/map/pending` to check whether the user has an active campaign.
    The response is `{ "hasPendingProgress": true }` or
    `{ "hasPendingProgress": false }`. Expired campaigns are not considered active.
@@ -264,14 +268,18 @@ Campaign lifecycle routes (all require the authenticated user's token):
 5. `GET /game/map` and `/game/map/progress` can restore the active run after a
    reload, but only until it expires 24 hours after creation.
 6. When the party has no Pokémon able to battle, call `POST /game/map/defeat` to
-  finish the campaign as a defeat; it returns `204 No Content`. After the user
+  finish the campaign as a defeat; it returns `204 No Content`. While the party
+  has no Pokémon able to battle, entering a new node returns `400`. Calling
+  `defeat` while any party Pokémon still has HP also returns `400`. After the user
   defeats the final boss, call `POST /game/map/complete`. It also returns
   `204 No Content` and deletes the map, node progress, and active encounter or
   battle state. Starting a new map also replaces the old campaign.
 
 Expired campaigns are unavailable and are removed from storage automatically.
 If the user does not complete the run, its saved state is deleted after 24
-hours.
+hours, recorded in history as `EXPIRED`, and the party is restored to maximum
+HP. Starting a new map over an expired campaign that was not yet removed also
+records it as `EXPIRED`.
 
 `POST /game/map/complete` marks the active campaign as `VICTORY` and stores it in
 the authenticated user's history. `POST /game/map/abandon` marks it as
@@ -281,7 +289,8 @@ All three restore the current party to maximum HP. Starting a new map also
 restores the party and records any still-active campaign as abandoned.
 
 `GET /game/map/history` returns the authenticated user's campaigns, newest
-first. Each item includes its result, the party snapshot taken when the map
+first. `result` is `VICTORY`, `ABANDONED`, `DEFEAT`, or `EXPIRED`. Each item
+includes its result, the party snapshot taken when the map
 started, and the finish date:
 
 ```json
@@ -424,8 +433,10 @@ Turn response:
 ```
 
 `outcome` can be `ACTIVE`, `PLAYER_FAINTED`, `VICTORY`, or `DEFEAT`. When all
-party Pokémon faint, the encounter ends in defeat. Victory and defeat clear
-the encounter so the player can continue to the next map node. Defeating the
+party Pokémon faint, the encounter ends in defeat. Victory clears the encounter
+so the player can continue to the next map node. Defeat also clears the
+encounter, but the campaign cannot advance while the party has no Pokémon able
+to battle; call `POST /game/map/defeat` to finish it. Defeating the
 opponent awards experience immediately; defeat and other turn outcomes return
 an empty `experienceAwarded` array. No capture is attempted automatically.
 

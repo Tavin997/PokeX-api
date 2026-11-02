@@ -8,7 +8,10 @@ import { AssignStarterPokemonUseCase } from '../src/modules/users/application/us
 import { GetUserPartyUseCase } from '../src/modules/users/application/use-cases/get-user-party.use-case';
 import { GetUserPokemonUseCase } from '../src/modules/users/application/use-cases/get-user-pokemon.use-case';
 import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/use-cases/remove-pokemon-from-party.use-case';
-import { PokemonInActiveBattleError } from '../src/modules/users/domain/errors/user-pokemon.errors';
+import {
+	CampaignInProgressError,
+	PartyFullError,
+} from '../src/modules/users/domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../src/modules/users/domain/repositories/users.repository';
 import { PrismaUsersRepository } from '../src/modules/users/infrastructure/repositories/prisma-users.repository';
 
@@ -289,6 +292,64 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
+	it('locks the user and rechecks the party size before adding a Pokémon', async () => {
+		const update = jest.fn();
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue({
+					id: 'pokemon-7',
+					userId: 'user-1',
+					inParty: false,
+				}),
+				findMany: jest.fn().mockResolvedValue(
+					Array.from({ length: 6 }, (_, index) => ({ partySlot: index + 1 })),
+				),
+				update,
+			},
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUsersRepository).addPokemonToParty('user-1', 'pokemon-7'),
+		).rejects.toBeInstanceOf(PartyFullError);
+		expect(transaction.$queryRaw).toHaveBeenCalled();
+		expect(update).not.toHaveBeenCalled();
+		await moduleRef.close();
+	});
+
+	it('returns 400 when the party fills up concurrently', async () => {
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				AddPokemonToPartyUseCase,
+				{
+					provide: UsersRepository,
+					useValue: {
+						findPokemon: jest.fn().mockResolvedValue([{ id: 'pokemon-7', inParty: false }]),
+						addPokemonToParty: jest.fn().mockRejectedValue(new PartyFullError()),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(AddPokemonToPartyUseCase).execute('user-1', 'pokemon-7'),
+		).rejects.toBeInstanceOf(BadRequestException);
+		await moduleRef.close();
+	});
+
 	it('requires at least one captured Pokémon before managing the party', async () => {
 		const addPokemonToParty = jest.fn();
 		const moduleRef = await Test.createTestingModule({
@@ -337,41 +398,56 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
-	it.each(['ACTIVE', 'PLAYER_FAINTED'])(
-		'does not remove the current battle Pokémon when battle status is %s',
-		async (status) => {
-			const transaction = {
-				$queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
-				userMapProgress: {
-					findUnique: jest.fn().mockResolvedValue({
-						activeBattleData: {
-							status,
-							playerUserPokemonId: 'owned-pokemon-1',
-						},
-					}),
+	it.each([
+		['adds', 'addPokemonToParty'],
+		['removes', 'removePokemonFromParty'],
+	] as const)('never %s party Pokémon while a campaign is active', async (_, method) => {
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue({
+					expiresAt: new Date(Date.now() + 60_000),
+				}),
+			},
+			userPokemon: { findUnique: jest.fn(), update: jest.fn() },
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
 				},
-				userPokemon: { findUnique: jest.fn() },
-			};
-			const prisma = {
-				$transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
-					callback(transaction),
-				),
-			};
-			const moduleRef = await Test.createTestingModule({
-				providers: [
-					PrismaUsersRepository,
-					{ provide: PrismaService, useValue: prisma },
-				],
-			}).compile();
+			],
+		}).compile();
 
-			await expect(
-				moduleRef.get(PrismaUsersRepository).removePokemonFromParty(
-					'user-1',
-					'owned-pokemon-1',
-				),
-			).rejects.toBeInstanceOf(PokemonInActiveBattleError);
-			expect(transaction.userPokemon.findUnique).not.toHaveBeenCalled();
-			await moduleRef.close();
-		},
-	);
+		await expect(
+			moduleRef.get(PrismaUsersRepository)[method]('user-1', 'owned-pokemon-1'),
+		).rejects.toBeInstanceOf(CampaignInProgressError);
+		expect(transaction.userPokemon.findUnique).not.toHaveBeenCalled();
+		expect(transaction.userPokemon.update).not.toHaveBeenCalled();
+		await moduleRef.close();
+	});
+
+	it('returns 400 when the party is changed during a campaign', async () => {
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RemovePokemonFromPartyUseCase,
+				{
+					provide: UsersRepository,
+					useValue: {
+						removePokemonFromParty: jest.fn().mockRejectedValue(new CampaignInProgressError()),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(RemovePokemonFromPartyUseCase).execute('user-1', 'owned-pokemon-1'),
+		).rejects.toBeInstanceOf(BadRequestException);
+		await moduleRef.close();
+	});
 });
