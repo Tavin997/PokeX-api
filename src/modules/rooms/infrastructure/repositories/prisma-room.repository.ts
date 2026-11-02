@@ -4,6 +4,7 @@ import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	BattlePartyPokemon,
 	JoinRoomResult,
+	OnlineMatchFinish,
 	RemoveMemberResult,
 	RoomRepository,
 	RoomWithMembers,
@@ -106,21 +107,52 @@ export class PrismaRoomRepository implements RoomRepository {
 		});
 	}
 
+	// Finishing a match records it and grants the trainers' XP in the same transaction.
 	async saveBattle(
 		roomId: string,
 		expectedVersion: number,
 		battle: Prisma.InputJsonValue | null,
-		winnerId: string | null,
+		finish: OnlineMatchFinish | null,
 	): Promise<boolean> {
-		const result = await this.prisma.room.updateMany({
-			where: { id: roomId, battleVersion: expectedVersion, status: RoomStatus.IN_PROGRESS },
-			data: {
-				battleData: battle ?? Prisma.DbNull,
-				battleVersion: { increment: 1 },
-				...(winnerId === null ? {} : { status: RoomStatus.FINISHED, winnerId }),
-			},
+		return this.prisma.$transaction(async (transaction) => {
+			const result = await transaction.room.updateMany({
+				where: { id: roomId, battleVersion: expectedVersion, status: RoomStatus.IN_PROGRESS },
+				data: {
+					battleData: battle ?? Prisma.DbNull,
+					battleVersion: { increment: 1 },
+					...(finish === null ? {} : { status: RoomStatus.FINISHED, winnerId: finish.winnerId }),
+				},
+			});
+			if (result.count !== 1) {
+				return false;
+			}
+			if (finish !== null) {
+				const room = await transaction.room.findUniqueOrThrow({
+					where: { id: roomId },
+					select: { code: true },
+				});
+				await transaction.onlineMatch.create({
+					data: {
+						roomCode: room.code,
+						winnerId: finish.winnerId,
+						loserId: finish.loserId,
+						endReason: finish.endReason,
+						turns: finish.turns,
+						winnerExperience: finish.winnerExperience,
+						loserExperience: finish.loserExperience,
+					},
+				});
+				await transaction.user.update({
+					where: { id: finish.winnerId },
+					data: { experience: { increment: finish.winnerExperience } },
+				});
+				await transaction.user.update({
+					where: { id: finish.loserId },
+					data: { experience: { increment: finish.loserExperience } },
+				});
+			}
+			return true;
 		});
-		return result.count === 1;
 	}
 
 	// The last member to leave deletes the room, which frees its code.

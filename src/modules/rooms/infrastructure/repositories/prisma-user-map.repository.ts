@@ -7,6 +7,7 @@ import {
 	PokemonHealth,
 	UserPokemonWithPokemon,
 } from '../../../users/domain/repositories/users.repository';
+import { CAMPAIGN_VICTORY_COINS } from '../../domain/entities/match-rewards';
 import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
 	BattleCaptureResolution,
@@ -102,6 +103,12 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			}
 
 			await this.recordHistory(transaction, userId, progress, result, finishedAt);
+			if (result === 'VICTORY') {
+				await transaction.user.update({
+					where: { id: userId },
+					data: { coins: { increment: CAMPAIGN_VICTORY_COINS } },
+				});
+			}
 			await this.healParty(transaction, userId);
 			await transaction.userMapProgress.delete({ where: { userId } });
 			return 'FINISHED';
@@ -266,12 +273,16 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		currentHp: number,
 		experienceAwards: BattleExperienceAward[] = [],
 		pendingCapture?: { pokemonId: number; level: number } | null,
+		coinsAwarded = 0,
 	): Promise<boolean> {
 		if (experienceAwards.length > 0 && battleState !== null) {
 			throw new Error('A recompensa de experiência só pode ser aplicada ao finalizar a batalha');
 		}
 		if (pendingCapture && battleState !== null) {
 			throw new Error('A captura só pode ficar disponível após finalizar a batalha');
+		}
+		if (!Number.isInteger(coinsAwarded) || coinsAwarded < 0 || (coinsAwarded > 0 && battleState !== null)) {
+			throw new Error('As moedas da batalha só podem ser concedidas ao finalizá-la');
 		}
 
 		try {
@@ -311,6 +322,12 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				});
 				if (updated.count !== 1) {
 					throw new CampaignUpdateRejectedError();
+				}
+				if (coinsAwarded > 0) {
+					await transaction.user.update({
+						where: { id: userId },
+						data: { coins: { increment: coinsAwarded } },
+					});
 				}
 
 				const awardedPokemonIds = new Set<string>();

@@ -70,6 +70,7 @@ export abstract class UserMapRepository {
 		currentHp: number,
 		experienceAwards?: BattleExperienceAward[],
 		pendingCapture?: { pokemonId: number; level: number } | null,
+		coinsAwarded?: number,
 	): Promise<boolean>;
 
 	abstract resolvePendingCapture(

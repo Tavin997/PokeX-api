@@ -5,7 +5,7 @@ import {
 	InternalServerErrorException,
 	NotFoundException,
 } from '@nestjs/common';
-import { Prisma, RoomStatus } from '@prisma/client';
+import { OnlineMatchEndReason, Prisma, RoomStatus } from '@prisma/client';
 import {
 	BATTLE_MOVE_COUNT,
 	BattleMove,
@@ -26,8 +26,10 @@ import {
 	OnlineBattleStatus,
 	OnlineBattleTurnLog,
 } from '../../domain/entities/online-battle.entity';
+import { calculateOnlineMatchExperience } from '../../domain/entities/match-rewards';
 import {
 	BattlePartyPokemon,
+	OnlineMatchFinish,
 	RoomRepository,
 	RoomWithMembers,
 } from '../../domain/repositories/room.repository';
@@ -45,6 +47,8 @@ export interface RoomForfeitResult {
 	memberIds: string[];
 	winnerUserId: string;
 	forfeitedBy: string;
+	winnerExperience: number;
+	loserExperience: number;
 	battle: OnlineBattle | null;
 }
 
@@ -66,6 +70,7 @@ export interface OnlineBattleView {
 	winnerUserId: string | null;
 	you: {
 		userId: string;
+		experienceGained: number | null;
 		needsPokemonSelection: boolean;
 		moveSubmitted: boolean;
 		active: (BattlePokemonView & {
@@ -153,8 +158,15 @@ export class OnlineBattleUseCase {
 			}
 
 			const battle = room.battleData === null ? null : this.parseBattle(room.battleData);
+			const finish = this.toMatchFinish(
+				opponent.userId,
+				userId,
+				'FORFEIT',
+				battle ? battle.turn - 1 : 0,
+			);
 			if (battle) {
 				battle.winnerUserId = opponent.userId;
+				battle.experienceAwarded = this.toExperienceAwarded(finish);
 				for (const player of battle.players) {
 					player.pendingMoveId = null;
 				}
@@ -163,7 +175,7 @@ export class OnlineBattleUseCase {
 				room.id,
 				room.battleVersion,
 				battle ? (JSON.parse(JSON.stringify(battle)) as Prisma.InputJsonValue) : null,
-				opponent.userId,
+				finish,
 			);
 			if (saved) {
 				return {
@@ -171,6 +183,8 @@ export class OnlineBattleUseCase {
 					memberIds: room.members.map((member) => member.userId),
 					winnerUserId: opponent.userId,
 					forfeitedBy: userId,
+					winnerExperience: finish.winnerExperience,
+					loserExperience: finish.loserExperience,
 					battle,
 				};
 			}
@@ -248,17 +262,50 @@ export class OnlineBattleUseCase {
 				: this.parseBattle(room.battleData);
 			change(battle);
 
+			let finish: OnlineMatchFinish | null = null;
+			if (battle.winnerUserId !== null) {
+				const loser = battle.players.find((player) => player.userId !== battle.winnerUserId);
+				if (!loser) {
+					throw new InternalServerErrorException('O perdedor da batalha online não foi encontrado');
+				}
+				finish = this.toMatchFinish(battle.winnerUserId, loser.userId, 'KNOCKOUT', battle.turn - 1);
+				battle.experienceAwarded = this.toExperienceAwarded(finish);
+			}
 			const saved = await this.roomRepository.saveBattle(
 				room.id,
 				room.battleVersion,
 				JSON.parse(JSON.stringify(battle)) as Prisma.InputJsonValue,
-				battle.winnerUserId,
+				finish,
 			);
 			if (saved) {
 				return this.toUpdate(room, battle);
 			}
 		}
 		throw new ConflictException('A batalha foi atualizada em outra requisição');
+	}
+
+	private toMatchFinish(
+		winnerId: string,
+		loserId: string,
+		endReason: OnlineMatchEndReason,
+		turns: number,
+	): OnlineMatchFinish {
+		const experience = calculateOnlineMatchExperience(endReason, turns);
+		return {
+			winnerId,
+			loserId,
+			endReason,
+			turns,
+			winnerExperience: experience.winner,
+			loserExperience: experience.loser,
+		};
+	}
+
+	private toExperienceAwarded(finish: OnlineMatchFinish): Record<string, number> {
+		return {
+			[finish.winnerId]: finish.winnerExperience,
+			[finish.loserId]: finish.loserExperience,
+		};
 	}
 
 	private async createBattle(room: RoomWithMembers): Promise<OnlineBattle> {
@@ -369,6 +416,7 @@ export function toOnlineBattleView(update: OnlineBattleUpdate, userId: string): 
 		winnerUserId: battle.winnerUserId,
 		you: {
 			userId: you.userId,
+			experienceGained: battle.experienceAwarded?.[you.userId] ?? null,
 			needsPokemonSelection: needsPokemonSelection(you),
 			moveSubmitted: you.pendingMoveId !== null,
 			active: yourActive

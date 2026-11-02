@@ -198,6 +198,7 @@ describe('roguelike server-authoritative battles', () => {
 		expect(response).toMatchObject({
 			outcome: 'VICTORY',
 			experienceAwarded: [{ userPokemonId: player.id, amount: 7 }],
+			coinsAwarded: 10,
 			turn: 3,
 			enemy: { currentHp: 0 },
 			nextTurn: null,
@@ -210,10 +211,53 @@ describe('roguelike server-authoritative battles', () => {
 			expect.any(Number),
 			[{ userPokemonId: player.id, experience: 7 }],
 			{ pokemonId: 25, level: 1 },
+			10,
 		);
 		expect(userMapRepository.updateBattle.mock.calls[0][4]).toBe(response.player.currentHp);
 		expect(response.player.currentHp).toBeGreaterThan(0);
 		expect(response.player.currentHp).toBeLessThanOrEqual(player.currentHp);
+		await moduleRef.close();
+	});
+
+	it('pays the boss bonus in coins when the final boss is defeated', async () => {
+		const player = createPlayer();
+		const userMapRepository = {
+			findByUserId: jest.fn().mockResolvedValue({
+				activeBattleData: {
+					status: 'ACTIVE',
+					turn: 1,
+					playerUserPokemonId: player.id,
+					enemyPokemonId: 25,
+					enemyLevel: 11,
+					enemyCurrentHp: 1,
+					enemyMaxHp: 61,
+					playerMovePp: { '101': 5, '102': 10, '103': 10, '104': 10, '105': 10, '106': 10 },
+					enemyMovePp: { '201': 10, '202': 10, '203': 10, '204': 10, '205': 10, '206': 10 },
+				},
+				mapData: map,
+				currentNodeId: map.bossNodeId,
+			}),
+			findPartyPokemon: jest.fn().mockResolvedValue(player),
+			findParty: jest.fn().mockResolvedValue([player]),
+			updateBattle: jest.fn().mockResolvedValue(true),
+		};
+		const pokemonRepository = {
+			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
+				Promise.resolve(id === 1 ? createBattlePokemon(1, 101, 500) : createBattlePokemon(25, 201)),
+			),
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				RoguelikeBattleUseCase,
+				{ provide: UserMapRepository, useValue: userMapRepository },
+				{ provide: PokemonRepository, useValue: pokemonRepository },
+			],
+		}).compile();
+
+		const response = await moduleRef.get(RoguelikeBattleUseCase).turn('user-1', 101);
+
+		expect(response).toMatchObject({ outcome: 'VICTORY', coinsAwarded: 30 });
+		expect(userMapRepository.updateBattle.mock.calls[0][7]).toBe(30);
 		await moduleRef.close();
 	});
 

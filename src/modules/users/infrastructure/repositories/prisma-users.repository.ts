@@ -7,11 +7,18 @@ import {
 	PokemonAlreadyInPartyError,
 	PokemonNotInPartyError,
 	PokemonNotOwnedError,
+	PokemonOfferedInTradeError,
 	UserAlreadyHasPokemonError,
 	UserNotFoundError,
 } from '../../domain/errors/user-pokemon.errors';
 import { calculateMaxHp } from '../../domain/entities/pokemon-health';
 import {
+	EXPERIENCE_PER_TRAINER_LEVEL,
+	RANKING_LEVEL_WEIGHT,
+	RANKING_POKEDEX_WEIGHT,
+} from '../../domain/entities/trainer-level';
+import {
+	OnlineMatchRecord,
 	RankedTrainerProfile,
 	TrainerRankingEntry,
 	TrainerRankingPage,
@@ -61,24 +68,10 @@ export class PrismaUsersRepository implements UsersRepository {
 		const [total, trainers] = await Promise.all([
 			this.prisma.user.count(),
 			this.prisma.$queryRaw<TrainerRankingEntry[]>`
-				SELECT
-					u.id,
-					u.username,
-					u.created_at AS "createdAt",
-					COALESCE(pokedex.pokedex_count, 0)::INTEGER AS "pokedexCount",
-					COALESCE(pokemon.average_level, 0)::DOUBLE PRECISION AS "averagePokemonLevel"
-				FROM users u
-				LEFT JOIN (
-					SELECT user_id, COUNT(*) FILTER (WHERE caught)::INTEGER AS pokedex_count
-					FROM pokedex_entries
-					GROUP BY user_id
-				) pokedex ON pokedex.user_id = u.id
-				LEFT JOIN (
-					SELECT user_id, AVG(level)::DOUBLE PRECISION AS average_level
-					FROM user_pokemon
-					GROUP BY user_id
-				) pokemon ON pokemon.user_id = u.id
-				ORDER BY "pokedexCount" DESC, "averagePokemonLevel" DESC, u.created_at ASC, u.id ASC
+				WITH ${this.rankedTrainersSql()}
+				SELECT id, username, "createdAt", experience, "level", "pokedexCount", "averagePokemonLevel", "score"
+				FROM ranked_trainers
+				ORDER BY position
 				LIMIT ${pageSize} OFFSET ${offset}
 			`,
 		]);
@@ -90,11 +83,46 @@ export class PrismaUsersRepository implements UsersRepository {
 		const [rankedTrainer] = await this.prisma.$queryRaw<Array<TrainerRankingEntry & {
 			position: bigint;
 		}>>`
-			WITH trainer_stats AS (
+			WITH ${this.rankedTrainersSql()}
+			SELECT id, username, "createdAt", experience, "level", "pokedexCount", "averagePokemonLevel", "score", position
+			FROM ranked_trainers
+			WHERE id = ${userId}
+		`;
+		if (!rankedTrainer) {
+			return null;
+		}
+
+		const party = await this.findParty(userId);
+		return {
+			...rankedTrainer,
+			position: Number(rankedTrainer.position),
+			party,
+		};
+	}
+
+	findOnlineMatches(userId: string, limit: number): Promise<OnlineMatchRecord[]> {
+		return this.prisma.onlineMatch.findMany({
+			where: { OR: [{ winnerId: userId }, { loserId: userId }] },
+			include: {
+				winner: { select: { id: true, username: true } },
+				loser: { select: { id: true, username: true } },
+			},
+			orderBy: { finishedAt: 'desc' },
+			take: limit,
+		});
+	}
+
+	// Score = caught species × weight + trainer level × weight; ties go to the higher
+	// average Pokémon level, then to the older account.
+	private rankedTrainersSql(): Prisma.Sql {
+		return Prisma.sql`
+			trainer_stats AS (
 				SELECT
 					u.id,
 					u.username,
 					u.created_at AS "createdAt",
+					u.experience,
+					(FLOOR(u.experience / ${EXPERIENCE_PER_TRAINER_LEVEL}::NUMERIC) + 1)::INTEGER AS "level",
 					COALESCE(pokedex.pokedex_count, 0)::INTEGER AS "pokedexCount",
 					COALESCE(pokemon.average_level, 0)::DOUBLE PRECISION AS "averagePokemonLevel"
 				FROM users u
@@ -109,28 +137,21 @@ export class PrismaUsersRepository implements UsersRepository {
 					GROUP BY user_id
 				) pokemon ON pokemon.user_id = u.id
 			),
-			ranked_trainers AS (
+			scored_trainers AS (
 				SELECT
 					trainer_stats.*,
-					ROW_NUMBER() OVER (
-						ORDER BY "pokedexCount" DESC, "averagePokemonLevel" DESC, "createdAt" ASC, id ASC
-					) AS position
+					("pokedexCount" * ${RANKING_POKEDEX_WEIGHT}::INTEGER + "level" * ${RANKING_LEVEL_WEIGHT}::INTEGER)::INTEGER AS "score"
 				FROM trainer_stats
+			),
+			ranked_trainers AS (
+				SELECT
+					scored_trainers.*,
+					ROW_NUMBER() OVER (
+						ORDER BY "score" DESC, "averagePokemonLevel" DESC, "createdAt" ASC, id ASC
+					) AS position
+				FROM scored_trainers
 			)
-			SELECT id, username, "createdAt", "pokedexCount", "averagePokemonLevel", position
-			FROM ranked_trainers
-			WHERE id = ${userId}
 		`;
-		if (!rankedTrainer) {
-			return null;
-		}
-
-		const party = await this.findParty(userId);
-		return {
-			...rankedTrainer,
-			position: Number(rankedTrainer.position),
-			party,
-		};
 	}
 
 	async assignStarterPokemon(userId: string, pokemonId: number): Promise<User> {
@@ -288,6 +309,13 @@ export class PrismaUsersRepository implements UsersRepository {
 			}
 			if (pokemon.inParty) {
 				throw new PokemonAlreadyInPartyError();
+			}
+			const openTradeOffer = await transaction.tradeOffer.findFirst({
+				where: { offeredUserPokemonId: userPokemonId, status: 'OPEN' },
+				select: { id: true },
+			});
+			if (openTradeOffer) {
+				throw new PokemonOfferedInTradeError();
 			}
 
 			const partyPokemon = await transaction.userPokemon.findMany({

@@ -11,6 +11,7 @@ import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/
 import {
 	CampaignInProgressError,
 	PartyFullError,
+	PokemonOfferedInTradeError,
 } from '../src/modules/users/domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../src/modules/users/domain/repositories/users.repository';
 import { PrismaUsersRepository } from '../src/modules/users/infrastructure/repositories/prisma-users.repository';
@@ -297,6 +298,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		const transaction = {
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
+			tradeOffer: { findFirst: jest.fn().mockResolvedValue(null) },
 			userPokemon: {
 				findUnique: jest.fn().mockResolvedValue({
 					id: 'pokemon-7',
@@ -327,6 +329,37 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		).rejects.toBeInstanceOf(PartyFullError);
 		expect(transaction.$queryRaw).toHaveBeenCalled();
 		expect(update).not.toHaveBeenCalled();
+		await moduleRef.close();
+	});
+
+	it('does not add a Pokémon announced in the trade market to the party', async () => {
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
+			tradeOffer: { findFirst: jest.fn().mockResolvedValue({ id: 'offer-1' }) },
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue({ id: 'pokemon-7', userId: 'user-1', inParty: false }),
+				findMany: jest.fn(),
+				update: jest.fn(),
+			},
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUsersRepository).addPokemonToParty('user-1', 'pokemon-7'),
+		).rejects.toBeInstanceOf(PokemonOfferedInTradeError);
+		expect(transaction.userPokemon.update).not.toHaveBeenCalled();
 		await moduleRef.close();
 	});
 

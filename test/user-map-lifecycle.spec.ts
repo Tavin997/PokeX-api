@@ -540,6 +540,7 @@ describe('campaign map lifecycle', () => {
 				delete: deleteProgress,
 			},
 			campaignHistory: { create },
+			user: { update: jest.fn().mockResolvedValue({}) },
 			userPokemon: {
 				findMany: jest.fn().mockResolvedValue([
 					{
@@ -584,6 +585,10 @@ describe('campaign map lifecycle', () => {
 		expect(updatePokemon).toHaveBeenCalledWith({
 			where: { id: 'party-pokemon-1' },
 			data: { currentHp: 11 },
+		});
+		expect(transaction.user.update).toHaveBeenCalledWith({
+			where: { id: 'user-1' },
+			data: { coins: { increment: 100 } },
 		});
 		await moduleRef.close();
 	});

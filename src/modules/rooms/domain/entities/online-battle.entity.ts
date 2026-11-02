@@ -43,6 +43,7 @@ export interface OnlineBattle {
 	players: [OnlineBattlePlayer, OnlineBattlePlayer];
 	winnerUserId: string | null;
 	lastTurn: OnlineBattleTurnLog | null;
+	experienceAwarded?: Record<string, number>;
 }
 
 export function findActivePokemon(player: OnlineBattlePlayer): OnlineBattlePokemon | null {

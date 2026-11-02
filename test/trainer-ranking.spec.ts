@@ -2,6 +2,7 @@ import { NotFoundException, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { GetRankedTrainerProfileUseCase } from '../src/modules/users/application/use-cases/get-ranked-trainer-profile.use-case';
+import { GetTrainerMatchHistoryUseCase } from '../src/modules/users/application/use-cases/get-trainer-match-history.use-case';
 import {
 	GetTrainerRankingUseCase,
 	TRAINER_RANKING_MAX_PAGES,
@@ -78,6 +79,7 @@ describe('public trainer ranking routes', () => {
 			providers: [
 				{ provide: GetTrainerRankingUseCase, useValue: { execute } },
 				{ provide: GetRankedTrainerProfileUseCase, useValue: { execute: jest.fn() } },
+				{ provide: GetTrainerMatchHistoryUseCase, useValue: { execute: jest.fn() } },
 			],
 		}).compile();
 		const app = moduleRef.createNestApplication<NestFastifyApplication>(
@@ -136,6 +138,7 @@ describe('public trainer ranking routes', () => {
 			providers: [
 				{ provide: GetTrainerRankingUseCase, useValue: { execute: jest.fn() } },
 				{ provide: GetRankedTrainerProfileUseCase, useValue: { execute } },
+				{ provide: GetTrainerMatchHistoryUseCase, useValue: { execute: jest.fn() } },
 			],
 		}).compile();
 		const app = moduleRef.createNestApplication<NestFastifyApplication>(
@@ -155,5 +158,85 @@ describe('public trainer ranking routes', () => {
 		} finally {
 			await app.close();
 		}
+	});
+
+	it('lists the last online matches from the trainer point of view', async () => {
+		const finishedAt = new Date('2026-11-02T12:00:00.000Z');
+		const findOnlineMatches = jest.fn().mockResolvedValue([
+			{
+				id: 'match-2',
+				winnerId: 'rival',
+				loserId: 'ash',
+				endReason: 'FORFEIT',
+				turns: 4,
+				winnerExperience: 50,
+				loserExperience: 0,
+				finishedAt,
+				winner: { id: 'rival', username: 'gary' },
+				loser: { id: 'ash', username: 'ash' },
+			},
+			{
+				id: 'match-1',
+				winnerId: 'ash',
+				loserId: 'rival',
+				endReason: 'KNOCKOUT',
+				turns: 6,
+				winnerExperience: 50,
+				loserExperience: 15,
+				finishedAt,
+				winner: { id: 'ash', username: 'ash' },
+				loser: { id: 'rival', username: 'gary' },
+			},
+		]);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				GetTrainerMatchHistoryUseCase,
+				{
+					provide: UsersRepository,
+					useValue: { findById: jest.fn().mockResolvedValue({ id: 'ash' }), findOnlineMatches },
+				},
+			],
+		}).compile();
+
+		await expect(moduleRef.get(GetTrainerMatchHistoryUseCase).execute('ash')).resolves.toEqual({
+			matches: [
+				{
+					id: 'match-2',
+					result: 'DEFEAT',
+					endReason: 'FORFEIT',
+					opponent: { id: 'rival', username: 'gary' },
+					experienceGained: 0,
+					turns: 4,
+					finishedAt,
+				},
+				{
+					id: 'match-1',
+					result: 'VICTORY',
+					endReason: 'KNOCKOUT',
+					opponent: { id: 'rival', username: 'gary' },
+					experienceGained: 50,
+					turns: 6,
+					finishedAt,
+				},
+			],
+		});
+		expect(findOnlineMatches).toHaveBeenCalledWith('ash', 10);
+		await moduleRef.close();
+	});
+
+	it('returns not found for the history of an unknown trainer', async () => {
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				GetTrainerMatchHistoryUseCase,
+				{
+					provide: UsersRepository,
+					useValue: { findById: jest.fn().mockResolvedValue(null), findOnlineMatches: jest.fn() },
+				},
+			],
+		}).compile();
+
+		await expect(moduleRef.get(GetTrainerMatchHistoryUseCase).execute('missing'))
+			.rejects.toBeInstanceOf(NotFoundException);
+		await moduleRef.close();
 	});
 });

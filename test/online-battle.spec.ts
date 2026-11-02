@@ -75,16 +75,16 @@ function createRoomRepository(parties: Record<string, unknown[]>, status = 'IN_P
 			roomId: string,
 			expectedVersion: number,
 			battle: unknown,
-			winnerId: string | null,
+			finish: { winnerId: string } | null,
 		) => {
 			if (roomId !== room.id || expectedVersion !== room.battleVersion) {
 				return false;
 			}
 			room.battleData = battle;
 			room.battleVersion += 1;
-			if (winnerId !== null) {
+			if (finish !== null) {
 				room.status = 'FINISHED';
-				room.winnerId = winnerId;
+				room.winnerId = finish.winnerId;
 			}
 			return true;
 		}),
@@ -204,7 +204,16 @@ describe('online battles', () => {
 
 		expect(finished.battle.winnerUserId).toBe('ash');
 		expect(toOnlineBattleView(finished, 'misty').status).toBe('FINISHED');
-		expect(repository.saveBattle).toHaveBeenLastCalledWith('room-1', expect.any(Number), expect.any(Object), 'ash');
+		expect(repository.saveBattle).toHaveBeenLastCalledWith('room-1', expect.any(Number), expect.any(Object), {
+			winnerId: 'ash',
+			loserId: 'misty',
+			endReason: 'KNOCKOUT',
+			turns: 2,
+			winnerExperience: 50,
+			loserExperience: 15,
+		});
+		expect(toOnlineBattleView(finished, 'ash').you.experienceGained).toBe(50);
+		expect(toOnlineBattleView(finished, 'misty').you.experienceGained).toBe(15);
 		expect(repository.room.status).toBe('FINISHED');
 		await expect(useCase.chooseMove('123456', 'ash', 1)).rejects.toBeInstanceOf(BadRequestException);
 	});
@@ -219,9 +228,18 @@ describe('online battles', () => {
 			memberIds: ['ash', 'misty'],
 			winnerUserId: 'ash',
 			forfeitedBy: 'misty',
+			winnerExperience: 0,
+			loserExperience: 0,
 			battle: null,
 		});
-		expect(repository.saveBattle).toHaveBeenCalledWith('room-1', 0, null, 'ash');
+		expect(repository.saveBattle).toHaveBeenCalledWith('room-1', 0, null, {
+			winnerId: 'ash',
+			loserId: 'misty',
+			endReason: 'FORFEIT',
+			turns: 0,
+			winnerExperience: 0,
+			loserExperience: 0,
+		});
 		expect(repository.room.status).toBe('FINISHED');
 		await expect(useCase.forfeit('123456', 'ash')).rejects.toBeInstanceOf(BadRequestException);
 	});
@@ -240,6 +258,24 @@ describe('online battles', () => {
 		expect(result.winnerUserId).toBe('misty');
 		expect(result.battle?.winnerUserId).toBe('misty');
 		expect(result.battle?.players[1].pendingMoveId).toBeNull();
+	});
+
+	it('gives XP to the winner only after a turn was played when the loser gives up', async () => {
+		const { useCase, repository } = createUseCase({
+			ash: [createPartyPokemon('ash-1', 200, 1)],
+			misty: [createPartyPokemon('misty-1', 10, 1)],
+		});
+		await useCase.selectPokemon('123456', 'ash', 'ash-1');
+		await useCase.selectPokemon('123456', 'misty', 'misty-1');
+		await useCase.chooseMove('123456', 'ash', 1);
+		await useCase.chooseMove('123456', 'misty', 1);
+
+		const result = await useCase.forfeit('123456', 'misty');
+
+		expect(result).toMatchObject({ winnerExperience: 50, loserExperience: 0 });
+		expect(repository.saveBattle).toHaveBeenLastCalledWith('room-1', expect.any(Number), expect.any(Object),
+			expect.objectContaining({ endReason: 'FORFEIT', turns: 1 }));
+		expect(result.battle?.experienceAwarded).toEqual({ ash: 50, misty: 0 });
 	});
 
 	it('cannot give up a room still waiting for the second player', async () => {
@@ -428,13 +464,22 @@ describe('online battle gateway events', () => {
 			memberIds: ['ash', 'misty'],
 			winnerUserId: 'misty',
 			forfeitedBy: 'ash',
+			winnerExperience: 50,
+			loserExperience: 0,
 			battle: finished,
 		});
 		const { gateway, channels, client } = createGateway({ forfeit });
 
 		await gateway.forfeitRoom(client, { code: '123456' });
 
-		const forfeited = { code: '123456', status: 'FINISHED', winnerUserId: 'misty', forfeitedBy: 'ash' };
+		const forfeited = {
+			code: '123456',
+			status: 'FINISHED',
+			winnerUserId: 'misty',
+			forfeitedBy: 'ash',
+			winnerExperience: 50,
+			loserExperience: 0,
+		};
 		expect(channels['user:ash']).toHaveBeenCalledWith('room:forfeited', expect.objectContaining(forfeited));
 		expect(channels['user:misty']).toHaveBeenCalledWith('room:forfeited', expect.objectContaining(forfeited));
 		expect(channels['user:misty']).toHaveBeenCalledWith(
@@ -455,6 +500,8 @@ describe('online battle gateway events', () => {
 				memberIds: ['ash', 'misty'],
 				winnerUserId: 'misty',
 				forfeitedBy: 'ash',
+				winnerExperience: 0,
+				loserExperience: 0,
 				battle: null,
 			},
 		});

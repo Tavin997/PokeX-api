@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+	calculateTrainerLevel,
+	experienceToNextTrainerLevel,
+} from '../../domain/entities/trainer-level';
 import { UsersRepository } from '../../domain/repositories/users.repository';
 import { UserProfileDto } from '../../presentation/dto/user-profile.dto';
 
@@ -19,6 +23,10 @@ export class GetUserProfileUseCase {
 				id: user.id,
 				username: user.username,
 				email: user.email,
+				experience: user.experience,
+				level: calculateTrainerLevel(user.experience),
+				experienceToNextLevel: experienceToNextTrainerLevel(user.experience),
+				coins: user.coins,
 				createdAt: user.createdAt,
 				updatedAt: user.updatedAt,
 			});

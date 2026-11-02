@@ -10,7 +10,8 @@ URL to `http://localhost:3000/api`; in production, use the deployed backend
 origin followed by `/api`.
 
 Public routes are healthcheck, register, login, starter listing, and trainer
-ranking. All `/users/me/*`, `/game/map*`, and `/rooms` routes require:
+ranking (including a trainer's match history). All `/users/me/*`,
+`/game/map*`, `/rooms`, and `/market/*` routes require:
 
 ```http
 Authorization: Bearer <accessToken>
@@ -33,6 +34,7 @@ do not need a body.
 | `GET` | `/pokemon/starters` | No | List Bulbasaur, Charmander, Squirtle |
 | `GET` | `/ranking?page={page}` | No | Get one page of the global trainer ranking (10 per page, max 5 pages) |
 | `GET` | `/ranking/{userId}` | No | Get a trainer's public ranking profile and current party |
+| `GET` | `/ranking/{userId}/matches` | No | Get a trainer's last 10 online matches |
 | `GET` | `/users/me` | Bearer | Read authenticated profile |
 | `GET` | `/users/me/pokemon` | Bearer | List the user's captured Pokémon |
 | `GET` | `/users/me/party` | Bearer | List only the party |
@@ -50,6 +52,13 @@ do not need a body.
 | `POST` | `/game/map/battle/capture` | ****** Try to catch the defeated encounter with a Poké Ball |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
+| `GET` | `/market/shop` | Bearer | List Pokémon for sale, prices, and the user's coins |
+| `POST` | `/market/shop/purchases` | Bearer | Buy a Pokémon with coins |
+| `GET` | `/market/trades` | Bearer | List open trade offers from other trainers |
+| `GET` | `/market/trades/mine` | Bearer | List the user's own offers and accepted trades |
+| `POST` | `/market/trades` | Bearer | Announce a Pokémon for trade |
+| `POST` | `/market/trades/{offerId}/accept` | Bearer | Accept an offer and swap Pokémon |
+| `DELETE` | `/market/trades/{offerId}` | Bearer | Cancel one of the user's open offers |
 
 Prefix every route above with `/api`. Example: `GET /api/users/me/party`.
 
@@ -61,14 +70,22 @@ Prefix every route above with `/api`. Example: `GET /api/users/me/party`.
 be an integer from `1` to `5` and defaults to `1`; requests outside that range
 return `400`. `total` reports all registered trainers, while `totalPages` is
 capped at `5`.
+
+Each trainer has a ranking `score`:
+
+```text
+score = pokedexCount × 10 + level × 25
+```
+
+- `pokedexCount`: distinct species marked as caught in the Pokédex.
+- `level`: trainer level, which grows by one every 100 trainer XP (see
+  Profile). Trainer XP comes only from online battles.
+
 Ranking order is:
 
-1. Number of distinct Pokémon marked as caught in the Pokédex, descending.
+1. `score`, descending.
 2. Average level across all Pokémon currently owned, descending.
 3. Account creation time, oldest first, then user ID for deterministic ties.
-
-The response includes each trainer's global `position`, public `id` and
-`username`, `pokedexCount`, and `averagePokemonLevel`:
 
 ```json
 {
@@ -82,19 +99,21 @@ The response includes each trainer's global `position`, public `id` and
       "id": "<user-uuid>",
       "username": "ash",
       "createdAt": "<ISO date>",
+      "experience": 250,
+      "level": 3,
       "pokedexCount": 20,
-      "averagePokemonLevel": 12.5
+      "averagePokemonLevel": 12.5,
+      "score": 275
     }
   ]
 }
 ```
 
-`GET /ranking/{userId}` returns the same ranking metrics and global position,
-along with the trainer's current party and `pokedexCount`. The public profile
-contains only the trainer ID, username, and account creation date; it never
-exposes the email or other private account fields. Pokémon count is the number
-of distinct caught species, while the average level uses every owned Pokémon
-entry, including multiple Pokémon of the same species.
+`GET /ranking/{userId}` returns the same metrics and global position, plus the
+trainer's current party. The public profile contains only the trainer ID,
+username, and account creation date; it never exposes the email, coins, or
+other private account fields. The average level uses every owned Pokémon
+entry.
 
 ```json
 {
@@ -102,8 +121,11 @@ entry, including multiple Pokémon of the same species.
   "id": "<user-uuid>",
   "username": "ash",
   "createdAt": "<ISO date>",
+  "experience": 250,
+  "level": 3,
   "pokedexCount": 20,
   "averagePokemonLevel": 12.5,
+  "score": 275,
   "party": [
     {
       "id": "<user-pokemon-uuid>",
@@ -119,6 +141,37 @@ entry, including multiple Pokémon of the same species.
   ]
 }
 ```
+
+### Trainer match history
+
+The trainer modal in the ranking can have a second tab with the trainer's last
+10 online matches, newest first. `GET /ranking/{userId}/matches` is public and
+returns `404` for an unknown trainer:
+
+```json
+{
+  "matches": [
+    {
+      "id": "<match-uuid>",
+      "result": "VICTORY",
+      "endReason": "KNOCKOUT",
+      "opponent": { "id": "<user-uuid>", "username": "misty" },
+      "experienceGained": 50,
+      "turns": 6,
+      "finishedAt": "<ISO date>"
+    }
+  ]
+}
+```
+
+- `result` is from the requested trainer's point of view: `VICTORY` or
+  `DEFEAT`.
+- `endReason` is `KNOCKOUT` (the loser ran out of Pokémon) or `FORFEIT` (the
+  loser gave up or left the room). `DEFEAT` with `FORFEIT` means this trainer
+  gave up.
+- `opponent` is `null` if the opponent's account no longer exists.
+- Only online battles appear here; campaigns are listed by
+  `GET /game/map/history`.
 
 ## Account and Pokémon
 
@@ -224,7 +277,8 @@ fields as the containing Pokémon, excluding nested evolutions).
 `POST /users/me/party/{userPokemonId}` also has no body. The path value is the
 collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
 added; the party limit is six. An already-present Pokémon or full party returns
-`400`; an entry not owned by the account returns `404`.
+`400`; an entry not owned by the account returns `404`. A Pokémon announced in
+the trade market cannot join the party (`400`); cancel the offer first.
 
 The party is locked while the user has an active (unexpired) campaign: adding or
 removing party members returns `400` until the campaign is completed,
@@ -237,10 +291,29 @@ clears `partySlot`, and compacts remaining party slots.
 
 ### Profile
 
-`GET /users/me` returns the authenticated user's profile fields (`id`,
-`username`, `email`, `createdAt`, and `updatedAt`). Trainer experience is not
-tracked; experience and level belong only to individual Pokémon.
-Password hashes are never returned.
+`GET /users/me` returns the authenticated user's profile, including trainer
+progress and coins. Password hashes are never returned.
+
+```json
+{
+  "id": "<user-uuid>",
+  "username": "ash",
+  "email": "ash@example.com",
+  "experience": 250,
+  "level": 3,
+  "experienceToNextLevel": 50,
+  "coins": 120,
+  "createdAt": "<ISO date>",
+  "updatedAt": "<ISO date>"
+}
+```
+
+- Trainer `experience` comes only from online battles (see Online battles).
+  `level` is `floor(experience / 100) + 1`, and `experienceToNextLevel` is how
+  much XP is missing for the next level. Pokémon keep their own separate
+  experience and level.
+- `coins` come from the campaign and are spent in the market. Fetch the profile
+  again after a campaign victory or a purchase to refresh the balance.
 
 ## Single-player campaign
 
@@ -282,6 +355,11 @@ If the user does not complete the run, its saved state is deleted after 24
 hours, recorded in history as `EXPIRED`, and the party is restored to maximum
 HP. Starting a new map over an expired campaign that was not yet removed also
 records it as `EXPIRED`.
+
+Campaign coins: each battle won in the campaign gives `10` coins (`30` for the
+final boss), returned as `coinsAwarded` in the turn response, and
+`POST /game/map/complete` adds `100` more. Coins already earned are kept on
+defeat, abandonment, or expiration.
 
 `POST /game/map/complete` marks the active campaign as `VICTORY` and stores it in
 the authenticated user's history. `POST /game/map/abandon` marks it as
@@ -418,6 +496,7 @@ Turn response:
 {
   "outcome": "ACTIVE",
   "experienceAwarded": [],
+  "coinsAwarded": 0,
   "captureAvailable": false,
   "capturePokemonId": null,
   "turn": 1,
@@ -439,8 +518,8 @@ party Pokémon faint, the encounter ends in defeat. Victory clears the encounter
 so the player can continue to the next map node. Defeat also clears the
 encounter, but the campaign cannot advance while the party has no Pokémon able
 to battle; call `POST /game/map/defeat` to finish it. Defeating the
-opponent awards experience immediately; defeat and other turn outcomes return
-an empty `experienceAwarded` array. No capture is attempted automatically.
+opponent awards experience and coins immediately; defeat and other turn
+outcomes return an empty `experienceAwarded` array and `coinsAwarded: 0`. No capture is attempted automatically.
 
 After a victory, the response sets `captureAvailable` to `true` and provides
 `capturePokemonId`. The option is also restored by `GET /game/map/progress`, so
@@ -532,7 +611,7 @@ Server → client:
 |---|---|---|
 | `room:joined` | The user who joined | Room payload (below) |
 | `room:player-joined` | The other member, when slot 2 joins | Room payload with `status: "IN_PROGRESS"` |
-| `room:forfeited` | Both members | `{ "code", "status": "FINISHED", "winnerUserId", "forfeitedBy" }` |
+| `room:forfeited` | Both members | `{ "code", "status": "FINISHED", "winnerUserId", "forfeitedBy", "winnerExperience", "loserExperience" }` |
 | `room:left` | The user who left (all of their connected tabs) | `{ "code": "123456" }` |
 | `room:player-left` | The member who stays | Room payload with the remaining member and current status |
 | `room:error` | The sender only | `{ "code", "message" }` |
@@ -595,8 +674,19 @@ slower one does not act but its chosen move still spends PP.
 
 Differences from the campaign: each player's current party is copied when the
 battle starts and every Pokémon starts at full HP; online damage never changes
-the stored `currentHp`, and online battles award no experience and offer no
-capture. Both players choose their move for the turn, and the turn resolves
+the stored `currentHp`; Pokémon gain no experience and there is no capture.
+Instead, the trainers gain trainer XP:
+
+| How the match ended | Winner | Loser |
+|---|---|---|
+| Knockout (the loser ran out of Pokémon) | 50 XP | 15 XP |
+| The loser gave up or left, after at least one turn | 50 XP | 0 XP |
+| Decided before any turn was played | 0 XP | 0 XP |
+
+Every finished match is stored and appears in
+`GET /ranking/{userId}/matches` for both trainers. In `battle:state`,
+`you.experienceGained` shows the XP you received once the match is
+`FINISHED` (`null` before that). Both players choose their move for the turn, and the turn resolves
 when the second move arrives.
 
 Flow:
@@ -623,6 +713,7 @@ started.
   "winnerUserId": null,
   "you": {
     "userId": "<user-uuid>",
+    "experienceGained": null,
     "needsPokemonSelection": false,
     "moveSubmitted": false,
     "active": {
@@ -668,6 +759,143 @@ Pokémon not in your party), `CONFLICT`, or `INTERNAL_ERROR`, plus a `message`.
 
 There is no turn timer. A player whose active Pokémon has no PP left on any
 move cannot act and can only give up or leave.
+
+## Market
+
+The market page has two tabs: **Shop** (buy Pokémon with coins) and
+**Trades** (swap Pokémon with other trainers). All routes require the Bearer
+token.
+
+A trainer never holds two Pokémon of the same species: buying or receiving a
+species you already own is refused. A Pokémon bought or received always goes to
+the collection (`inParty: false`) and is marked as caught in the Pokédex.
+
+### Shop tab
+
+`GET /market/shop` lists every species for sale and the user's balance:
+
+```json
+{
+  "coins": 340,
+  "items": [
+    {
+      "type": "POKEMON",
+      "pokemonId": 25,
+      "name": "pikachu",
+      "frontSpriteUrl": "...",
+      "backSpriteUrl": "...",
+      "types": ["electric"],
+      "level": 5,
+      "price": 224,
+      "owned": false
+    }
+  ]
+}
+```
+
+- `price` is the species' base experience × 2 (for example, Pikachu costs 224
+  and Mewtwo 612). Bought Pokémon arrive at level 5 with full HP.
+- `owned: true` marks species the user already has; disable the buy button for
+  them.
+- `type` is always `POKEMON` for now; future items will use other types in the
+  same list.
+
+`POST /market/shop/purchases` buys one item:
+
+```json
+{ "type": "POKEMON", "pokemonId": 25 }
+```
+
+Response `201`:
+
+```json
+{
+  "coins": 116,
+  "pokemon": {
+    "id": "<user-pokemon-uuid>",
+    "pokemonId": 25,
+    "inParty": false,
+    "partySlot": null,
+    "experience": 125,
+    "level": 5,
+    "currentHp": 18
+  }
+}
+```
+
+Errors: `400` for an invalid body, not enough coins, or a species already
+owned; `404` for an unknown species.
+
+### Trades tab
+
+A trade offer says "I give this Pokémon of mine, and I want a Pokémon of this
+species in return". Another trainer who has that species accepts, and the two
+Pokémon swap owners, keeping their level and experience. Coins are never
+involved in trades.
+
+Offer object:
+
+```json
+{
+  "id": "<offer-uuid>",
+  "status": "OPEN",
+  "owner": { "id": "<user-uuid>", "username": "misty" },
+  "offeredPokemon": {
+    "userPokemonId": "<user-pokemon-uuid>",
+    "pokemonId": 120,
+    "name": "staryu",
+    "frontSpriteUrl": "...",
+    "backSpriteUrl": "...",
+    "types": ["water"],
+    "level": 8
+  },
+  "requestedPokemon": {
+    "pokemonId": 25,
+    "name": "pikachu",
+    "frontSpriteUrl": "...",
+    "backSpriteUrl": "...",
+    "types": ["electric"]
+  },
+  "acceptedBy": null,
+  "createdAt": "<ISO date>",
+  "completedAt": null
+}
+```
+
+`status` is `OPEN`, `COMPLETED`, or `CANCELLED`.
+
+| Route | Body | Result |
+|---|---|---|
+| `GET /market/trades` | — | `{ "offers": [...] }`: up to 50 open offers from other trainers, newest first. Each offer also has `canAccept`. |
+| `GET /market/trades/mine` | — | `{ "offers": [...] }`: up to 50 offers the user created or accepted, any status, newest first. |
+| `POST /market/trades` | `{ "userPokemonId": "<uuid>", "requestedPokemonId": 25 }` | `201` with the new offer. |
+| `POST /market/trades/{offerId}/accept` | `{}` or `{ "userPokemonId": "<uuid>" }` | `200` with `{ "offer", "receivedPokemon" }`. |
+| `DELETE /market/trades/{offerId}` | — | `200` with the cancelled offer. |
+
+Rules:
+
+- **Announcing**: the Pokémon must be yours and outside the party, with no
+  other open offer. You cannot ask for a species you already own (this also
+  rules out asking for the same species you offer).
+- **While announced**: the Pokémon cannot be added to the party (`400`).
+- **Accepting**: you need the requested species outside your party and must not
+  own the offered species. `canAccept` in `GET /market/trades` already checks
+  this, so the frontend can disable the button. Without a body, the server
+  gives your Pokémon of the requested species that is not in the party (the
+  highest level one); send `userPokemonId` to choose it. If the Pokémon you
+  give was announced in another offer of yours, that offer is cancelled.
+- **Cancelling**: only the owner can cancel, and only while `OPEN`.
+
+Errors:
+
+- `400`: invalid body, a Pokémon in the party, an already announced Pokémon, a
+  species you already own, accepting your own offer, or not having the
+  requested species outside the party.
+- `404`: unknown offer or species, or a Pokémon that is not yours (cancelling
+  someone else's offer also returns `404`).
+- `409`: the offer is no longer available (already accepted or cancelled, the
+  offered Pokémon left the market, or its owner now has the requested species).
+  Refresh the list.
 
 ## Errors and client handling
 

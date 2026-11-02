@@ -223,6 +223,8 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		forfeitPayload.status = 'FINISHED';
 		forfeitPayload.winnerUserId = result.winnerUserId;
 		forfeitPayload.forfeitedBy = result.forfeitedBy;
+		forfeitPayload.winnerExperience = result.winnerExperience;
+		forfeitPayload.loserExperience = result.loserExperience;
 		for (const memberId of result.memberIds) {
 			this.server.to(this.userChannel(memberId)).emit('room:forfeited', forfeitPayload);
 		}

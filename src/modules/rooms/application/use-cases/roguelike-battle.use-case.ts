@@ -24,6 +24,7 @@ import {
 	BattleStatus,
 	isActiveBattle,
 } from '../../domain/entities/active-battle.entity';
+import { BATTLE_VICTORY_COINS, BOSS_VICTORY_COINS } from '../../domain/entities/match-rewards';
 import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
 	BattleCaptureResolution,
@@ -61,6 +62,7 @@ export interface BattleStateResponse {
 export interface BattleTurnResponse {
 	outcome: 'ACTIVE' | 'PLAYER_FAINTED' | 'VICTORY' | 'DEFEAT';
 	experienceAwarded: Array<{ userPokemonId: string; amount: number }>;
+	coinsAwarded: number;
 	captureAvailable: boolean;
 	capturePokemonId: number | null;
 	turn: number;
@@ -198,7 +200,7 @@ export class RoguelikeBattleUseCase {
 	}
 
 	async get(userId: string): Promise<BattleStateResponse> {
-		const battle = await this.findActiveBattle(userId);
+		const { battle } = await this.findActiveBattle(userId);
 		const player = await this.getPartyPokemon(userId, battle.playerUserPokemonId);
 		const [playerData, enemyData] = await Promise.all([
 			this.getSpecies(player.pokemonId),
@@ -208,7 +210,7 @@ export class RoguelikeBattleUseCase {
 	}
 
 	async turn(userId: string, moveId: number): Promise<BattleTurnResponse> {
-		const battle = await this.findActiveBattle(userId);
+		const { battle, isBoss } = await this.findActiveBattle(userId);
 		if (battle.status !== 'ACTIVE') {
 			throw new BadRequestException('Escolha outro Pokémon saudável para continuar a batalha');
 		}
@@ -289,6 +291,9 @@ export class RoguelikeBattleUseCase {
 				battle.experienceMultiplier ?? 1,
 			)
 			: [];
+		const coinsAwarded = outcome === 'VICTORY'
+			? (isBoss ? BOSS_VICTORY_COINS : BATTLE_VICTORY_COINS)
+			: 0;
 		const saved = await this.userMapRepository.updateBattle(
 			userId,
 			battle.turn,
@@ -302,6 +307,7 @@ export class RoguelikeBattleUseCase {
 			outcome === 'VICTORY'
 				? { pokemonId: enemyData.id, level: battle.enemyLevel }
 				: null,
+			coinsAwarded,
 		);
 		if (!saved) {
 			throw new ConflictException('A batalha foi atualizada em outra requisição');
@@ -310,6 +316,7 @@ export class RoguelikeBattleUseCase {
 		return {
 			outcome,
 			experienceAwarded,
+			coinsAwarded,
 			captureAvailable: outcome === 'VICTORY',
 			capturePokemonId: outcome === 'VICTORY' ? enemyData.id : null,
 			turn: battle.turn,
@@ -388,7 +395,7 @@ export class RoguelikeBattleUseCase {
 		return participants.map(({ id }) => ({ userPokemonId: id, amount }));
 	}
 
-	private async findActiveBattle(userId: string): Promise<ActiveBattle> {
+	private async findActiveBattle(userId: string): Promise<{ battle: ActiveBattle; isBoss: boolean }> {
 		const progress = await this.userMapRepository.findByUserId(userId);
 		if (!progress) {
 			throw new NotFoundException('Não existe uma batalha ativa');
@@ -408,19 +415,22 @@ export class RoguelikeBattleUseCase {
 		}
 
 		return {
-			status: battle.status,
-			turn: battle.turn,
-			playerUserPokemonId: battle.playerUserPokemonId,
-			enemyPokemonId: battle.enemyPokemonId,
-			enemyLevel: battle.enemyLevel,
-			enemyCurrentHp: battle.enemyCurrentHp,
-			enemyMaxHp: battle.enemyMaxHp,
-			playerMovePp: battle.playerMovePp,
-			enemyMovePp: battle.enemyMovePp,
-			participatingPokemonIds: battle.participatingPokemonIds
-				?? [battle.playerUserPokemonId],
-			experienceMultiplier: battle.experienceMultiplier
-				?? (node.type === 'BOSS' ? 1.5 : 1),
+			isBoss: node.type === 'BOSS',
+			battle: {
+				status: battle.status,
+				turn: battle.turn,
+				playerUserPokemonId: battle.playerUserPokemonId,
+				enemyPokemonId: battle.enemyPokemonId,
+				enemyLevel: battle.enemyLevel,
+				enemyCurrentHp: battle.enemyCurrentHp,
+				enemyMaxHp: battle.enemyMaxHp,
+				playerMovePp: battle.playerMovePp,
+				enemyMovePp: battle.enemyMovePp,
+				participatingPokemonIds: battle.participatingPokemonIds
+					?? [battle.playerUserPokemonId],
+				experienceMultiplier: battle.experienceMultiplier
+					?? (node.type === 'BOSS' ? 1.5 : 1),
+			},
 		};
 	}
 

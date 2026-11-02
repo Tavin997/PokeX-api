@@ -5,6 +5,7 @@ import {
 	PartyFullError,
 	PokemonAlreadyInPartyError,
 	PokemonNotOwnedError,
+	PokemonOfferedInTradeError,
 } from '../../domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../../domain/repositories/users.repository';
 import { UserPokemonDto } from '../../presentation/dto/user-pokemon.dto';
@@ -42,6 +43,9 @@ export class AddPokemonToPartyUseCase {
 			}
 			if (error instanceof CampaignInProgressError) {
 				throw new BadRequestException('Não é possível alterar a party durante uma campanha ativa');
+			}
+			if (error instanceof PokemonOfferedInTradeError) {
+				throw new BadRequestException('Esse Pokémon está anunciado no mercado de trocas; cancele o anúncio antes');
 			}
 			if (error instanceof PartyFullError) {
 				throw new BadRequestException('A party já está cheia');

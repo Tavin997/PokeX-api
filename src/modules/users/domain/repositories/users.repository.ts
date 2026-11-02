@@ -1,4 +1,4 @@
-import { Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
+import { OnlineMatchEndReason, Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
 
 type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
 	include: {
@@ -37,8 +37,11 @@ export interface TrainerRankingEntry {
 	id: string;
 	username: string;
 	createdAt: Date;
+	experience: number;
+	level: number;
 	pokedexCount: number;
 	averagePokemonLevel: number;
+	score: number;
 }
 
 export interface TrainerRankingPage {
@@ -51,10 +54,24 @@ export interface RankedTrainerProfile extends TrainerRankingEntry {
 	party: UserPokemonWithEvolutions[];
 }
 
+export interface OnlineMatchRecord {
+	id: string;
+	winnerId: string | null;
+	loserId: string | null;
+	endReason: OnlineMatchEndReason;
+	turns: number;
+	winnerExperience: number;
+	loserExperience: number;
+	finishedAt: Date;
+	winner: { id: string; username: string } | null;
+	loser: { id: string; username: string } | null;
+}
+
 export abstract class UsersRepository {
 	abstract findById(userId: string): Promise<User | null>;
 	abstract findTrainerRanking(page: number, pageSize: number): Promise<TrainerRankingPage>;
 	abstract findRankedTrainerProfile(userId: string): Promise<RankedTrainerProfile | null>;
+	abstract findOnlineMatches(userId: string, limit: number): Promise<OnlineMatchRecord[]>;
 	abstract assignStarterPokemon(userId: string, pokemonId: number): Promise<User>;
 	abstract findPokemon(userId: string): Promise<UserPokemonWithEvolutions[]>;
 	abstract findParty(userId: string): Promise<UserPokemonWithEvolutions[]>;

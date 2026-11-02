@@ -19,4 +19,6 @@ export class RoomForfeitedDto {
 	status!: 'FINISHED';
 	winnerUserId!: string;
 	forfeitedBy!: string;
+	winnerExperience!: number;
+	loserExperience!: number;
 }

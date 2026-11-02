@@ -11,3 +11,5 @@ export class CampaignInProgressError extends Error {}
 export class PokemonAlreadyInPartyError extends Error {}
 
 export class PartyFullError extends Error {}
+
+export class PokemonOfferedInTradeError extends Error {}

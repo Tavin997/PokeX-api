@@ -8,6 +8,7 @@ import { GetUserPokemonUseCase } from './application/use-cases/get-user-pokemon.
 import { GetUserPokedexUseCase } from './application/use-cases/get-user-pokedex.use-case';
 import { GetUserProfileUseCase } from './application/use-cases/get-user-profile.use-case';
 import { GetRankedTrainerProfileUseCase } from './application/use-cases/get-ranked-trainer-profile.use-case';
+import { GetTrainerMatchHistoryUseCase } from './application/use-cases/get-trainer-match-history.use-case';
 import { GetTrainerRankingUseCase } from './application/use-cases/get-trainer-ranking.use-case';
 import { RemovePokemonFromPartyUseCase } from './application/use-cases/remove-pokemon-from-party.use-case';
 import { PrismaUsersRepository } from './infrastructure/repositories/prisma-users.repository';
@@ -28,6 +29,7 @@ import { TrainerRankingController } from './presentation/controllers/trainer-ran
 		GetUserProfileUseCase,
 		GetTrainerRankingUseCase,
 		GetRankedTrainerProfileUseCase,
+		GetTrainerMatchHistoryUseCase,
 		PrismaUsersRepository,
 		{ provide: UsersRepository, useExisting: PrismaUsersRepository },
 	],
