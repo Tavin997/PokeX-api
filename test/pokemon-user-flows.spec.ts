@@ -7,10 +7,14 @@ import { AddPokemonToPartyUseCase } from '../src/modules/users/application/use-c
 import { AssignStarterPokemonUseCase } from '../src/modules/users/application/use-cases/assign-starter-pokemon.use-case';
 import { GetUserPartyUseCase } from '../src/modules/users/application/use-cases/get-user-party.use-case';
 import { GetUserPokemonUseCase } from '../src/modules/users/application/use-cases/get-user-pokemon.use-case';
+import { MovePartyPokemonUseCase } from '../src/modules/users/application/use-cases/move-party-pokemon.use-case';
 import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/use-cases/remove-pokemon-from-party.use-case';
 import {
 	CampaignInProgressError,
+	InvalidPartySlotError,
 	PartyFullError,
+	PokemonNotInPartyError,
+	PokemonNotOwnedError,
 	PokemonOnMarketError,
 } from '../src/modules/users/domain/errors/user-pokemon.errors';
 import { UsersRepository } from '../src/modules/users/domain/repositories/users.repository';
@@ -486,6 +490,85 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await expect(
 			moduleRef.get(RemovePokemonFromPartyUseCase).execute('user-1', 'owned-pokemon-1'),
 		).rejects.toBeInstanceOf(BadRequestException);
+		await moduleRef.close();
+	});
+
+	function createMoveRepository(party: Array<{ id: string; partySlot: number }>, moved: Record<string, unknown>) {
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([{ id: 'user-1' }]),
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue(moved),
+				findMany: jest.fn().mockResolvedValue(party),
+				update: jest.fn().mockResolvedValue({}),
+			},
+		};
+		return Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) => callback(transaction),
+					},
+				},
+			],
+		}).compile().then((moduleRef) => ({ repository: moduleRef.get(PrismaUsersRepository), transaction, moduleRef }));
+	}
+
+	it('swaps two party members, freeing the moved slot first to keep slots unique', async () => {
+		const party = [
+			{ id: 'pokemon-a', partySlot: 1 },
+			{ id: 'pokemon-b', partySlot: 2 },
+			{ id: 'pokemon-c', partySlot: 3 },
+		];
+		const { repository, transaction, moduleRef } = await createMoveRepository(
+			party,
+			{ id: 'pokemon-c', userId: 'user-1', inParty: true, partySlot: 3 },
+		);
+
+		await repository.movePartyPokemon('user-1', 'pokemon-c', 1);
+
+		expect(transaction.userPokemon.update.mock.calls.map(([args]) => args)).toEqual([
+			{ where: { id: 'pokemon-c' }, data: { partySlot: null } },
+			{ where: { id: 'pokemon-a' }, data: { partySlot: 3 } },
+			{ where: { id: 'pokemon-c' }, data: { partySlot: 1 } },
+		]);
+		await moduleRef.close();
+	});
+
+	it('rejects a slot beyond the party size and Pokémon outside the party', async () => {
+		const party = [{ id: 'pokemon-a', partySlot: 1 }, { id: 'pokemon-b', partySlot: 2 }];
+		const outOfRange = await createMoveRepository(party, { id: 'pokemon-a', userId: 'user-1', inParty: true, partySlot: 1 });
+		await expect(outOfRange.repository.movePartyPokemon('user-1', 'pokemon-a', 3))
+			.rejects.toBeInstanceOf(InvalidPartySlotError);
+		expect(outOfRange.transaction.userPokemon.update).not.toHaveBeenCalled();
+		await outOfRange.moduleRef.close();
+
+		const benched = await createMoveRepository(party, { id: 'pokemon-z', userId: 'user-1', inParty: false, partySlot: null });
+		await expect(benched.repository.movePartyPokemon('user-1', 'pokemon-z', 1))
+			.rejects.toBeInstanceOf(PokemonNotInPartyError);
+		await benched.moduleRef.close();
+	});
+
+	it('returns the reordered party and maps move errors to HTTP', async () => {
+		const movePartyPokemon = jest.fn()
+			.mockResolvedValueOnce(undefined)
+			.mockRejectedValueOnce(new InvalidPartySlotError())
+			.mockRejectedValueOnce(new PokemonNotOwnedError());
+		const findParty = jest.fn().mockResolvedValue([{ id: 'pokemon-b', partySlot: 1 }, { id: 'pokemon-a', partySlot: 2 }]);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				MovePartyPokemonUseCase,
+				{ provide: UsersRepository, useValue: { movePartyPokemon, findParty } },
+			],
+		}).compile();
+		const useCase = moduleRef.get(MovePartyPokemonUseCase);
+
+		await expect(useCase.execute('user-1', 'pokemon-a', 2)).resolves.toMatchObject({
+			party: [{ id: 'pokemon-b', partySlot: 1 }, { id: 'pokemon-a', partySlot: 2 }],
+		});
+		await expect(useCase.execute('user-1', 'pokemon-a', 6)).rejects.toBeInstanceOf(BadRequestException);
+		await expect(useCase.execute('user-1', 'pokemon-x', 1)).rejects.toBeInstanceOf(NotFoundException);
 		await moduleRef.close();
 	});
 });

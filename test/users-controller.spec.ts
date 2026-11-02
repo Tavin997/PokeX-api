@@ -1,4 +1,4 @@
-import { ExecutionContext } from '@nestjs/common';
+import { ExecutionContext, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AddPokemonToPartyUseCase } from '../src/modules/users/application/use-cases/add-pokemon-to-party.use-case';
@@ -7,6 +7,7 @@ import { GetUserPartyUseCase } from '../src/modules/users/application/use-cases/
 import { GetUserPokedexUseCase } from '../src/modules/users/application/use-cases/get-user-pokedex.use-case';
 import { GetUserPokemonUseCase } from '../src/modules/users/application/use-cases/get-user-pokemon.use-case';
 import { GetUserProfileUseCase } from '../src/modules/users/application/use-cases/get-user-profile.use-case';
+import { MovePartyPokemonUseCase } from '../src/modules/users/application/use-cases/move-party-pokemon.use-case';
 import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/use-cases/remove-pokemon-from-party.use-case';
 import { JwtAuthGuard } from '../src/shared/guards/jwt-auth.guard';
 import { UsersController } from '../src/modules/users/presentation/controllers/users.controller';
@@ -34,6 +35,7 @@ describe('UsersController party routes', () => {
 				{ provide: GetUserPokedexUseCase, useValue: {} },
 				{ provide: AddPokemonToPartyUseCase, useValue: {} },
 				{ provide: RemovePokemonFromPartyUseCase, useValue: { execute } },
+				{ provide: MovePartyPokemonUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -68,6 +70,58 @@ describe('UsersController party routes', () => {
 				url: '/users/me/capture/25',
 			});
 			expect(directCaptureResponse.statusCode).toBe(404);
+		} finally {
+			await app.close();
+		}
+	});
+
+	it('moves a party member to another slot and validates the slot', async () => {
+		const party = { party: [{ id: 'owned-pokemon-2', partySlot: 1 }, { id: 'owned-pokemon-1', partySlot: 2 }] };
+		const execute = jest.fn().mockResolvedValue(party);
+		const moduleRef = await Test.createTestingModule({
+			controllers: [UsersController],
+			providers: [
+				{ provide: AssignStarterPokemonUseCase, useValue: {} },
+				{ provide: GetUserPokemonUseCase, useValue: {} },
+				{ provide: GetUserPartyUseCase, useValue: {} },
+				{ provide: GetUserProfileUseCase, useValue: {} },
+				{ provide: GetUserPokedexUseCase, useValue: {} },
+				{ provide: AddPokemonToPartyUseCase, useValue: {} },
+				{ provide: RemovePokemonFromPartyUseCase, useValue: {} },
+				{ provide: MovePartyPokemonUseCase, useValue: { execute } },
+			],
+		})
+			.overrideGuard(JwtAuthGuard)
+			.useValue({
+				canActivate: (context: ExecutionContext) => {
+					context.switchToHttp().getRequest().user = { sub: 'user-1' };
+					return true;
+				},
+			})
+			.compile();
+		const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+		app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+		await app.init();
+
+		try {
+			for (const slot of [0, 7, 'first']) {
+				const invalid = await app.inject({
+					method: 'PATCH',
+					url: '/users/me/party/owned-pokemon-1/slot',
+					payload: { slot },
+				});
+				expect(invalid.statusCode).toBe(400);
+			}
+			expect(execute).not.toHaveBeenCalled();
+
+			const response = await app.inject({
+				method: 'PATCH',
+				url: '/users/me/party/owned-pokemon-1/slot',
+				payload: { slot: 2 },
+			});
+			expect(response.statusCode).toBe(200);
+			expect(response.json()).toEqual(party);
+			expect(execute).toHaveBeenCalledWith('user-1', 'owned-pokemon-1', 2);
 		} finally {
 			await app.close();
 		}

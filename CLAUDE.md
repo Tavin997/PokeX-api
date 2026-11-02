@@ -46,7 +46,7 @@ Ligação no módulo: `{ provide: XRepository, useExisting: PrismaXRepository }`
 Módulos:
 
 - **auth** — `POST /api/auth/register`, `POST /api/auth/login` (username ou e-mail). Exporta `JwtModule` para outros módulos.
-- **users** — `/api/users/me` (perfil com XP/nível do treinador e moedas, pokemon, party, pokedex, starter, adicionar/remover da party) e `/api/ranking` (ranking global por pontuação `pokedexCount × 10 + nível × 25`, perfil público e `/:userId/matches` com as últimas 10 partidas online).
+- **users** — `/api/users/me` (perfil com XP/nível do treinador e moedas, pokemon, party, pokedex, starter, adicionar/remover da party e `PATCH party/:id/slot` para trocar posições; reordenar é permitido durante a campanha) e `/api/ranking` (ranking global por pontuação `pokedexCount × 10 + nível × 25`, perfil público e `/:userId/matches` com as últimas 10 partidas online).
 - **pokemon** — `GET /api/pokemon/starters` (Bulbasaur, Charmander, Squirtle).
 - **market** — mercado só entre jogadores (o sistema não vende Pokémon). `/api/market/sales`: o jogador anuncia um Pokémon seu por um preço; na compra as moedas vão do comprador ao vendedor e o Pokémon muda de dono de vez. `/api/market/trades`: troca Pokémon por Pokémon (anúncio oferece um Pokémon e pede uma espécie). Um Pokémon só pode estar em um anúncio aberto, fora da party; o vendedor precisa manter ao menos um Pokémon fora das vendas (senão poderia escolher um inicial de novo); um treinador nunca tem duas vezes a mesma espécie. Operações que movem moedas ou Pokémon travam os usuários com `FOR UPDATE`, em ordem de id quando são dois.
 - **rooms** — o mais complexo. Contém duas coisas:

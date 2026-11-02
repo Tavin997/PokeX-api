@@ -4,6 +4,7 @@ import {
 	Delete,
 	Get,
 	Param,
+	Patch,
 	Post,
 	Req,
 	UseGuards,
@@ -15,8 +16,10 @@ import { RemovePokemonFromPartyUseCase } from '../../application/use-cases/remov
 import { GetUserPokemonUseCase } from '../../application/use-cases/get-user-pokemon.use-case';
 import { GetUserPokedexUseCase } from '../../application/use-cases/get-user-pokedex.use-case';
 import { GetUserProfileUseCase } from '../../application/use-cases/get-user-profile.use-case';
+import { MovePartyPokemonUseCase } from '../../application/use-cases/move-party-pokemon.use-case';
 import { AuthenticatedUser, JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
 import { AssignStarterPokemonDto } from '../dto/assign-starter-pokemon.dto';
+import { MovePartyPokemonDto } from '../dto/move-party-pokemon.dto';
 
 @Controller('users/me')
 export class UsersController {
@@ -28,6 +31,7 @@ export class UsersController {
 		private readonly getUserPokedexUseCase: GetUserPokedexUseCase,
 		private readonly addPokemonToPartyUseCase: AddPokemonToPartyUseCase,
 		private readonly removePokemonFromPartyUseCase: RemovePokemonFromPartyUseCase,
+		private readonly movePartyPokemonUseCase: MovePartyPokemonUseCase,
 	) {}
 
 	@Get()
@@ -70,6 +74,16 @@ export class UsersController {
 		@Param('userPokemonId') userPokemonId: string,
 	) {
 		return this.removePokemonFromPartyUseCase.execute(request.user.sub, userPokemonId);
+	}
+
+	@Patch('party/:userPokemonId/slot')
+	@UseGuards(JwtAuthGuard)
+	movePartyPokemon(
+		@Req() request: { user: AuthenticatedUser },
+		@Param('userPokemonId') userPokemonId: string,
+		@Body() body: MovePartyPokemonDto,
+	) {
+		return this.movePartyPokemonUseCase.execute(request.user.sub, userPokemonId, body.slot);
 	}
 
 	@Post('starter-pokemon')

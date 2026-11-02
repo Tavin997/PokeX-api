@@ -42,6 +42,7 @@ do not need a body.
 | `POST` | `/users/me/starter-pokemon` | Bearer | Choose the one allowed starter |
 | `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
 | `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
+| `PATCH` | `/users/me/party/{userPokemonId}/slot` | Bearer | Move a party member to another slot (swapping with whoever is there) |
 | `GET` | `/game/map/gyms` | Bearer | List the 8 gyms with unlock state and badges |
 | `POST` | `/game/map` | Bearer | Start a gym campaign (body `{ "gym": 1 }`) |
 | `GET` | `/game/map` | Bearer | Retrieve the user's saved map |
@@ -286,13 +287,33 @@ the market (for sale or for trade) cannot join the party (`400`); cancel the
 announcement first.
 
 The party is locked while the user has an active (unexpired) campaign: adding or
-removing party members returns `400` until the campaign is completed,
+removing party members returns `400` (reordering is still allowed) until the
+campaign is completed,
 abandoned, lost, or expires. Pokémon captured during a campaign go to the
 collection and can join the party afterwards.
 
 `DELETE /users/me/party/{userPokemonId}` removes a member from the active party
 without releasing it from the collection. The backend sets `inParty: false`,
 clears `partySlot`, and compacts remaining party slots.
+
+`PATCH /users/me/party/{userPokemonId}/slot` changes a party member's position:
+
+```json
+{ "slot": 1 }
+```
+
+- Slots go from `1` to the party size (slots are always compact, so a party of
+  four uses `1`–`4`). The Pokémon already in the target slot takes the moved
+  Pokémon's old slot, so the two swap places.
+- The response `200` is the whole reordered party, in the same shape as
+  `GET /users/me/party` (`{ "party": [...] }`, ordered by `partySlot`), so the
+  frontend can replace its list directly. Moving a Pokémon to its own slot
+  changes nothing and returns the party as is.
+- Reordering is allowed during an active campaign, since it does not change
+  which Pokémon are in the party.
+- Errors: `400` for a missing or invalid `slot` (not an integer from 1 to 6), a
+  slot beyond the party size, or a Pokémon that is not in the party; `404` for
+  a Pokémon that is not yours.
 
 ### Profile
 

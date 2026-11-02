@@ -3,6 +3,7 @@ import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	CampaignInProgressError,
+	InvalidPartySlotError,
 	PartyFullError,
 	PokemonAlreadyInPartyError,
 	PokemonNotInPartyError,
@@ -353,6 +354,41 @@ export class PrismaUsersRepository implements UsersRepository {
 					partySlot,
 				},
 			});
+		});
+	}
+
+	// Moving onto an occupied slot swaps the two Pokémon. Slots stay unique per user,
+	// so the moved Pokémon leaves its slot before the other one takes it.
+	movePartyPokemon(userId: string, userPokemonId: string, slot: number): Promise<void> {
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			const pokemon = await transaction.userPokemon.findUnique({ where: { id: userPokemonId } });
+			if (!pokemon || pokemon.userId !== userId) {
+				throw new PokemonNotOwnedError();
+			}
+			if (!pokemon.inParty || pokemon.partySlot === null) {
+				throw new PokemonNotInPartyError();
+			}
+			const party = await transaction.userPokemon.findMany({
+				where: { userId, inParty: true },
+				select: { id: true, partySlot: true },
+			});
+			if (slot > party.length) {
+				throw new InvalidPartySlotError();
+			}
+			if (pokemon.partySlot === slot) {
+				return;
+			}
+
+			const occupant = party.find((member) => member.partySlot === slot);
+			await transaction.userPokemon.update({ where: { id: pokemon.id }, data: { partySlot: null } });
+			if (occupant) {
+				await transaction.userPokemon.update({
+					where: { id: occupant.id },
+					data: { partySlot: pokemon.partySlot },
+				});
+			}
+			await transaction.userPokemon.update({ where: { id: pokemon.id }, data: { partySlot: slot } });
 		});
 	}
 

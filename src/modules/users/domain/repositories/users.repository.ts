@@ -92,4 +92,5 @@ export abstract class UsersRepository {
 	>;
 	abstract addPokemonToParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract removePokemonFromParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
+	abstract movePartyPokemon(userId: string, userPokemonId: string, slot: number): Promise<void>;
 }
