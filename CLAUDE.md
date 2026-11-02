@@ -49,7 +49,10 @@ Módulos:
 - **users** — `/api/users/me` (perfil, pokemon, party, pokedex, starter, adicionar/remover da party) e `/api/ranking` (ranking global de treinadores).
 - **pokemon** — `GET /api/pokemon/starters` (Bulbasaur, Charmander, Squirtle).
 - **rooms** — o mais complexo. Contém duas coisas:
-  - Salas online: `/api/rooms` + `RoomsGateway` (namespace Socket.IO `rooms`, token JWT em `handshake.auth.token`, eventos `room:join`, `room:error`…; máx. 2 membros). Batalhas online em `online-battle.use-case.ts` (eventos `battle:*`, desistência em `room:forfeit`); sair da sala em `leave-room.use-case.ts` (`room:leave`, conta como desistência durante a partida; o último a sair apaga a sala): estado em `Room.battleData` com concorrência otimista por `battleVersion`; cada membro recebe sua própria visão via canal `user:<id>`.
+  - Salas online: `/api/rooms` + `RoomsGateway` (namespace Socket.IO `rooms`, token JWT em `handshake.auth.token`; máx. 2 membros; status `WAITING` → `IN_PROGRESS` → `FINISHED`).
+    - Batalha online em `online-battle.use-case.ts` (eventos `battle:select-pokemon`, `battle:move`, `battle:get`). O estado fica em `Room.battleData`, com concorrência otimista por `battleVersion`; cada membro recebe a própria visão (`battle:state`) pelo canal `user:<id>`.
+    - Desistência em `room:forfeit` (`OnlineBattleUseCase.forfeit`, funciona antes da escolha dos Pokémon). Saída em `leave-room.use-case.ts` (`room:leave`): durante a partida conta como desistência, e o último membro a sair apaga a sala.
+    - O gateway valida os payloads com class-validator dentro dos handlers (o `ValidationPipe` global não vale para gateways) e responde erros em `room:error` / `battle:error`.
   - Campanha roguelike single-player: `GameMapController` em `/api/game/map` (criar/obter mapa, entrar em nó, batalha start/turn/capture, complete/abandon/defeat, history, pending). Lógica principal em `roguelike-battle.use-case.ts`, `enter-map-node.use-case.ts` e `generate-roguelike-map.use-case.ts`.
 - **battles** — só `domain/battle-rules.ts`: fórmula de dano, ordem por velocidade, PP e resolução de turno. Campanha e batalha online usam essas funções; mudanças de regra de combate vão aqui.
 - **players** — módulo vazio (placeholder).
@@ -59,10 +62,15 @@ Autenticação HTTP: `@UseGuards(JwtAuthGuard)` (`src/shared/guards/jwt-auth.gua
 
 ## Regras de jogo importantes
 
-- Campanha: um `UserMapProgress` por usuário, expira em 24h (`CAMPAIGN_TTL_MS`); `UserMapProgressCleanupService` apaga expirados a cada 60s. Ao terminar (VICTORY/ABANDONED/DEFEAT) vira `CampaignHistory`.
+- Campanha: um `UserMapProgress` por usuário, expira em 24h (`CAMPAIGN_TTL_MS`). Ao terminar vira `CampaignHistory` com `VICTORY`, `ABANDONED`, `DEFEAT` ou `EXPIRED`; a party é curada em todos os casos.
+- Expiração: `UserMapProgressCleanupService` chama `finishExpired` a cada 60s, que grava `EXPIRED` no histórico, cura a party e apaga o progresso. `createFresh` também registra `EXPIRED` se substituir uma campanha vencida.
+- Iniciar campanha exige party não vazia. Enquanto houver campanha ativa, a party fica travada: adicionar/remover responde 400 (`CampaignInProgressError`).
+- Derrota é garantida pelo servidor: sem Pokémon com HP na party (`isAbleToBattle`, `currentHp` nulo = HP cheio), entrar em nova casa responde 400, e `/defeat` só é aceito nessa situação (`NOT_DEFEATED` caso contrário).
+- Entrar numa casa `BATTLE`/`BOSS` marca a espécie como vista na Pokédex, na mesma transação do avanço.
 - Mapa e batalha ativa ficam em colunas JSON (`mapData`, `activeBattleData`, `partyData`); valide com os type guards `isRoguelikeMap` / `isActiveBattle` ao ler.
 - Tipos de nó: `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, `BOSS` (EVENT/SHOP ainda sem efeito).
-- Batalha não aplica efetividade de tipos. Aleatoriedade via `randomInt` de `node:crypto`.
+- Regras de combate (campanha e online) em `battles/domain/battle-rules.ts`: sem efetividade de tipos nem crítico; aleatoriedade via `randomInt` de `node:crypto`.
+- Batalha online: party copiada com HP cheio no início, não altera o `currentHp` salvo, não dá XP nem captura.
 - Experiência por Pokémon (não há mais XP/nível de treinador): nível = curva cúbica (`pokemon-experience.ts`), XP dividida entre participantes sobreviventes. HP máximo em `pokemon-health.ts`.
 - Captura pós-vitória com 30% de chance (`pendingCapturePokemonId`); exige ter um inicial.
 - Operações multi-tabela usam `prisma.$transaction` nos repositórios.
@@ -89,6 +97,8 @@ Todos em `test/*.spec.ts`, **sem banco**: use cases e controllers são montados 
 
 Produção: Render (Blueprint `render.yaml`, Docker multi-stage) + Supabase Postgres (Session pooler). Detalhes em [DEPLOYMENT.md](DEPLOYMENT.md). Branch `staging` é a de trabalho; PRs vão para `main`.
 
+No frontend, `VITE_API_URL` e `VITE_SOCKET_URL` não podem terminar com `/`: o cliente monta `${VITE_SOCKET_URL}/rooms`, e a barra dupla vira o namespace `//rooms`, recusado com `Invalid namespace`. As variáveis `VITE_*` entram no build, então mudá-las exige novo deploy do frontend.
+
 ## Atenção
 
-O README tem trechos desatualizados (ex.: cita experiência/nível do usuário, que foram removidos, e integração com a PokéAPI). Confie no código e no `schema.prisma`.
+O README tem trechos desatualizados (ex.: exemplos com `experience` no usuário, a rota inexistente `POST /users/me/capture/{pokemonId}` e integração com a PokéAPI). Confie no código, no `schema.prisma` e no `docs/frontend-integration.md`.
