@@ -180,6 +180,13 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			if (result.count === 0) {
 				return false;
 			}
+			if (encounterPokemonId !== null) {
+				await transaction.pokedexEntry.upsert({
+					where: { userId_pokemonId: { userId, pokemonId: encounterPokemonId } },
+					create: { userId, pokemonId: encounterPokemonId, seen: true, caught: false },
+					update: { seen: true },
+				});
+			}
 			if (healParty) {
 				const party = await transaction.userPokemon.findMany({
 					where: { userId, inParty: true },

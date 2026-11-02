@@ -734,7 +734,7 @@ Resposta `200 OK`: lista dos Pokémon cadastrados no banco, ordenada por `pokemo
 ]
 ```
 
-Pokémon sem registro de Pokédex para o usuário aparecem com `seen: false` e `caught: false`. Capturar um Pokémon ou escolher um Pokémon inicial define ambos os campos como `true`.
+Pokémon sem registro de Pokédex para o usuário aparecem com `seen: false` e `caught: false`. Entrar numa casa `BATTLE` ou `BOSS` marca a espécie encontrada como `seen: true`, independentemente do resultado da batalha. Capturar um Pokémon ou escolher um Pokémon inicial define ambos os campos como `true`.
 
 #### Adicionar Pokémon à coleção
 

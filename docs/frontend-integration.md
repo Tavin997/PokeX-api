@@ -187,7 +187,9 @@ The relationship is data-only for now; no evolution trigger is implemented.
 - `GET /users/me/party` returns `{ "party": [...] }`, filtered to party members
   and ordered by `partySlot`.
 - `GET /users/me/pokedex` returns an array of species and `seen`/`caught`
-  booleans. Unseen species have both values `false`.
+  booleans. Unseen species have both values `false`. Entering a `BATTLE` or
+  `BOSS` node marks the encountered species as `seen`, whatever the battle
+  outcome; `caught` only changes on a starter choice or successful capture.
 
 Collection item shape:
 
