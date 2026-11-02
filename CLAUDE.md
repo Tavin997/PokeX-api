@@ -95,7 +95,7 @@ Todos em `test/*.spec.ts`, **sem banco**: use cases e controllers são montados 
 
 ## Deploy
 
-Produção: Render (Blueprint `render.yaml`, Docker multi-stage) + Supabase Postgres (Session pooler). Detalhes em [DEPLOYMENT.md](DEPLOYMENT.md). Branch `staging` é a de trabalho; PRs vão para `main`.
+Produção: Render (Blueprint `render.yaml`, Docker multi-stage) + Supabase Postgres (Session pooler). Detalhes em [DEPLOYMENT.md](DEPLOYMENT.md). Trabalhe e commite direto na branch `main` (a `staging` não é mais usada); não crie branches de feature.
 
 No frontend, `VITE_API_URL` e `VITE_SOCKET_URL` não podem terminar com `/`: o cliente monta `${VITE_SOCKET_URL}/rooms`, e a barra dupla vira o namespace `//rooms`, recusado com `Invalid namespace`. As variáveis `VITE_*` entram no build, então mudá-las exige novo deploy do frontend.
 
