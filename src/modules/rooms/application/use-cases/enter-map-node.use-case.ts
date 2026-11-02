@@ -8,7 +8,11 @@ import {
 import { PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
 import { isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { UserMapRepository } from '../../domain/repositories/user-map.repository';
+import { PokemonRarity } from '@prisma/client';
+import { EncounterNodeType, pickEncounterSpecies } from '../../domain/entities/encounter-rules';
+import { Gym } from '../../domain/entities/gym.entity';
 import {
+	getMapGym,
 	isRoguelikeMap,
 	MapNode,
 	RoguelikeMap,
@@ -27,6 +31,7 @@ interface BattleMoveResponse {
 interface BattlePokemonResponse {
 	id: number;
 	name: string;
+	rarity: PokemonRarity;
 	frontSpriteUrl: string | null;
 	backSpriteUrl: string | null;
 	types: unknown;
@@ -103,8 +108,8 @@ export class EnterMapNodeUseCase {
 			);
 		}
 
-		const encounter = node.type === 'BATTLE' || node.type === 'BOSS'
-			? await this.getRandomEncounter()
+		const encounter = this.isEncounterNode(node.type)
+			? await this.getRandomEncounter(getMapGym(map), node.type)
 			: null;
 
 		const updated = await this.userMapRepository.advanceProgress(
@@ -126,8 +131,16 @@ export class EnterMapNodeUseCase {
 		return map.floors.flatMap((floor) => floor.nodes).find((node) => node.id === nodeId);
 	}
 
-	private async getRandomEncounter(): Promise<BattlePokemonResponse> {
-		const pokemon = await this.pokemonRepository.findRandomBattleEncounter();
+	private isEncounterNode(type: MapNode['type']): type is EncounterNodeType {
+		return type === 'BATTLE' || type === 'EVENT' || type === 'BOSS';
+	}
+
+	private async getRandomEncounter(gym: Gym, nodeType: EncounterNodeType): Promise<BattlePokemonResponse> {
+		const candidates = await this.pokemonRepository.findEncounterCandidates();
+		const pokemonId = pickEncounterSpecies(candidates, gym, nodeType);
+		const pokemon = pokemonId === null
+			? null
+			: await this.pokemonRepository.findBattleEncounterById(pokemonId);
 		if (!pokemon) {
 			throw new InternalServerErrorException('Não há Pokémon disponíveis para criar um encontro');
 		}
@@ -154,6 +167,7 @@ export class EnterMapNodeUseCase {
 		return {
 			id: pokemon.id,
 			name: pokemon.name,
+			rarity: pokemon.rarity,
 			frontSpriteUrl: pokemon.frontSpriteUrl,
 			backSpriteUrl: pokemon.backSpriteUrl,
 			types: pokemon.types,

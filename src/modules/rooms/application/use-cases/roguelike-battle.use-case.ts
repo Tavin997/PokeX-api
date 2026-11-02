@@ -5,7 +5,7 @@ import {
 	InternalServerErrorException,
 	NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { PokemonRarity, Prisma } from '@prisma/client';
 import { randomInt } from 'node:crypto';
 import {
 	BATTLE_MOVE_COUNT,
@@ -18,14 +18,17 @@ import {
 import { PokemonBattleEncounter, PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
 import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
 import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
-import { calculateBattleExperience } from '../../../users/domain/entities/pokemon-experience';
+import { calculateBattleExperience, MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
+import { drawCaptureChance } from '../../../pokemon/domain/entities/pokemon-rarity';
 import {
 	ActiveBattle,
 	BattleStatus,
 	isActiveBattle,
 } from '../../domain/entities/active-battle.entity';
 import { BATTLE_VICTORY_COINS, BOSS_VICTORY_COINS } from '../../domain/entities/match-rewards';
-import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
+import { isRoguelikeMap, MapNodeType } from '../../domain/entities/roguelike-map.entity';
+
+const ENCOUNTER_NODE_TYPES: MapNodeType[] = ['BATTLE', 'EVENT', 'BOSS'];
 import {
 	BattleCaptureResolution,
 	UserMapRepository,
@@ -50,6 +53,7 @@ export interface BattleStateResponse {
 		pokemon: {
 			id: number;
 			name: string;
+			rarity: PokemonRarity;
 			frontSpriteUrl: string | null;
 			backSpriteUrl: string | null;
 			types: unknown;
@@ -86,7 +90,8 @@ export interface BattleTurnResponse {
 export interface BattleCaptureResponse {
 	outcome: 'CAPTURED' | 'FAILED';
 	item: 'POKE_BALL';
-	chance: 30;
+	rarity: PokemonRarity;
+	chance: number;
 	pokemon: { userPokemonId: string; pokemonId: number; level: number } | null;
 	alreadyOwned: boolean;
 }
@@ -110,7 +115,7 @@ export class RoguelikeBattleUseCase {
 		const node = progress.mapData.floors
 			.flatMap((floor) => floor.nodes)
 			.find(({ id }) => id === progress.currentNodeId);
-		if (!node || (node.type !== 'BATTLE' && node.type !== 'BOSS')) {
+		if (!node || !ENCOUNTER_NODE_TYPES.includes(node.type)) {
 			throw new BadRequestException('A casa atual não possui batalha');
 		}
 
@@ -169,7 +174,7 @@ export class RoguelikeBattleUseCase {
 			const floor = progress.mapData.floors.find((item) =>
 				item.nodes.some(({ id }) => id === node.id),
 			);
-			const enemyLevel = floor?.index ?? 1;
+			const enemyLevel = Math.min(MAX_POKEMON_LEVEL, floor?.index ?? 1);
 			const enemyMaxHp = calculateMaxHp(enemyData.stats, enemyLevel);
 			battle = {
 				status: 'ACTIVE',
@@ -328,25 +333,38 @@ export class RoguelikeBattleUseCase {
 		};
 	}
 
+	// The chance is drawn inside the species' rarity window on every attempt.
 	async captureAfterVictory(userId: string): Promise<BattleCaptureResponse> {
-		const captureSucceeded = randomInt(100) < 30;
+		const progress = await this.userMapRepository.findByUserId(userId);
+		const pokemonId = progress?.pendingCapturePokemonId ?? null;
+		if (pokemonId === null) {
+			throw new BadRequestException('Não há captura pendente após uma vitória');
+		}
+		const species = await this.getSpecies(pokemonId);
+		const chance = drawCaptureChance(species.rarity);
 		const resolution = await this.userMapRepository.resolvePendingCapture(
 			userId,
-			captureSucceeded,
+			randomInt(100) < chance,
+			pokemonId,
 		);
 		if (resolution.status === 'NOT_AVAILABLE') {
 			throw new BadRequestException('Não há captura pendente após uma vitória');
 		}
 
-		return this.toCaptureResponse(resolution);
+		return this.toCaptureResponse(resolution, species.rarity, chance);
 	}
 
-	private toCaptureResponse(resolution: Exclude<BattleCaptureResolution, { status: 'NOT_AVAILABLE' }>): BattleCaptureResponse {
+	private toCaptureResponse(
+		resolution: Exclude<BattleCaptureResolution, { status: 'NOT_AVAILABLE' }>,
+		rarity: PokemonRarity,
+		chance: number,
+	): BattleCaptureResponse {
 		if (resolution.status === 'FAILED') {
 			return {
 				outcome: 'FAILED',
 				item: 'POKE_BALL',
-				chance: 30,
+				rarity,
+				chance,
 				pokemon: null,
 				alreadyOwned: false,
 			};
@@ -354,7 +372,8 @@ export class RoguelikeBattleUseCase {
 		return {
 			outcome: 'CAPTURED',
 			item: 'POKE_BALL',
-			chance: 30,
+			rarity,
+			chance,
 			pokemon: {
 				userPokemonId: resolution.pokemon.id,
 				pokemonId: resolution.pokemon.pokemonId,
@@ -410,7 +429,7 @@ export class RoguelikeBattleUseCase {
 		const node = progress.mapData.floors
 			.flatMap(({ nodes }) => nodes)
 			.find(({ id }) => id === progress.currentNodeId);
-		if (!node || (node.type !== 'BATTLE' && node.type !== 'BOSS')) {
+		if (!node || !ENCOUNTER_NODE_TYPES.includes(node.type)) {
 			throw new InternalServerErrorException('A batalha não está vinculada a um encontro válido');
 		}
 
@@ -511,6 +530,7 @@ export class RoguelikeBattleUseCase {
 					? {
 						id: enemyData.id,
 						name: enemyData.name,
+						rarity: enemyData.rarity,
 						frontSpriteUrl: enemyData.frontSpriteUrl,
 						backSpriteUrl: enemyData.backSpriteUrl,
 						types: enemyData.types,

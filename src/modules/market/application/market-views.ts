@@ -28,6 +28,7 @@ import {
 interface SpeciesView {
 	pokemonId: number;
 	name: string;
+	rarity: TradeOfferWithDetails['requestedPokemon']['rarity'];
 	frontSpriteUrl: string | null;
 	backSpriteUrl: string | null;
 	types: unknown;
@@ -61,6 +62,7 @@ function toSpeciesView(species: TradeOfferWithDetails['requestedPokemon']): Spec
 	return {
 		pokemonId: species.id,
 		name: species.name,
+		rarity: species.rarity,
 		frontSpriteUrl: species.frontSpriteUrl,
 		backSpriteUrl: species.backSpriteUrl,
 		types: species.types,

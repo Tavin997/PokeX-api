@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomInt, randomUUID } from 'node:crypto';
+import { Gym, GYMS, minimumBattles } from '../../domain/entities/gym.entity';
 import {
 	MapFloor,
 	MapNode,
@@ -7,49 +8,46 @@ import {
 	RoguelikeMap,
 } from '../../domain/entities/roguelike-map.entity';
 
-const PLAYABLE_FLOORS = 10;
 const MIN_NODES_PER_FLOOR = 2;
 const MAX_NODES_PER_FLOOR = 4;
+const BATTLE_FLOORS_BETWEEN_RESTS = 3;
 
-const NODE_TYPE_WEIGHTS: Array<{ type: Exclude<MapNodeType, 'START' | 'BOSS'>; weight: number }> = [
-	{ type: 'BATTLE', weight: 55 },
-	{ type: 'EVENT', weight: 20 },
-	{ type: 'SHOP', weight: 12 },
-	{ type: 'HEAL', weight: 13 },
+const REST_NODE_WEIGHTS: Array<{ type: Exclude<MapNodeType, 'START' | 'BATTLE' | 'BOSS'>; weight: number }> = [
+	{ type: 'EVENT', weight: 45 },
+	{ type: 'SHOP', weight: 25 },
+	{ type: 'HEAL', weight: 30 },
 ];
 
 @Injectable()
 export class GenerateRoguelikeMapUseCase {
-	execute(): RoguelikeMap {
+	// Battle floors hold only battles, so every path crosses exactly the gym's minimum.
+	// A rest floor (always with a heal option) follows every three battle floors and
+	// comes right before the boss.
+	execute(gym: Gym = GYMS[0]): RoguelikeMap {
 		const startNode: MapNode = {
 			id: 'floor-0-node-0',
 			type: 'START',
 			x: 50,
 			nextNodeIds: [],
 		};
-
 		const floors: MapFloor[] = [{ index: 0, nodes: [startNode] }];
 
-		for (let floorIndex = 1; floorIndex <= PLAYABLE_FLOORS; floorIndex += 1) {
-			const nodeCount = randomInt(MIN_NODES_PER_FLOOR, MAX_NODES_PER_FLOOR + 1);
-			floors.push({
-				index: floorIndex,
-				nodes: Array.from({ length: nodeCount }, (_, nodeIndex) => ({
-					id: `floor-${floorIndex}-node-${nodeIndex}`,
-					type: this.getNodeType(floorIndex, nodeIndex),
-					x: this.getHorizontalPosition(nodeIndex, nodeCount),
-					nextNodeIds: [],
-				})),
-			});
+		const battleFloors = minimumBattles(gym);
+		for (let battleFloor = 1; battleFloor <= battleFloors; battleFloor += 1) {
+			floors.push(this.createFloor(floors.length, 'BATTLE'));
+			const isLastBattleFloor = battleFloor === battleFloors;
+			if (battleFloor % BATTLE_FLOORS_BETWEEN_RESTS === 0 || isLastBattleFloor) {
+				floors.push(this.createFloor(floors.length, 'REST'));
+			}
 		}
 
 		const bossNode: MapNode = {
-			id: `floor-${PLAYABLE_FLOORS + 1}-node-0`,
+			id: `floor-${floors.length}-node-0`,
 			type: 'BOSS',
 			x: 50,
 			nextNodeIds: [],
 		};
-		floors.push({ index: PLAYABLE_FLOORS + 1, nodes: [bossNode] });
+		floors.push({ index: floors.length, nodes: [bossNode] });
 
 		for (let floorIndex = 0; floorIndex < floors.length - 1; floorIndex += 1) {
 			this.connectFloors(floors[floorIndex].nodes, floors[floorIndex + 1].nodes);
@@ -57,17 +55,31 @@ export class GenerateRoguelikeMapUseCase {
 
 		return {
 			mapId: randomUUID(),
+			gym: gym.number,
 			startNodeId: startNode.id,
 			bossNodeId: bossNode.id,
 			floors,
 		};
 	}
 
-	private randomNodeType(): Exclude<MapNodeType, 'START' | 'BOSS'> {
-		const totalWeight = NODE_TYPE_WEIGHTS.reduce((total, entry) => total + entry.weight, 0);
+	private createFloor(index: number, kind: 'BATTLE' | 'REST'): MapFloor {
+		const nodeCount = randomInt(MIN_NODES_PER_FLOOR, MAX_NODES_PER_FLOOR + 1);
+		return {
+			index,
+			nodes: Array.from({ length: nodeCount }, (_, nodeIndex) => ({
+				id: `floor-${index}-node-${nodeIndex}`,
+				type: kind === 'BATTLE' ? 'BATTLE' : nodeIndex === 0 ? 'HEAL' : this.randomRestNodeType(),
+				x: this.getHorizontalPosition(nodeIndex, nodeCount),
+				nextNodeIds: [],
+			})),
+		};
+	}
+
+	private randomRestNodeType(): MapNodeType {
+		const totalWeight = REST_NODE_WEIGHTS.reduce((total, entry) => total + entry.weight, 0);
 		let selection = randomInt(totalWeight);
 
-		for (const entry of NODE_TYPE_WEIGHTS) {
+		for (const entry of REST_NODE_WEIGHTS) {
 			if (selection < entry.weight) {
 				return entry.type;
 			}
@@ -75,25 +87,6 @@ export class GenerateRoguelikeMapUseCase {
 		}
 
 		throw new Error('Não foi possível sortear o tipo da casa do mapa');
-	}
-
-	private getNodeType(floorIndex: number, nodeIndex: number): MapNodeType {
-		if (floorIndex === 1) {
-			return 'BATTLE';
-		}
-
-		if (nodeIndex === 0) {
-			switch (floorIndex) {
-				case 2:
-					return 'EVENT';
-				case 4:
-					return 'SHOP';
-				case 6:
-					return 'HEAL';
-			}
-		}
-
-		return this.randomNodeType();
 	}
 
 	private getHorizontalPosition(nodeIndex: number, nodeCount: number): number {

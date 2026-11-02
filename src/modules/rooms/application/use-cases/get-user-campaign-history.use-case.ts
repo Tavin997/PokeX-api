@@ -5,6 +5,7 @@ import { UserMapRepository } from '../../domain/repositories/user-map.repository
 export interface CampaignHistoryEntry {
 	id: string;
 	mapId: string;
+	gym: number;
 	result: CampaignResult;
 	party: Prisma.JsonValue;
 	startedAt: Date;
@@ -17,9 +18,10 @@ export class GetUserCampaignHistoryUseCase {
 
 	async execute(userId: string): Promise<CampaignHistoryEntry[]> {
 		const history = await this.userMapRepository.findHistory(userId);
-		return history.map(({ id, mapId, result, partyData, startedAt, finishedAt }) => ({
+		return history.map(({ id, mapId, gym, result, partyData, startedAt, finishedAt }) => ({
 			id,
 			mapId,
+			gym,
 			result,
 			party: partyData,
 			startedAt,

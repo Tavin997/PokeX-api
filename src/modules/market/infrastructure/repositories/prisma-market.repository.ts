@@ -43,7 +43,7 @@ export class PrismaMarketRepository implements MarketRepository {
 	findSpecies(pokemonId: number): Promise<MarketSpecies | null> {
 		return this.prisma.pokemon.findUnique({
 			where: { id: pokemonId },
-			select: { id: true, name: true, frontSpriteUrl: true, backSpriteUrl: true, types: true },
+			select: { id: true, name: true, rarity: true, frontSpriteUrl: true, backSpriteUrl: true, types: true },
 		});
 	}
 

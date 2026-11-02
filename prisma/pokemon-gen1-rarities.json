@@ -1,0 +1,908 @@
+[
+  {
+    "pokemonId": 1,
+    "name": "bulbasaur",
+    "baseStatTotal": 318,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 2,
+    "name": "ivysaur",
+    "baseStatTotal": 405,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 3,
+    "name": "venusaur",
+    "baseStatTotal": 525,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 4,
+    "name": "charmander",
+    "baseStatTotal": 309,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 5,
+    "name": "charmeleon",
+    "baseStatTotal": 405,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 6,
+    "name": "charizard",
+    "baseStatTotal": 534,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 7,
+    "name": "squirtle",
+    "baseStatTotal": 314,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 8,
+    "name": "wartortle",
+    "baseStatTotal": 405,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 9,
+    "name": "blastoise",
+    "baseStatTotal": 530,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 10,
+    "name": "caterpie",
+    "baseStatTotal": 195,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 11,
+    "name": "metapod",
+    "baseStatTotal": 205,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 12,
+    "name": "butterfree",
+    "baseStatTotal": 395,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 13,
+    "name": "weedle",
+    "baseStatTotal": 195,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 14,
+    "name": "kakuna",
+    "baseStatTotal": 205,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 15,
+    "name": "beedrill",
+    "baseStatTotal": 395,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 16,
+    "name": "pidgey",
+    "baseStatTotal": 251,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 17,
+    "name": "pidgeotto",
+    "baseStatTotal": 349,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 18,
+    "name": "pidgeot",
+    "baseStatTotal": 479,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 19,
+    "name": "rattata",
+    "baseStatTotal": 253,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 20,
+    "name": "raticate",
+    "baseStatTotal": 413,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 21,
+    "name": "spearow",
+    "baseStatTotal": 262,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 22,
+    "name": "fearow",
+    "baseStatTotal": 442,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 23,
+    "name": "ekans",
+    "baseStatTotal": 288,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 24,
+    "name": "arbok",
+    "baseStatTotal": 448,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 25,
+    "name": "pikachu",
+    "baseStatTotal": 320,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 26,
+    "name": "raichu",
+    "baseStatTotal": 485,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 27,
+    "name": "sandshrew",
+    "baseStatTotal": 300,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 28,
+    "name": "sandslash",
+    "baseStatTotal": 450,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 29,
+    "name": "nidoran-f",
+    "baseStatTotal": 275,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 30,
+    "name": "nidorina",
+    "baseStatTotal": 365,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 31,
+    "name": "nidoqueen",
+    "baseStatTotal": 505,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 32,
+    "name": "nidoran-m",
+    "baseStatTotal": 273,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 33,
+    "name": "nidorino",
+    "baseStatTotal": 365,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 34,
+    "name": "nidoking",
+    "baseStatTotal": 505,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 35,
+    "name": "clefairy",
+    "baseStatTotal": 323,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 36,
+    "name": "clefable",
+    "baseStatTotal": 483,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 37,
+    "name": "vulpix",
+    "baseStatTotal": 299,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 38,
+    "name": "ninetales",
+    "baseStatTotal": 505,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 39,
+    "name": "jigglypuff",
+    "baseStatTotal": 270,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 40,
+    "name": "wigglytuff",
+    "baseStatTotal": 435,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 41,
+    "name": "zubat",
+    "baseStatTotal": 245,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 42,
+    "name": "golbat",
+    "baseStatTotal": 455,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 43,
+    "name": "oddish",
+    "baseStatTotal": 320,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 44,
+    "name": "gloom",
+    "baseStatTotal": 395,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 45,
+    "name": "vileplume",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 46,
+    "name": "paras",
+    "baseStatTotal": 285,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 47,
+    "name": "parasect",
+    "baseStatTotal": 405,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 48,
+    "name": "venonat",
+    "baseStatTotal": 305,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 49,
+    "name": "venomoth",
+    "baseStatTotal": 450,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 50,
+    "name": "diglett",
+    "baseStatTotal": 265,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 51,
+    "name": "dugtrio",
+    "baseStatTotal": 425,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 52,
+    "name": "meowth",
+    "baseStatTotal": 290,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 53,
+    "name": "persian",
+    "baseStatTotal": 440,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 54,
+    "name": "psyduck",
+    "baseStatTotal": 320,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 55,
+    "name": "golduck",
+    "baseStatTotal": 500,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 56,
+    "name": "mankey",
+    "baseStatTotal": 305,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 57,
+    "name": "primeape",
+    "baseStatTotal": 455,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 58,
+    "name": "growlithe",
+    "baseStatTotal": 350,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 59,
+    "name": "arcanine",
+    "baseStatTotal": 555,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 60,
+    "name": "poliwag",
+    "baseStatTotal": 300,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 61,
+    "name": "poliwhirl",
+    "baseStatTotal": 385,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 62,
+    "name": "poliwrath",
+    "baseStatTotal": 510,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 63,
+    "name": "abra",
+    "baseStatTotal": 310,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 64,
+    "name": "kadabra",
+    "baseStatTotal": 400,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 65,
+    "name": "alakazam",
+    "baseStatTotal": 500,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 66,
+    "name": "machop",
+    "baseStatTotal": 305,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 67,
+    "name": "machoke",
+    "baseStatTotal": 405,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 68,
+    "name": "machamp",
+    "baseStatTotal": 505,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 69,
+    "name": "bellsprout",
+    "baseStatTotal": 300,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 70,
+    "name": "weepinbell",
+    "baseStatTotal": 390,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 71,
+    "name": "victreebel",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 72,
+    "name": "tentacool",
+    "baseStatTotal": 335,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 73,
+    "name": "tentacruel",
+    "baseStatTotal": 515,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 74,
+    "name": "geodude",
+    "baseStatTotal": 300,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 75,
+    "name": "graveler",
+    "baseStatTotal": 390,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 76,
+    "name": "golem",
+    "baseStatTotal": 495,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 77,
+    "name": "ponyta",
+    "baseStatTotal": 410,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 78,
+    "name": "rapidash",
+    "baseStatTotal": 500,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 79,
+    "name": "slowpoke",
+    "baseStatTotal": 315,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 80,
+    "name": "slowbro",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 81,
+    "name": "magnemite",
+    "baseStatTotal": 325,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 82,
+    "name": "magneton",
+    "baseStatTotal": 465,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 83,
+    "name": "farfetchd",
+    "baseStatTotal": 377,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 84,
+    "name": "doduo",
+    "baseStatTotal": 310,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 85,
+    "name": "dodrio",
+    "baseStatTotal": 470,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 86,
+    "name": "seel",
+    "baseStatTotal": 325,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 87,
+    "name": "dewgong",
+    "baseStatTotal": 475,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 88,
+    "name": "grimer",
+    "baseStatTotal": 325,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 89,
+    "name": "muk",
+    "baseStatTotal": 500,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 90,
+    "name": "shellder",
+    "baseStatTotal": 305,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 91,
+    "name": "cloyster",
+    "baseStatTotal": 525,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 92,
+    "name": "gastly",
+    "baseStatTotal": 310,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 93,
+    "name": "haunter",
+    "baseStatTotal": 405,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 94,
+    "name": "gengar",
+    "baseStatTotal": 500,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 95,
+    "name": "onix",
+    "baseStatTotal": 385,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 96,
+    "name": "drowzee",
+    "baseStatTotal": 328,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 97,
+    "name": "hypno",
+    "baseStatTotal": 483,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 98,
+    "name": "krabby",
+    "baseStatTotal": 325,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 99,
+    "name": "kingler",
+    "baseStatTotal": 475,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 100,
+    "name": "voltorb",
+    "baseStatTotal": 330,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 101,
+    "name": "electrode",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 102,
+    "name": "exeggcute",
+    "baseStatTotal": 325,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 103,
+    "name": "exeggutor",
+    "baseStatTotal": 530,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 104,
+    "name": "cubone",
+    "baseStatTotal": 320,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 105,
+    "name": "marowak",
+    "baseStatTotal": 425,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 106,
+    "name": "hitmonlee",
+    "baseStatTotal": 455,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 107,
+    "name": "hitmonchan",
+    "baseStatTotal": 455,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 108,
+    "name": "lickitung",
+    "baseStatTotal": 385,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 109,
+    "name": "koffing",
+    "baseStatTotal": 340,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 110,
+    "name": "weezing",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 111,
+    "name": "rhyhorn",
+    "baseStatTotal": 345,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 112,
+    "name": "rhydon",
+    "baseStatTotal": 485,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 113,
+    "name": "chansey",
+    "baseStatTotal": 450,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 114,
+    "name": "tangela",
+    "baseStatTotal": 435,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 115,
+    "name": "kangaskhan",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 116,
+    "name": "horsea",
+    "baseStatTotal": 295,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 117,
+    "name": "seadra",
+    "baseStatTotal": 440,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 118,
+    "name": "goldeen",
+    "baseStatTotal": 320,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 119,
+    "name": "seaking",
+    "baseStatTotal": 450,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 120,
+    "name": "staryu",
+    "baseStatTotal": 340,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 121,
+    "name": "starmie",
+    "baseStatTotal": 520,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 122,
+    "name": "mr-mime",
+    "baseStatTotal": 460,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 123,
+    "name": "scyther",
+    "baseStatTotal": 500,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 124,
+    "name": "jynx",
+    "baseStatTotal": 455,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 125,
+    "name": "electabuzz",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 126,
+    "name": "magmar",
+    "baseStatTotal": 495,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 127,
+    "name": "pinsir",
+    "baseStatTotal": 500,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 128,
+    "name": "tauros",
+    "baseStatTotal": 490,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 129,
+    "name": "magikarp",
+    "baseStatTotal": 200,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 130,
+    "name": "gyarados",
+    "baseStatTotal": 540,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 131,
+    "name": "lapras",
+    "baseStatTotal": 535,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 132,
+    "name": "ditto",
+    "baseStatTotal": 288,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 133,
+    "name": "eevee",
+    "baseStatTotal": 325,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 134,
+    "name": "vaporeon",
+    "baseStatTotal": 525,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 135,
+    "name": "jolteon",
+    "baseStatTotal": 525,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 136,
+    "name": "flareon",
+    "baseStatTotal": 525,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 137,
+    "name": "porygon",
+    "baseStatTotal": 395,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 138,
+    "name": "omanyte",
+    "baseStatTotal": 355,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 139,
+    "name": "omastar",
+    "baseStatTotal": 495,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 140,
+    "name": "kabuto",
+    "baseStatTotal": 355,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 141,
+    "name": "kabutops",
+    "baseStatTotal": 495,
+    "rarity": "SUPER_RARE"
+  },
+  {
+    "pokemonId": 142,
+    "name": "aerodactyl",
+    "baseStatTotal": 515,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 143,
+    "name": "snorlax",
+    "baseStatTotal": 540,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 144,
+    "name": "articuno",
+    "baseStatTotal": 580,
+    "rarity": "LEGENDARY"
+  },
+  {
+    "pokemonId": 145,
+    "name": "zapdos",
+    "baseStatTotal": 580,
+    "rarity": "LEGENDARY"
+  },
+  {
+    "pokemonId": 146,
+    "name": "moltres",
+    "baseStatTotal": 580,
+    "rarity": "LEGENDARY"
+  },
+  {
+    "pokemonId": 147,
+    "name": "dratini",
+    "baseStatTotal": 300,
+    "rarity": "COMMON"
+  },
+  {
+    "pokemonId": 148,
+    "name": "dragonair",
+    "baseStatTotal": 420,
+    "rarity": "RARE"
+  },
+  {
+    "pokemonId": 149,
+    "name": "dragonite",
+    "baseStatTotal": 600,
+    "rarity": "EPIC"
+  },
+  {
+    "pokemonId": 150,
+    "name": "mewtwo",
+    "baseStatTotal": 680,
+    "rarity": "LEGENDARY"
+  },
+  {
+    "pokemonId": 151,
+    "name": "mew",
+    "baseStatTotal": 600,
+    "rarity": "MYTHICAL"
+  }
+]

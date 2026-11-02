@@ -26,6 +26,7 @@ model User {
   matchesLost     OnlineMatch[]     @relation("OnlineMatchLoser")
   saleListings    SaleListing[]     @relation("SaleListingSeller")
   purchases       SaleListing[]     @relation("SaleListingBuyer")
+  gymBadges       GymBadge[]
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
 
@@ -42,6 +43,15 @@ enum TradeOfferStatus {
   OPEN
   COMPLETED
   CANCELLED
+}
+
+enum PokemonRarity {
+  COMMON
+  RARE
+  SUPER_RARE
+  EPIC
+  MYTHICAL
+  LEGENDARY
 }
 
 enum SaleListingStatus {
@@ -95,6 +105,7 @@ model Pokemon {
   id               Int                @id
   name             String
   baseExperience   Int                @default(0) @map("base_experience")
+  rarity           PokemonRarity      @default(COMMON)
   frontSpriteUrl   String?            @map("front_sprite_url")
   backSpriteUrl    String?            @map("back_sprite_url")
   types            Json
@@ -151,6 +162,7 @@ model CampaignHistory {
   id         String         @id @default(uuid())
   userId     String         @map("user_id")
   mapId      String         @map("map_id")
+  gym        Int            @default(1)
   result     CampaignResult
   partyData  Json           @map("party_data")
   startedAt  DateTime       @map("started_at")
@@ -281,4 +293,14 @@ model SaleListing {
   @@index([sellerId, status])
   @@index([userPokemonId, status])
   @@map("sale_listings")
+}
+
+model GymBadge {
+  userId   String   @map("user_id")
+  gym      Int
+  earnedAt DateTime @default(now()) @map("earned_at")
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gym])
+  @@map("gym_badges")
 }

@@ -28,6 +28,7 @@ import {
 const evolutionPokemonSelect = {
 	id: true,
 	name: true,
+	rarity: true,
 	frontSpriteUrl: true,
 	backSpriteUrl: true,
 	types: true,
@@ -242,6 +243,7 @@ export class PrismaUsersRepository implements UsersRepository {
 			select: {
 				id: true,
 				name: true,
+				rarity: true,
 				frontSpriteUrl: true,
 				backSpriteUrl: true,
 				types: true,
@@ -284,6 +286,7 @@ export class PrismaUsersRepository implements UsersRepository {
 			return {
 				pokemonId: pokemon.id,
 				name: pokemon.name,
+				rarity: pokemon.rarity,
 				frontSpriteUrl: pokemon.frontSpriteUrl,
 				backSpriteUrl: pokemon.backSpriteUrl,
 				types: pokemon.types,

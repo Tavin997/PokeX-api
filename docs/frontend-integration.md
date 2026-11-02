@@ -42,7 +42,8 @@ do not need a body.
 | `POST` | `/users/me/starter-pokemon` | Bearer | Choose the one allowed starter |
 | `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
 | `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
-| `POST` | `/game/map` | Bearer | Create or retrieve the user's campaign map |
+| `GET` | `/game/map/gyms` | Bearer | List the 8 gyms with unlock state and badges |
+| `POST` | `/game/map` | Bearer | Start a gym campaign (body `{ "gym": 1 }`) |
 | `GET` | `/game/map` | Bearer | Retrieve the user's saved map |
 | `GET` | `/game/map/progress` | Bearer | Read position, visited nodes, next choices |
 | `POST` | `/game/map/nodes/{nodeId}/enter` | Bearer | Enter a valid next node and get its encounter |
@@ -325,6 +326,86 @@ progress and coins. Password hashes are never returned.
 Campaign state belongs to the authenticated user and is independent of online
 rooms. The server stores the active map and progress for up to 24 hours.
 
+### Gyms
+
+The campaign follows the 8 gyms of Pokémon FireRed. Each campaign is played in
+one gym, and only Pokémon of that gym's type appear in its battles and boss.
+
+| Gym | Leader | City | Type | Badge | Minimum battles |
+|---|---|---|---|---|---|
+| 1 | Brock | Pewter City | `rock` | Boulder | 10 |
+| 2 | Misty | Cerulean City | `water` | Cascade | 20 |
+| 3 | Lt. Surge | Vermilion City | `electric` | Thunder | 30 |
+| 4 | Erika | Celadon City | `grass` | Rainbow | 40 |
+| 5 | Koga | Fuchsia City | `poison` | Soul | 50 |
+| 6 | Sabrina | Saffron City | `psychic` | Marsh | 60 |
+| 7 | Blaine | Cinnabar Island | `fire` | Volcano | 70 |
+| 8 | Giovanni | Viridian City | `ground` | Earth | 80 |
+
+- Gym 1 is always open. Each later gym opens once the previous gym's badge was
+  earned, and a badge is earned by completing that gym's campaign with
+  `POST /game/map/complete`. Cleared gyms can be played again.
+- "Minimum battles" is how many battle nodes every path of that gym's map
+  crosses (other node types not counted).
+- `GET /game/map/gyms` returns the list for the gym selection screen:
+
+```json
+{
+  "gyms": [
+    {
+      "number": 1,
+      "leader": "Brock",
+      "city": "Pewter City",
+      "type": "rock",
+      "badge": "Boulder",
+      "minimumBattles": 10,
+      "unlocked": true,
+      "completed": true,
+      "badgeEarnedAt": "<ISO date>"
+    },
+    {
+      "number": 2,
+      "leader": "Misty",
+      "city": "Cerulean City",
+      "type": "water",
+      "badge": "Cascade",
+      "minimumBattles": 20,
+      "unlocked": true,
+      "completed": false,
+      "badgeEarnedAt": null
+    }
+  ]
+}
+```
+
+### Pokémon rarity
+
+Every species has a `rarity`: `COMMON`, `RARE`, `SUPER_RARE`, `EPIC`,
+`MYTHICAL`, or `LEGENDARY` (in Portuguese: comum, raro, super raro, épico,
+mítico, lendário). It appears wherever species data is returned: collection,
+party, Pokédex, ranking party, encounters, battle state, and market listings
+and offers.
+
+The rarity comes from the species' total base stats: below 350 is common,
+350–449 rare, 450–499 super rare, and 500 or more epic. Articuno, Zapdos,
+Moltres, and Mewtwo are legendary, and Mew is mythical.
+
+| Rarity | Capture chance | Weight in battles | Weight as boss | Appears from |
+|---|---|---|---|---|
+| `COMMON` | 45–60% | 55 | 10 | gym 1 |
+| `RARE` | 30–45% | 28 | 25 | gym 1 |
+| `SUPER_RARE` | 20–30% | 12 | 35 | gym 1 |
+| `EPIC` | 10–20% | 5 | 22 | gym 4 |
+| `MYTHICAL` | 3–7% | boss only | 5 | gym 4 |
+| `LEGENDARY` | 1–5% | boss only | 3 | gym 4 |
+
+- Each encounter first draws a rarity by weight, among the rarities that have
+  species in that gym, then a species of that rarity.
+- Mythical and legendary Pokémon only appear as the boss, but most bosses are
+  not of a high rarity.
+- Since Zapdos is in gym 3 and Articuno has no gym type, neither appears in the
+  campaign today; Mewtwo and Mew can be Sabrina's boss and Moltres Blaine's.
+
 Campaign lifecycle routes (all require the authenticated user's token):
 
 | Method | Route | Response |
@@ -335,9 +416,11 @@ Campaign lifecycle routes (all require the authenticated user's token):
 | `GET` | `/api/game/map/history` | `200`; returns the user's campaign history |
 | `GET` | `/api/game/map/pending` | `200`; indicates whether the user has an active campaign |
 
-1. Call `POST /game/map` to generate and store a new campaign map. Every call
+1. Call `POST /game/map` with `{ "gym": 1 }` (1–8) to generate and store a new
+   campaign map for that gym; without a body it starts gym 1. Every call
    generates a new map and resets any active campaign for that user. The user
-   needs at least one party Pokémon; an empty party returns `400`.
+   needs at least one party Pokémon; an empty party, an invalid gym, or a gym
+   that is still locked returns `400`.
 2. Call `GET /game/map/pending` to check whether the user has an active campaign.
    The response is `{ "hasPendingProgress": true }` or
    `{ "hasPendingProgress": false }`. Expired campaigns are not considered active.
@@ -361,13 +444,14 @@ hours, recorded in history as `EXPIRED`, and the party is restored to maximum
 HP. Starting a new map over an expired campaign that was not yet removed also
 records it as `EXPIRED`.
 
-Campaign coins: each battle won in the campaign gives `10` coins (`30` for the
-final boss), returned as `coinsAwarded` in the turn response, and
+Campaign coins: each battle won in the campaign (battle or event node) gives
+`10` coins (`30` for the final boss), returned as `coinsAwarded` in the turn response, and
 `POST /game/map/complete` adds `100` more. Coins already earned are kept on
 defeat, abandonment, or expiration.
 
-`POST /game/map/complete` marks the active campaign as `VICTORY` and stores it in
-the authenticated user's history. `POST /game/map/abandon` marks it as
+`POST /game/map/complete` marks the active campaign as `VICTORY`, stores it in
+the authenticated user's history, and awards the gym's badge (which unlocks the
+next gym). `POST /game/map/abandon` marks it as
 `ABANDONED`. `POST /game/map/defeat` marks it as `DEFEAT`. These routes return
 `204 No Content`; if there is no active unexpired campaign, they return `404`.
 All three restore the current party to maximum HP. Starting a new map also
@@ -383,6 +467,7 @@ started, and the finish date:
   {
     "id": "<history-uuid>",
     "mapId": "<map-uuid>",
+    "gym": 1,
     "result": "VICTORY",
     "party": [
       {
@@ -399,21 +484,36 @@ started, and the finish date:
 ]
 ```
 
-The generated map contains floors `0` through `11`: start, ten playable floors,
-then the boss. Nodes use types `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, or
-`BOSS`. Use `x` as the horizontal percentage and floor `index` as the vertical
-position. `nextNodeIds` contains the edges to draw and the only legal next
-choices.
+The map has a `gym` field and these floors, from top to bottom:
+
+1. Floor `0`: the `START` node.
+2. Battle floors, with 2–4 `BATTLE` nodes each. A gym has `10 × gym number`
+   battle floors, so every path crosses exactly that many battles.
+3. After every three battle floors, and right before the boss, a rest floor
+   with 2–4 nodes: the first is always `HEAL`, the others are `EVENT`, `SHOP`,
+   or `HEAL`.
+4. The last floor: the `BOSS` node.
+
+Gym 1, for example, has 16 floors: start, 10 battle floors, 4 rest floors, and
+the boss. Use `x` as the horizontal percentage and floor `index` as the
+vertical position. `nextNodeIds` contains the edges to draw and the only legal
+next choices.
 
 Enter a node with `POST /game/map/nodes/{nodeId}/enter`, with no body. The
 first node must be `startNodeId`; subsequent nodes must connect to the current
 node and may not have been visited. Invalid, disconnected, or revisited nodes
 return `400`; a node outside this map returns `404`.
 
-For `BATTLE` and `BOSS`, the response includes an encounter with Pokémon data
-and six moves (`power`, `accuracy`, `pp`, `type`, and `damageClass`). Repeating
-the request for the current node returns the same saved encounter. Other node
-types return `"encounter": null`.
+For `BATTLE`, `EVENT`, and `BOSS`, the response includes an encounter with
+Pokémon data, its `rarity`, and six moves (`power`, `accuracy`, `pp`, `type`,
+and `damageClass`). Repeating the request for the current node returns the same
+saved encounter. Other node types return `"encounter": null`.
+
+- `BATTLE` and `BOSS`: a Pokémon of the gym's type.
+- `EVENT`: a Pokémon of a type no gym covers (Normal, Fighting, Bug, Flying,
+  Dragon, Ice, and similar), such as Pidgey, Eevee, or Snorlax, following the
+  same rarity rules as battles. It is fought and captured like any battle.
+- The wild Pokémon's level is the floor index (capped at 100).
 
 ```json
 {
@@ -425,11 +525,12 @@ types return `"encounter": null`.
     "nextNodeIds": ["floor-2-node-0"]
   },
   "encounter": {
-    "id": 25,
-    "name": "pikachu",
+    "id": 74,
+    "name": "geodude",
+    "rarity": "COMMON",
     "frontSpriteUrl": "<url-or-null>",
     "backSpriteUrl": "<url-or-null>",
-    "types": ["electric"],
+    "types": ["rock", "ground"],
     "stats": [],
     "moves": [
       {
@@ -448,11 +549,11 @@ types return `"encounter": null`.
 
 Entering a `HEAL` node restores all party members' current HP to their
 level-based maximum. Fetch `GET /users/me/party` after entering to refresh HP.
-`EVENT` and `SHOP` nodes currently have no gameplay effect.
+`SHOP` nodes currently have no gameplay effect.
 
 ### Battle turn flow
 
-After entering `BATTLE` or `BOSS`, use the returned encounter and start a
+After entering `BATTLE`, `EVENT`, or `BOSS`, use the returned encounter and start a
 server-authoritative battle with a collection-entry ID that is currently in
 the party:
 
@@ -529,9 +630,23 @@ outcomes return an empty `experienceAwarded` array and `coinsAwarded: 0`. No cap
 After a victory, the response sets `captureAvailable` to `true` and provides
 `capturePokemonId`. The option is also restored by `GET /game/map/progress`, so
 the frontend can offer it after reconnecting. To attempt capture, call
-`POST /game/map/battle/capture` without a body. The attempt has a fixed 30%
-chance using a Poké Ball, does not consume tracked inventory, and resolves only
-once. A successful capture adds the Pokémon to the collection, not the party.
+`POST /game/map/battle/capture` without a body. The chance is drawn at random
+on each attempt, inside the window of the species' rarity (see Pokémon rarity),
+and returned with the result. The attempt uses a Poké Ball, does not consume
+tracked inventory, and resolves only once:
+
+```json
+{
+  "outcome": "CAPTURED",
+  "item": "POKE_BALL",
+  "rarity": "RARE",
+  "chance": 38,
+  "pokemon": { "userPokemonId": "<uuid>", "pokemonId": 95, "level": 6 },
+  "alreadyOwned": false
+}
+```
+
+`outcome` is `CAPTURED` or `FAILED` (then `pokemon` is `null`). A successful capture adds the Pokémon to the collection, not the party.
 The player may decline by proceeding to a next map node; doing so clears the
 pending capture. A failed attempt marks the species as seen; a species not
 previously caught remains uncaught.

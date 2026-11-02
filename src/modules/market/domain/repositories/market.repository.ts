@@ -1,10 +1,11 @@
 import { Pokemon, Prisma, UserPokemon } from '@prisma/client';
 
-export type MarketSpecies = Pick<Pokemon, 'id' | 'name' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types'>;
+export type MarketSpecies = Pick<Pokemon, 'id' | 'name' | 'rarity' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types'>;
 
 const speciesSelect = {
 	id: true,
 	name: true,
+	rarity: true,
 	frontSpriteUrl: true,
 	backSpriteUrl: true,
 	types: true,

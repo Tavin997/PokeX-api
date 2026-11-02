@@ -1,3 +1,5 @@
+import { findGym, Gym, GYMS } from './gym.entity';
+
 export type MapNodeType = 'START' | 'BATTLE' | 'EVENT' | 'SHOP' | 'HEAL' | 'BOSS';
 
 export interface MapNode {
@@ -14,6 +16,8 @@ export interface MapFloor {
 
 export interface RoguelikeMap {
 	mapId: string;
+	// Maps saved before gyms existed have no gym and play as gym 1.
+	gym?: number;
 	startNodeId: string;
 	bossNodeId: string;
 	floors: MapFloor[];
@@ -29,6 +33,7 @@ export function isRoguelikeMap(value: unknown): value is RoguelikeMap {
 		typeof candidate.mapId !== 'string' ||
 		typeof candidate.startNodeId !== 'string' ||
 		typeof candidate.bossNodeId !== 'string' ||
+		(candidate.gym !== undefined && typeof candidate.gym !== 'number') ||
 		!Array.isArray(candidate.floors)
 	) {
 		return false;
@@ -61,4 +66,8 @@ export function isRoguelikeMap(value: unknown): value is RoguelikeMap {
 			);
 		});
 	});
+}
+
+export function getMapGym(map: RoguelikeMap): Gym {
+	return findGym(map.gym ?? 1) ?? GYMS[0];
 }

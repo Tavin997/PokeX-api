@@ -2,9 +2,11 @@ const { PrismaClient } = require('@prisma/client');
 const { loadPokemonSeedData } = require('./pokemon-seed-data.js');
 const { loadPokemonEvolutionLinks } = require('./pokemon-evolution-data.js');
 const pokemonMoveSelections = require('./pokemon-gen1-selected-moves.json');
+const pokemonRarities = require('./pokemon-gen1-rarities.json');
 
 const prisma = new PrismaClient();
 const FIRST_GENERATION_SIZE = 151;
+const RARITIES = ['COMMON', 'RARE', 'SUPER_RARE', 'EPIC', 'MYTHICAL', 'LEGENDARY'];
 
 async function seed() {
 	const seedData = loadPokemonSeedData();
@@ -15,6 +17,13 @@ async function seed() {
 
 	if (selectionsByPokemonId.size !== FIRST_GENERATION_SIZE) {
 		throw new Error(`Esperadas seleções de movimentos para ${FIRST_GENERATION_SIZE} Pokémon`);
+	}
+	const rarityByPokemonId = new Map(pokemonRarities.map(({ pokemonId, rarity }) => [pokemonId, rarity]));
+	if (
+		rarityByPokemonId.size !== FIRST_GENERATION_SIZE ||
+		[...rarityByPokemonId.values()].some((rarity) => !RARITIES.includes(rarity))
+	) {
+		throw new Error(`Esperada uma raridade válida para cada um dos ${FIRST_GENERATION_SIZE} Pokémon`);
 	}
 
 	const pokemonIds = seedData.pokemon
@@ -31,7 +40,7 @@ async function seed() {
 		prisma.pokemon.count({ where: { id: { in: pokemonIds } } }),
 		prisma.pokemon.findMany({
 			where: { id: { in: pokemonIds } },
-			select: { id: true, baseExperience: true },
+			select: { id: true, baseExperience: true, rarity: true },
 		}),
 		prisma.pokemonMove.count({ where: { pokemonId: { in: pokemonIds } } }),
 		prisma.pokemonEvolution.findMany({
@@ -41,10 +50,10 @@ async function seed() {
 	]);
 	const expectedBaseExperiences = seedData.pokemon
 		.slice(0, FIRST_GENERATION_SIZE)
-		.map(({ id, baseExperience }) => `${id}:${baseExperience}`)
+		.map(({ id, baseExperience }) => `${id}:${baseExperience}:${rarityByPokemonId.get(id)}`)
 		.sort();
 	const actualBaseExperiences = existingBaseExperiences
-		.map(({ id, baseExperience }) => `${id}:${baseExperience}`)
+		.map(({ id, baseExperience, rarity }) => `${id}:${baseExperience}:${rarity}`)
 		.sort();
 	const expectedEvolutionKeys = evolutionLinks
 		.map(({ fromPokemonId, toPokemonId }) => `${fromPokemonId}:${toPokemonId}`)
@@ -75,6 +84,7 @@ async function seed() {
 				id: pokemon.id,
 				name: pokemon.name,
 				baseExperience: pokemon.baseExperience,
+				rarity: rarityByPokemonId.get(pokemon.id),
 				frontSpriteUrl: pokemon.frontSpriteUrl,
 				backSpriteUrl: pokemon.backSpriteUrl,
 				types: pokemon.types,
@@ -83,6 +93,7 @@ async function seed() {
 			update: {
 				name: pokemon.name,
 				baseExperience: pokemon.baseExperience,
+				rarity: rarityByPokemonId.get(pokemon.id),
 				frontSpriteUrl: pokemon.frontSpriteUrl,
 				backSpriteUrl: pokemon.backSpriteUrl,
 				types: pokemon.types,

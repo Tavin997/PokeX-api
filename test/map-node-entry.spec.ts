@@ -8,6 +8,7 @@ import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user
 const encounterPokemon = {
 	id: 25,
 	name: 'pikachu',
+	rarity: 'COMMON',
 	frontSpriteUrl: 'front.png',
 	backSpriteUrl: 'back.png',
 	types: ['electric'],
@@ -48,7 +49,11 @@ describe('entering roguelike map nodes', () => {
 			findParty: jest.fn().mockResolvedValue(party),
 		};
 		const pokemonRepository = {
-			findRandomBattleEncounter: jest.fn().mockResolvedValue(encounterPokemon),
+			findEncounterCandidates: jest.fn().mockResolvedValue([
+				{ id: 25, types: ['rock'], rarity: 'COMMON' },
+				{ id: 150, types: ['rock'], rarity: 'LEGENDARY' },
+				{ id: 74, types: ['ground'], rarity: 'COMMON' },
+			]),
 			findBattleEncounterById: jest.fn().mockResolvedValue(encounterPokemon),
 		};
 
@@ -97,9 +102,11 @@ describe('entering roguelike map nodes', () => {
 		const result = await context.useCase.execute('user-1', battleNode.id);
 
 		expect(result.node).toEqual(battleNode);
+		expect(context.pokemonRepository.findBattleEncounterById).toHaveBeenCalledWith(25);
 		expect(result.encounter).toMatchObject({
 			id: 25,
 			name: 'pikachu',
+			rarity: 'COMMON',
 			frontSpriteUrl: 'front.png',
 			backSpriteUrl: 'back.png',
 			types: ['electric'],
@@ -141,7 +148,7 @@ describe('entering roguelike map nodes', () => {
 		await expect(
 			context.useCase.execute('user-1', disconnectedNode.id),
 		).rejects.toBeInstanceOf(BadRequestException);
-		expect(context.pokemonRepository.findRandomBattleEncounter).not.toHaveBeenCalled();
+		expect(context.pokemonRepository.findEncounterCandidates).not.toHaveBeenCalled();
 		expect(context.userMapRepository.advanceProgress).not.toHaveBeenCalled();
 		await context.close();
 	});
@@ -156,7 +163,7 @@ describe('entering roguelike map nodes', () => {
 		const result = await context.useCase.execute('user-1', battleNode.id);
 
 		expect(result.encounter?.id).toBe(encounterPokemon.id);
-		expect(context.pokemonRepository.findRandomBattleEncounter).not.toHaveBeenCalled();
+		expect(context.pokemonRepository.findEncounterCandidates).not.toHaveBeenCalled();
 		expect(context.pokemonRepository.findBattleEncounterById).toHaveBeenCalledWith(
 			encounterPokemon.id,
 		);
@@ -177,7 +184,7 @@ describe('entering roguelike map nodes', () => {
 			context.useCase.execute('user-1', battleNode.id),
 		).rejects.toBeInstanceOf(BadRequestException);
 		expect(context.userMapRepository.findParty).toHaveBeenCalledWith('user-1');
-		expect(context.pokemonRepository.findRandomBattleEncounter).not.toHaveBeenCalled();
+		expect(context.pokemonRepository.findEncounterCandidates).not.toHaveBeenCalled();
 		expect(context.userMapRepository.advanceProgress).not.toHaveBeenCalled();
 		await context.close();
 	});

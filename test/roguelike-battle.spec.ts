@@ -58,7 +58,26 @@ function createPlayer(currentHp = 12) {
 }
 
 describe('roguelike server-authoritative battles', () => {
-	it('uses a 30% Poké Ball chance to resolve a pending capture after victory', async () => {
+	function createCaptureUseCase(resolvePendingCapture: jest.Mock, rarity: string, pendingCapturePokemonId: number | null = 25) {
+		return Test.createTestingModule({
+			providers: [
+				RoguelikeBattleUseCase,
+				{
+					provide: UserMapRepository,
+					useValue: {
+						resolvePendingCapture,
+						findByUserId: jest.fn().mockResolvedValue({ pendingCapturePokemonId }),
+					},
+				},
+				{
+					provide: PokemonRepository,
+					useValue: { findBattleEncounterById: jest.fn().mockResolvedValue({ id: 25, rarity }) },
+				},
+			],
+		}).compile();
+	}
+
+	it('draws the capture chance inside the rarity window of the defeated species', async () => {
 		const pokemon = {
 			id: 'captured-pokemon',
 			pokemonId: 25,
@@ -69,48 +88,43 @@ describe('roguelike server-authoritative battles', () => {
 			pokemon,
 			alreadyOwned: false,
 		});
-		const userMapRepository = { resolvePendingCapture };
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				RoguelikeBattleUseCase,
-				{ provide: UserMapRepository, useValue: userMapRepository },
-				{ provide: PokemonRepository, useValue: {} },
-			],
-		}).compile();
+		const moduleRef = await createCaptureUseCase(resolvePendingCapture, 'COMMON');
 
-		await expect(
-			moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1'),
-		).resolves.toEqual({
+		const response = await moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1');
+
+		expect(response).toEqual({
 			outcome: 'CAPTURED',
 			item: 'POKE_BALL',
-			chance: 30,
+			rarity: 'COMMON',
+			chance: expect.any(Number),
 			pokemon: { userPokemonId: 'captured-pokemon', pokemonId: 25, level: 3 },
 			alreadyOwned: false,
 		});
-		expect(resolvePendingCapture).toHaveBeenCalledWith('user-1', expect.any(Boolean));
+		expect(response.chance).toBeGreaterThanOrEqual(45);
+		expect(response.chance).toBeLessThanOrEqual(60);
+		expect(resolvePendingCapture).toHaveBeenCalledWith('user-1', expect.any(Boolean), 25);
 		await moduleRef.close();
 	});
 
-	it('consumes one failed capture attempt without adding a Pokémon', async () => {
+	it('uses the narrow legendary window and reports a failed attempt', async () => {
 		const resolvePendingCapture = jest.fn().mockResolvedValue({ status: 'FAILED' });
-		const userMapRepository = { resolvePendingCapture };
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				RoguelikeBattleUseCase,
-				{ provide: UserMapRepository, useValue: userMapRepository },
-				{ provide: PokemonRepository, useValue: {} },
-			],
-		}).compile();
+		const moduleRef = await createCaptureUseCase(resolvePendingCapture, 'LEGENDARY');
 
-		await expect(
-			moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1'),
-		).resolves.toMatchObject({
-			outcome: 'FAILED',
-			item: 'POKE_BALL',
-			chance: 30,
-			pokemon: null,
-		});
-		expect(resolvePendingCapture).toHaveBeenCalledWith('user-1', expect.any(Boolean));
+		const response = await moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1');
+
+		expect(response).toMatchObject({ outcome: 'FAILED', rarity: 'LEGENDARY', pokemon: null });
+		expect(response.chance).toBeGreaterThanOrEqual(1);
+		expect(response.chance).toBeLessThanOrEqual(5);
+		await moduleRef.close();
+	});
+
+	it('refuses a capture when no victory left one pending', async () => {
+		const resolvePendingCapture = jest.fn();
+		const moduleRef = await createCaptureUseCase(resolvePendingCapture, 'COMMON', null);
+
+		await expect(moduleRef.get(RoguelikeBattleUseCase).captureAfterVictory('user-1'))
+			.rejects.toBeInstanceOf(BadRequestException);
+		expect(resolvePendingCapture).not.toHaveBeenCalled();
 		await moduleRef.close();
 	});
 

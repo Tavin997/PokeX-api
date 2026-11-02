@@ -7,6 +7,7 @@ import { CompleteUserMapUseCase } from '../src/modules/rooms/application/use-cas
 import { DefeatUserMapUseCase } from '../src/modules/rooms/application/use-cases/defeat-user-map.use-case';
 import { CreateUserMapUseCase } from '../src/modules/rooms/application/use-cases/create-user-map.use-case';
 import { GenerateRoguelikeMapUseCase } from '../src/modules/rooms/application/use-cases/generate-roguelike-map.use-case';
+import { ListGymsUseCase } from '../src/modules/rooms/application/use-cases/list-gyms.use-case';
 import { PrismaUserMapRepository } from '../src/modules/rooms/infrastructure/repositories/prisma-user-map.repository';
 import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user-map.repository';
 
@@ -119,6 +120,67 @@ describe('campaign map lifecycle', () => {
 		await expect(
 			moduleRef.get(DefeatUserMapUseCase).execute('user-1'),
 		).rejects.toBeInstanceOf(BadRequestException);
+		await moduleRef.close();
+	});
+
+	it('only opens a gym after the previous gym badge was earned', async () => {
+		const createFresh = jest.fn().mockResolvedValue({});
+		const generator = new GenerateRoguelikeMapUseCase();
+		const findBadges = jest.fn()
+			.mockResolvedValueOnce([])
+			.mockResolvedValueOnce([{ gym: 1, earnedAt: new Date() }]);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				CreateUserMapUseCase,
+				{ provide: GenerateRoguelikeMapUseCase, useValue: generator },
+				{
+					provide: UserMapRepository,
+					useValue: {
+						createFresh,
+						findBadges,
+						findParty: jest.fn().mockResolvedValue([{ id: 'party-pokemon' }]),
+						restorePartyHealth: jest.fn().mockResolvedValue(undefined),
+					},
+				},
+			],
+		}).compile();
+		const useCase = moduleRef.get(CreateUserMapUseCase);
+
+		await expect(useCase.execute('user-1', 2)).rejects.toThrow('Vença o ginásio de Brock antes de desafiar Misty');
+		expect(createFresh).not.toHaveBeenCalled();
+		await expect(useCase.execute('user-1', 2)).resolves.toMatchObject({ gym: 2 });
+		await expect(useCase.execute('user-1', 9)).rejects.toBeInstanceOf(BadRequestException);
+		await moduleRef.close();
+	});
+
+	it('lists the gyms with their unlock state and badges', async () => {
+		const earnedAt = new Date('2026-11-02T10:00:00.000Z');
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				ListGymsUseCase,
+				{
+					provide: UserMapRepository,
+					useValue: { findBadges: jest.fn().mockResolvedValue([{ gym: 1, earnedAt }]) },
+				},
+			],
+		}).compile();
+
+		const { gyms } = await moduleRef.get(ListGymsUseCase).execute('user-1');
+
+		expect(gyms).toHaveLength(8);
+		expect(gyms[0]).toMatchObject({
+			number: 1,
+			leader: 'Brock',
+			type: 'rock',
+			badge: 'Boulder',
+			minimumBattles: 10,
+			unlocked: true,
+			completed: true,
+			badgeEarnedAt: earnedAt,
+		});
+		expect(gyms[1]).toMatchObject({ leader: 'Misty', minimumBattles: 20, unlocked: true, completed: false });
+		expect(gyms[2]).toMatchObject({ leader: 'Lt. Surge', unlocked: false });
+		expect(gyms[7]).toMatchObject({ leader: 'Giovanni', type: 'ground', minimumBattles: 80 });
 		await moduleRef.close();
 	});
 
@@ -343,6 +405,7 @@ describe('campaign map lifecycle', () => {
 			data: {
 				userId: 'user-1',
 				mapId: 'expired-map',
+				gym: 1,
 				result: 'EXPIRED',
 				partyData: expired.partyData,
 				startedAt: expired.createdAt,
@@ -541,6 +604,7 @@ describe('campaign map lifecycle', () => {
 			},
 			campaignHistory: { create },
 			user: { update: jest.fn().mockResolvedValue({}) },
+			gymBadge: { upsert: jest.fn().mockResolvedValue({}) },
 			userPokemon: {
 				findMany: jest.fn().mockResolvedValue([
 					{
@@ -575,6 +639,7 @@ describe('campaign map lifecycle', () => {
 			data: {
 				userId: 'user-1',
 				mapId: 'map-1',
+				gym: 1,
 				result: 'VICTORY',
 				partyData: party,
 				startedAt: expect.any(Date),
@@ -589,6 +654,11 @@ describe('campaign map lifecycle', () => {
 		expect(transaction.user.update).toHaveBeenCalledWith({
 			where: { id: 'user-1' },
 			data: { coins: { increment: 100 } },
+		});
+		expect(transaction.gymBadge.upsert).toHaveBeenCalledWith({
+			where: { userId_gym: { userId: 'user-1', gym: 1 } },
+			create: { userId: 'user-1', gym: 1 },
+			update: {},
 		});
 		await moduleRef.close();
 	});

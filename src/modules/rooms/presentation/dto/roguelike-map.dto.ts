@@ -1,7 +1,11 @@
+import { PokemonRarity } from '@prisma/client';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import { MapFloor, MapNode } from '../../domain/entities/roguelike-map.entity';
 
 export class RoguelikeMapDto {
 	mapId!: string;
+	gym?: number;
 	startNodeId!: string;
 	bossNodeId!: string;
 	floors!: MapFloor[];
@@ -20,6 +24,7 @@ export class EncounterMoveDto {
 export class BattlePokemonDto {
 	id!: number;
 	name!: string;
+	rarity!: PokemonRarity;
 	frontSpriteUrl!: string | null;
 	backSpriteUrl!: string | null;
 	types!: unknown;
@@ -40,4 +45,13 @@ export class MapProgressDto {
 	availableNodeIds!: string[];
 	captureAvailable!: boolean;
 	capturePokemonId!: number | null;
+}
+
+export class CreateMapDto {
+	@IsOptional()
+	@Type(() => Number)
+	@IsInt()
+	@Min(1)
+	@Max(8)
+	gym?: number;
 }

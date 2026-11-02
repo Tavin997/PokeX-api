@@ -12,6 +12,7 @@ import { GetUserCampaignHistoryUseCase } from '../src/modules/rooms/application/
 import { GetUserMapUseCase } from '../src/modules/rooms/application/use-cases/get-user-map.use-case';
 import { RoguelikeBattleUseCase } from '../src/modules/rooms/application/use-cases/roguelike-battle.use-case';
 import { GameMapController } from '../src/modules/rooms/presentation/controllers/game-map.controller';
+import { ListGymsUseCase } from '../src/modules/rooms/application/use-cases/list-gyms.use-case';
 import { JwtAuthGuard } from '../src/shared/guards/jwt-auth.guard';
 
 describe('GameMapController campaign completion', () => {
@@ -30,6 +31,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: GetMapProgressUseCase, useValue: {} },
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
+				{ provide: ListGymsUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -73,6 +75,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: GetMapProgressUseCase, useValue: {} },
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
+				{ provide: ListGymsUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -116,6 +119,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: GetMapProgressUseCase, useValue: {} },
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
+				{ provide: ListGymsUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -167,6 +171,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: GetMapProgressUseCase, useValue: {} },
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
+				{ provide: ListGymsUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -212,6 +217,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: GetMapProgressUseCase, useValue: {} },
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
+				{ provide: ListGymsUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)

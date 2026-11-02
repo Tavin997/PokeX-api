@@ -1,4 +1,4 @@
-const MAX_POKEMON_LEVEL = 100;
+export const MAX_POKEMON_LEVEL = 100;
 
 export function calculateLevelFromExperience(experience: number): number {
 	let level = 1;

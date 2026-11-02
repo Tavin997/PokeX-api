@@ -20,6 +20,7 @@ import {
 	PendingCampaignResponse,
 } from '../../application/use-cases/has-pending-campaign.use-case';
 import { GetUserMapUseCase } from '../../application/use-cases/get-user-map.use-case';
+import { GymStatus, ListGymsUseCase } from '../../application/use-cases/list-gyms.use-case';
 import { GetUserCampaignHistoryUseCase } from '../../application/use-cases/get-user-campaign-history.use-case';
 import { CampaignHistoryEntry } from '../../application/use-cases/get-user-campaign-history.use-case';
 import {
@@ -30,6 +31,7 @@ import {
 } from '../../application/use-cases/roguelike-battle.use-case';
 import { BattleTurnDto, StartBattleDto } from '../dto/battle.dto';
 import {
+	CreateMapDto,
 	EnterMapNodeResponseDto,
 	MapProgressDto,
 	RoguelikeMapDto,
@@ -50,14 +52,21 @@ export class GameMapController {
 		private readonly getMapProgressUseCase: GetMapProgressUseCase,
 		private readonly enterMapNodeUseCase: EnterMapNodeUseCase,
 		private readonly roguelikeBattleUseCase: RoguelikeBattleUseCase,
+		private readonly listGymsUseCase: ListGymsUseCase,
 	) {}
 
 	@Post()
 	async createMap(
 		@Req() request: { user: AuthenticatedUser },
+		@Body() body: CreateMapDto,
 	): Promise<RoguelikeMapDto> {
-		const map = await this.createUserMapUseCase.execute(request.user.sub);
+		const map = await this.createUserMapUseCase.execute(request.user.sub, body?.gym ?? 1);
 		return Object.assign(new RoguelikeMapDto(), map);
+	}
+
+	@Get('gyms')
+	listGyms(@Req() request: { user: AuthenticatedUser }): Promise<{ gyms: GymStatus[] }> {
+		return this.listGymsUseCase.execute(request.user.sub);
 	}
 
 	@Post('complete')

@@ -94,4 +94,15 @@ describe('pokemon seed dataset', () => {
       }
     }
   });
+
+  it('should give every first-generation species one valid rarity, with fixed legendaries and Mew', () => {
+    const rarities = require('../prisma/pokemon-gen1-rarities.json') as Array<{ pokemonId: number; rarity: string }>;
+    const valid = ['COMMON', 'RARE', 'SUPER_RARE', 'EPIC', 'MYTHICAL', 'LEGENDARY'];
+
+    expect(new Set(rarities.map(({ pokemonId }) => pokemonId)).size).toBe(151);
+    expect(rarities.every(({ rarity }) => valid.includes(rarity))).toBe(true);
+    expect(rarities.filter(({ rarity }) => rarity === 'LEGENDARY').map(({ pokemonId }) => pokemonId).sort())
+      .toEqual([144, 145, 146, 150]);
+    expect(rarities.filter(({ rarity }) => rarity === 'MYTHICAL').map(({ pokemonId }) => pokemonId)).toEqual([151]);
+  });
 });

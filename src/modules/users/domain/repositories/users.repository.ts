@@ -8,6 +8,7 @@ type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
 					select: {
 						id: true;
 						name: true;
+						rarity: true;
 						frontSpriteUrl: true;
 						backSpriteUrl: true;
 						types: true;
@@ -20,7 +21,7 @@ type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
 }>;
 type PokemonEvolutionSummary = Pick<
 	Pokemon,
-	'id' | 'name' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types' | 'stats'
+	'id' | 'name' | 'rarity' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types' | 'stats'
 >;
 type PokemonWithEvolutions = Omit<PokemonWithEvolutionRelations, 'evolutionsFrom'> & {
 	evolutions: PokemonEvolutionSummary[];
@@ -79,6 +80,7 @@ export abstract class UsersRepository {
 		Array<{
 			pokemonId: number;
 			name: string;
+			rarity: Pokemon['rarity'];
 			frontSpriteUrl: string | null;
 			backSpriteUrl: string | null;
 			types: unknown;

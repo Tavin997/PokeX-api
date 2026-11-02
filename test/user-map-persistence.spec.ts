@@ -194,7 +194,7 @@ describe('pending battle capture persistence', () => {
 		}).compile();
 
 		await expect(
-			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true),
+			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true, 25),
 		).resolves.toEqual({
 			status: 'CAPTURED',
 			pokemon: createdPokemon,
@@ -261,10 +261,10 @@ describe('pending battle capture persistence', () => {
 		}).compile();
 
 		await expect(
-			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', false),
+			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', false, 25),
 		).resolves.toEqual({ status: 'FAILED' });
 		await expect(
-			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true),
+			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true, 25),
 		).resolves.toEqual({ status: 'NOT_AVAILABLE' });
 		expect(transaction.pokedexEntry.upsert).toHaveBeenCalledWith({
 			where: { userId_pokemonId: { userId: 'user-1', pokemonId: 25 } },

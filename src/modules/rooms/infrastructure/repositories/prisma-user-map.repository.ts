@@ -8,7 +8,7 @@ import {
 	UserPokemonWithPokemon,
 } from '../../../users/domain/repositories/users.repository';
 import { CAMPAIGN_VICTORY_COINS } from '../../domain/entities/match-rewards';
-import { isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
+import { getMapGym, isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
 	BattleCaptureResolution,
 	CampaignFinishResult,
@@ -108,10 +108,24 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					where: { id: userId },
 					data: { coins: { increment: CAMPAIGN_VICTORY_COINS } },
 				});
+				const gym = this.getStoredGym(progress.mapData);
+				await transaction.gymBadge.upsert({
+					where: { userId_gym: { userId, gym } },
+					create: { userId, gym },
+					update: {},
+				});
 			}
 			await this.healParty(transaction, userId);
 			await transaction.userMapProgress.delete({ where: { userId } });
 			return 'FINISHED';
+		});
+	}
+
+	findBadges(userId: string): Promise<Array<{ gym: number; earnedAt: Date }>> {
+		return this.prisma.gymBadge.findMany({
+			where: { userId },
+			select: { gym: true, earnedAt: true },
+			orderBy: { gym: 'asc' },
 		});
 	}
 
@@ -383,6 +397,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 	async resolvePendingCapture(
 		userId: string,
 		captureSucceeded: boolean,
+		expectedPokemonId: number,
 	): Promise<BattleCaptureResolution> {
 		return this.prisma.$transaction(async (transaction) => {
 			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
@@ -393,7 +408,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			if (
 				!progress ||
 				progress.expiresAt <= new Date() ||
-				progress.pendingCapturePokemonId === null
+				progress.pendingCapturePokemonId !== expectedPokemonId
 			) {
 				return { status: 'NOT_AVAILABLE' };
 			}
@@ -476,12 +491,18 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			data: {
 				userId,
 				mapId: this.getMapId(progress.mapData),
+				gym: this.getStoredGym(progress.mapData),
 				result,
 				partyData: this.toInputJson(progress.partyData),
 				startedAt: progress.createdAt,
 				finishedAt,
 			},
 		});
+	}
+
+	// Maps saved before gyms existed play as gym 1.
+	private getStoredGym(mapData: Prisma.JsonValue): number {
+		return isRoguelikeMap(mapData) ? getMapGym(mapData).number : 1;
 	}
 
 	private hasExpectedTurn(value: Prisma.JsonValue | null, expectedTurn: number): boolean {

@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { EncounterCandidate } from '../../../rooms/domain/entities/encounter-rules';
 
 export const STARTER_POKEMON_IDS = [1, 4, 7] as const;
 
@@ -30,7 +31,7 @@ export abstract class PokemonRepository {
 
 	abstract findStarters(): Promise<BasicPokemon[]>;
 
-	abstract findRandomBattleEncounter(): Promise<PokemonBattleEncounter | null>;
+	abstract findEncounterCandidates(): Promise<EncounterCandidate[]>;
 
 	abstract findBattleEncounterById(id: number): Promise<PokemonBattleEncounter | null>;
 }

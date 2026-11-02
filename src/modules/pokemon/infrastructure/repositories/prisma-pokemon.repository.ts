@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
+import { EncounterCandidate } from '../../../rooms/domain/entities/encounter-rules';
 import {
 	BasicPokemon,
 	PokemonBattleEncounter,
@@ -61,18 +61,11 @@ export class PrismaPokemonRepository implements PokemonRepository {
 		return pokemon.map(mapPokemonWithEvolutions);
 	}
 
-	async findRandomBattleEncounter(): Promise<PokemonBattleEncounter | null> {
-		const pokemonIds = await this.prisma.pokemon.findMany({
-			select: { id: true },
+	findEncounterCandidates(): Promise<EncounterCandidate[]> {
+		return this.prisma.pokemon.findMany({
+			select: { id: true, types: true, rarity: true },
 			orderBy: { id: 'asc' },
 		});
-
-		if (pokemonIds.length === 0) {
-			return null;
-		}
-
-		const selected = pokemonIds[randomInt(pokemonIds.length)];
-		return this.findBattleEncounterById(selected.id);
 	}
 
 	findBattleEncounterById(id: number): Promise<PokemonBattleEncounter | null> {

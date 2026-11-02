@@ -33,6 +33,8 @@ export abstract class UserMapRepository {
 
 	abstract findHistory(userId: string): Promise<CampaignHistory[]>;
 
+	abstract findBadges(userId: string): Promise<Array<{ gym: number; earnedAt: Date }>>;
+
 	abstract restorePartyHealth(userId: string): Promise<void>;
 
 	abstract finishExpired(now: Date): Promise<number>;
@@ -76,5 +78,6 @@ export abstract class UserMapRepository {
 	abstract resolvePendingCapture(
 		userId: string,
 		captureSucceeded: boolean,
+		expectedPokemonId: number,
 	): Promise<BattleCaptureResolution>;
 }

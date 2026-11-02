@@ -54,7 +54,9 @@ Módulos:
     - Batalha online em `online-battle.use-case.ts` (eventos `battle:select-pokemon`, `battle:move`, `battle:get`). O estado fica em `Room.battleData`, com concorrência otimista por `battleVersion`; cada membro recebe a própria visão (`battle:state`) pelo canal `user:<id>`.
     - Desistência em `room:forfeit` (`OnlineBattleUseCase.forfeit`, funciona antes da escolha dos Pokémon). Saída em `leave-room.use-case.ts` (`room:leave`): durante a partida conta como desistência, e o último membro a sair apaga a sala.
     - O gateway valida os payloads com class-validator dentro dos handlers (o `ValidationPipe` global não vale para gateways) e responde erros em `room:error` / `battle:error`.
-  - Campanha roguelike single-player: `GameMapController` em `/api/game/map` (criar/obter mapa, entrar em nó, batalha start/turn/capture, complete/abandon/defeat, history, pending). Lógica principal em `roguelike-battle.use-case.ts`, `enter-map-node.use-case.ts` e `generate-roguelike-map.use-case.ts`.
+  - Campanha roguelike single-player: `GameMapController` em `/api/game/map` (gyms, criar/obter mapa, entrar em nó, batalha start/turn/capture, complete/abandon/defeat, history, pending). Lógica principal em `roguelike-battle.use-case.ts`, `enter-map-node.use-case.ts` e `generate-roguelike-map.use-case.ts`.
+  - Ginásios do FireRed em `rooms/domain/entities/gym.entity.ts` (Brock → Giovanni, um tipo cada). `POST /game/map { gym }` exige a insígnia do ginásio anterior (`gym_badges`, ganha no `complete`). O mapa tem `10 × gym` andares só de BATTLE (todo caminho cruza exatamente esse número), um andar de descanso (HEAL + EVENT/SHOP/HEAL) a cada 3 e antes do chefe. Mapas antigos sem `gym` contam como ginásio 1 (`getMapGym`).
+  - Encontros em `encounter-rules.ts`: BATTLE/BOSS só com o tipo do ginásio; EVENT com as espécies sem tipo de ginásio. Sorteia a raridade por peso e depois a espécie. Nível do selvagem = índice do andar (máx. 100).
 - **battles** — só `domain/battle-rules.ts`: fórmula de dano, ordem por velocidade, PP e resolução de turno. Campanha e batalha online usam essas funções; mudanças de regra de combate vão aqui.
 - **players** — módulo vazio (placeholder).
 - `health/` — `GET /api/health` (503 se o banco cair; usado pelo Render).
@@ -69,19 +71,20 @@ Autenticação HTTP: `@UseGuards(JwtAuthGuard)` (`src/shared/guards/jwt-auth.gua
 - Derrota é garantida pelo servidor: sem Pokémon com HP na party (`isAbleToBattle`, `currentHp` nulo = HP cheio), entrar em nova casa responde 400, e `/defeat` só é aceito nessa situação (`NOT_DEFEATED` caso contrário).
 - Entrar numa casa `BATTLE`/`BOSS` marca a espécie como vista na Pokédex, na mesma transação do avanço.
 - Mapa e batalha ativa ficam em colunas JSON (`mapData`, `activeBattleData`, `partyData`); valide com os type guards `isRoguelikeMap` / `isActiveBattle` ao ler.
-- Tipos de nó: `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, `BOSS` (EVENT/SHOP ainda sem efeito).
+- Tipos de nó: `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, `BOSS`. EVENT é um encontro (espécies sem ginásio); SHOP ainda sem efeito.
+- Raridade por espécie (`Pokemon.rarity`, dados em `prisma/pokemon-gen1-rarities.json`, pela soma dos atributos base; lendários e Mew fixos). Regras em `pokemon/domain/entities/pokemon-rarity.ts`: janela de captura (a chance é sorteada dentro dela a cada tentativa), pesos de aparição e de chefe, ginásio mínimo (épico, mítico e lendário a partir do 4) e mítico/lendário só como chefe.
 - Regras de combate (campanha e online) em `battles/domain/battle-rules.ts`: sem efetividade de tipos nem crítico; aleatoriedade via `randomInt` de `node:crypto`.
 - Batalha online: party copiada com HP cheio no início, não altera o `currentHp` salvo, não dá XP aos Pokémon nem captura. Dá XP ao treinador (vencedor 50; perdedor 15 por nocaute, 0 se desistiu; 0 para os dois se nenhum turno foi jogado) e grava `OnlineMatch`, tudo na transação de `saveBattle`. Nível do treinador = `floor(experience / 100) + 1` (`trainer-level.ts`).
 - Moedas só entram no jogo pela campanha: 10 por batalha vencida, 30 pelo chefe e 100 ao concluir (`match-rewards.ts`). Depois só mudam de mãos nas vendas do mercado.
 - Experiência dos Pokémon (separada da XP do treinador): nível = curva cúbica (`pokemon-experience.ts`), XP dividida entre participantes sobreviventes. HP máximo em `pokemon-health.ts`.
-- Captura pós-vitória com 30% de chance (`pendingCapturePokemonId`); exige ter um inicial.
+- Captura pós-vitória (`pendingCapturePokemonId`) com chance sorteada na janela da raridade; exige ter um inicial.
 - Operações multi-tabela usam `prisma.$transaction` nos repositórios.
 
 ## Banco e dados
 
 - Schema em `prisma/schema.prisma`: models em PascalCase/camelCase mapeados para tabelas/colunas **snake_case** (`@map`/`@@map`) — mantenha esse padrão.
 - Nunca edite migrations já aplicadas; crie uma nova. Migrations criam estrutura; dados vêm do seed.
-- Seed (`prisma/seed.js`, CommonJS puro, roda em produção sem ts-node): 151 Pokémon da Gen 1 de `prisma/pokemon-seed-data.json`, 6 movimentos por Pokémon de `prisma/pokemon-gen1-selected-moves.json`, evoluções de `evolucoes_pokemon_geracao_1.json` (na raiz — o `Dockerfile` copia explicitamente; se mover/adicionar arquivos de dados usados no runtime, atualize o Dockerfile). É idempotente e não consulta a PokéAPI.
+- Seed (`prisma/seed.js`, CommonJS puro, roda em produção sem ts-node): 151 Pokémon da Gen 1 de `prisma/pokemon-seed-data.json`, 6 movimentos por Pokémon de `prisma/pokemon-gen1-selected-moves.json`, raridades de `prisma/pokemon-gen1-rarities.json`, evoluções de `evolucoes_pokemon_geracao_1.json` (na raiz — o `Dockerfile` copia explicitamente; se mover/adicionar arquivos de dados usados no runtime, atualize o Dockerfile). É idempotente e não consulta a PokéAPI.
 - Startup sempre roda `prisma migrate deploy` (e seed em dev/prod).
 
 ## Testes
