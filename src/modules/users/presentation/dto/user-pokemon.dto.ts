@@ -7,6 +7,7 @@ export class PokemonSummaryDto {
 	backSpriteUrl!: string | null;
 	types!: unknown;
 	stats!: unknown;
+	isEvolution!: boolean;
 	evolutions!: PokemonSpeciesDto[];
 }
 
@@ -19,6 +20,7 @@ export class UserPokemonDto {
 	experience!: number;
 	level!: number;
 	currentHp!: number | null;
+	campaignFormId!: number | null;
 }
 
 export class UserPokemonWithPokemonDto extends UserPokemonDto {

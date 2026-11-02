@@ -1,14 +1,14 @@
-import { CampaignHistory, CampaignResult, Prisma, UserMapProgress, UserPokemon } from '@prisma/client';
-import {
-	PokemonHealth,
-	UserPokemonWithPokemon,
-} from '../../../users/domain/repositories/users.repository';
+import { CampaignHistory, CampaignResult, Pokemon, Prisma, UserMapProgress, UserPokemon } from '@prisma/client';
+import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
 
 export type CampaignFinishResult = 'FINISHED' | 'NOT_FOUND' | 'NOT_COMPLETE' | 'NOT_DEFEATED';
 export type BattleExperienceAward = {
 	userPokemonId: string;
 	experience: number;
 };
+// `pokemon` is the form used in the campaign (the evolution, when the Pokémon evolved).
+export type CampaignPartyPokemon = UserPokemonWithPokemon & { basePokemon: Pokemon };
+export type CampaignEvolutionResult = 'EVOLVED' | 'NOT_OWNED' | 'CONFLICT';
 export type BattleCaptureResolution =
 	| { status: 'NOT_AVAILABLE' }
 	| { status: 'FAILED' }
@@ -53,9 +53,9 @@ export abstract class UserMapRepository {
 	abstract findPartyPokemon(
 		userId: string,
 		userPokemonId: string,
-	): Promise<PokemonHealth | null>;
+	): Promise<CampaignPartyPokemon | null>;
 
-	abstract findParty(userId: string): Promise<UserPokemonWithPokemon[]>;
+	abstract findParty(userId: string): Promise<CampaignPartyPokemon[]>;
 
 	abstract startBattle(
 		userId: string,
@@ -74,6 +74,17 @@ export abstract class UserMapRepository {
 		pendingCapture?: { pokemonId: number; level: number } | null,
 		coinsAwarded?: number,
 	): Promise<boolean>;
+
+	// Evolves the active Pokémon until the campaign ends, restoring its HP to the new maximum.
+	abstract evolveBattlePokemon(
+		userId: string,
+		expectedTurn: number,
+		battleState: Prisma.InputJsonValue,
+		userPokemonId: string,
+		expectedFormId: number | null,
+		formPokemonId: number,
+		currentHp: number,
+	): Promise<CampaignEvolutionResult>;
 
 	abstract resolvePendingCapture(
 		userId: string,

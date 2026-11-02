@@ -115,7 +115,8 @@ model Pokemon {
   moves            PokemonMove[]
   evolutionsFrom   PokemonEvolution[] @relation("PokemonEvolutionFrom")
   evolutionsTo     PokemonEvolution[] @relation("PokemonEvolutionTo")
-  owners           UserPokemon[]
+  owners           UserPokemon[]      @relation("UserPokemonSpecies")
+  campaignForms    UserPokemon[]      @relation("UserPokemonCampaignForm")
   pokedexEntries   PokedexEntry[]
   activeEncounters UserMapProgress[]  @relation("ActiveEncounterPokemon")
   pendingCaptures  UserMapProgress[]  @relation("PendingCapturePokemon")
@@ -209,7 +210,10 @@ model UserPokemon {
   level            Int           @default(1)
   currentHp        Int?          @map("current_hp")
   user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pokemon          Pokemon       @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
+  pokemon          Pokemon       @relation("UserPokemonSpecies", fields: [pokemonId], references: [id], onDelete: Cascade)
+  // Evolved form used until the current campaign ends; null means the base species.
+  campaignFormId   Int?          @map("campaign_form_id")
+  campaignForm     Pokemon?      @relation("UserPokemonCampaignForm", fields: [campaignFormId], references: [id], onDelete: SetNull)
   offeredInTrades  TradeOffer[]  @relation("TradeOfferOffered")
   receivedInTrades TradeOffer[]  @relation("TradeOfferReceived")
   saleListings     SaleListing[]

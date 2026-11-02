@@ -13,18 +13,26 @@ import {
 	resolveTurn,
 	toBattleMoves,
 } from '../../../battles/domain/battle-rules';
+import {
+	PokemonBattleEncounter,
+	PokemonEvolutionPokemon,
+	PokemonRepository,
+} from '../../../pokemon/domain/repositories/pokemon.repository';
 import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
 import {
+	canEvolve,
 	findActivePokemon,
 	getOnlineBattleStatus,
 	hasPokemonAbleToBattle,
 	isOnlineBattle,
 	needsPokemonSelection,
 	OnlineBattle,
+	OnlineBattleEvolution,
 	OnlineBattlePlayer,
 	OnlineBattlePokemon,
 	OnlineBattleStatus,
 	OnlineBattleTurnLog,
+	OnlineEvolutionOption,
 } from '../../domain/entities/online-battle.entity';
 import { calculateOnlineMatchExperience } from '../../domain/entities/match-rewards';
 import {
@@ -55,6 +63,7 @@ export interface RoomForfeitResult {
 interface BattlePokemonView {
 	userPokemonId: string;
 	pokemonId: number;
+	basePokemonId: number;
 	name: string;
 	frontSpriteUrl: string | null;
 	backSpriteUrl: string | null;
@@ -73,10 +82,12 @@ export interface OnlineBattleView {
 		experienceGained: number | null;
 		needsPokemonSelection: boolean;
 		moveSubmitted: boolean;
+		canEvolve: boolean;
 		active: (BattlePokemonView & {
 			types: unknown;
 			stats: unknown;
 			moves: Array<BattleMove & { ppRemaining: number }>;
+			evolutionOptions: OnlineEvolutionOption[];
 		}) | null;
 		team: BattlePokemonView[];
 	};
@@ -89,11 +100,15 @@ export interface OnlineBattleView {
 		teamSize: number;
 	};
 	lastTurn: OnlineBattleTurnLog | null;
+	lastEvolution: OnlineBattleEvolution | null;
 }
 
 @Injectable()
 export class OnlineBattleUseCase {
-	constructor(private readonly roomRepository: RoomRepository) {}
+	constructor(
+		private readonly roomRepository: RoomRepository,
+		private readonly pokemonRepository: PokemonRepository,
+	) {}
 
 	async get(code: string, userId: string): Promise<OnlineBattleUpdate> {
 		const room = await this.findMemberRoom(code, userId);
@@ -142,6 +157,71 @@ export class OnlineBattleUseCase {
 			if (battle.players.every((member) => member.pendingMoveId !== null)) {
 				this.resolvePendingTurn(battle);
 			}
+		});
+	}
+
+	// Same rules as the campaign: a free action before the move, one stage per turn, full HP,
+	// the next stage's stats, types and moves at the base level, only while the match lasts.
+	async evolve(code: string, userId: string, targetPokemonId: number): Promise<OnlineBattleUpdate> {
+		const room = await this.findMemberRoom(code, userId);
+		if (room.battleData === null) {
+			throw new BadRequestException('Escolha um Pokémon antes de evoluir');
+		}
+		const current = this.requireActive(this.getPlayer(this.parseBattle(room.battleData), userId));
+		const fromPokemonId = current.pokemonId;
+		const owned = await this.pokemonRepository.findOwnedEvolutions(userId, fromPokemonId);
+		if (!owned.some(({ id }) => id === targetPokemonId)) {
+			throw new BadRequestException(
+				'Esse Pokémon não pode evoluir para a espécie escolhida; tenha a evolução na coleção',
+			);
+		}
+		const species = await this.pokemonRepository.findBattleEncounterById(targetPokemonId);
+		if (!species) {
+			throw new InternalServerErrorException('Os dados da evolução não foram encontrados');
+		}
+		this.requireSixMoves(species);
+		const nextOptions = await this.pokemonRepository.findOwnedEvolutions(userId, targetPokemonId);
+
+		return this.mutate(code, userId, (battle) => {
+			const player = this.getPlayer(battle, userId);
+			const active = this.requireActive(player);
+			if (active.currentHp <= 0) {
+				throw new BadRequestException('Seu Pokémon ativo está sem HP e não pode evoluir');
+			}
+			if (player.pendingMoveId !== null) {
+				throw new BadRequestException('Evolua antes de escolher o movimento do turno');
+			}
+			if (player.lastEvolutionTurn === battle.turn) {
+				throw new BadRequestException('O Pokémon só pode evoluir um estágio por turno');
+			}
+			if (active.pokemonId !== fromPokemonId) {
+				throw new ConflictException('A batalha foi atualizada em outra requisição');
+			}
+
+			const moves = toBattleMoves(species);
+			const maxHp = calculateMaxHp(species.stats, active.level);
+			Object.assign(active, {
+				basePokemonId: active.basePokemonId ?? active.pokemonId,
+				pokemonId: species.id,
+				name: species.name,
+				frontSpriteUrl: species.frontSpriteUrl,
+				backSpriteUrl: species.backSpriteUrl,
+				stats: species.stats,
+				types: species.types,
+				moves,
+				movePp: initialPp(moves),
+				maxHp,
+				currentHp: maxHp,
+				evolutionOptions: this.toEvolutionOptions(nextOptions),
+			});
+			player.lastEvolutionTurn = battle.turn;
+			battle.lastEvolution = {
+				turn: battle.turn,
+				userId,
+				userPokemonId: active.userPokemonId,
+				fromPokemonId,
+				toPokemonId: species.id,
+			};
 		});
 	}
 
@@ -315,29 +395,39 @@ export class OnlineBattleUseCase {
 				if (party.length === 0) {
 					throw new BadRequestException('Os dois jogadores precisam ter Pokémon na party');
 				}
+				const team = await Promise.all(party.map(async (member) => this.toBattlePokemon(
+					member,
+					await this.pokemonRepository.findOwnedEvolutions(userId, member.pokemonId),
+				)));
 				return {
 					userId,
 					activeUserPokemonId: null,
 					pendingMoveId: null,
-					team: party.map((member) => this.toBattlePokemon(member)),
+					team,
 				};
 			}),
 		);
-		return { turn: 1, players: [host, guest], winnerUserId: null, lastTurn: null };
+		return {
+			turn: 1,
+			players: [host, guest],
+			winnerUserId: null,
+			lastTurn: null,
+			lastEvolution: null,
+		};
 	}
 
 	// Online battles start every party Pokémon at full HP and never change the stored HP.
-	private toBattlePokemon(member: BattlePartyPokemon): OnlineBattlePokemon {
-		if (member.pokemon.moves.length !== BATTLE_MOVE_COUNT) {
-			throw new InternalServerErrorException(
-				`Pokémon ${member.pokemon.name} não possui os seis movimentos necessários para a batalha`,
-			);
-		}
+	private toBattlePokemon(
+		member: BattlePartyPokemon,
+		evolutions: PokemonEvolutionPokemon[],
+	): OnlineBattlePokemon {
+		this.requireSixMoves(member.pokemon);
 		const moves = toBattleMoves(member.pokemon);
 		const maxHp = calculateMaxHp(member.pokemon.stats, member.level);
 		return {
 			userPokemonId: member.id,
 			pokemonId: member.pokemonId,
+			basePokemonId: member.pokemonId,
 			name: member.pokemon.name,
 			frontSpriteUrl: member.pokemon.frontSpriteUrl,
 			backSpriteUrl: member.pokemon.backSpriteUrl,
@@ -348,7 +438,20 @@ export class OnlineBattleUseCase {
 			types: member.pokemon.types,
 			moves,
 			movePp: initialPp(moves),
+			evolutionOptions: this.toEvolutionOptions(evolutions),
 		};
+	}
+
+	private toEvolutionOptions(evolutions: PokemonEvolutionPokemon[]): OnlineEvolutionOption[] {
+		return evolutions.map(({ id, name }) => ({ pokemonId: id, name }));
+	}
+
+	private requireSixMoves(pokemon: Pick<PokemonBattleEncounter, 'name' | 'moves'>): void {
+		if (pokemon.moves.length !== BATTLE_MOVE_COUNT) {
+			throw new InternalServerErrorException(
+				`Pokémon ${pokemon.name} não possui os seis movimentos necessários para a batalha`,
+			);
+		}
 	}
 
 	private async findMemberRoom(code: string, userId: string): Promise<RoomWithMembers> {
@@ -419,6 +522,7 @@ export function toOnlineBattleView(update: OnlineBattleUpdate, userId: string): 
 			experienceGained: battle.experienceAwarded?.[you.userId] ?? null,
 			needsPokemonSelection: needsPokemonSelection(you),
 			moveSubmitted: you.pendingMoveId !== null,
+			canEvolve: canEvolve(battle, you),
 			active: yourActive
 				? {
 					...toPokemonView(yourActive),
@@ -428,6 +532,7 @@ export function toOnlineBattleView(update: OnlineBattleUpdate, userId: string): 
 						...move,
 						ppRemaining: yourActive.movePp[String(move.id)] ?? 0,
 					})),
+					evolutionOptions: yourActive.evolutionOptions ?? [],
 				}
 				: null,
 			team: you.team.map(toPokemonView),
@@ -443,6 +548,7 @@ export function toOnlineBattleView(update: OnlineBattleUpdate, userId: string): 
 			teamSize: opponent.team.length,
 		},
 		lastTurn: battle.lastTurn,
+		lastEvolution: battle.lastEvolution ?? null,
 	};
 }
 
@@ -450,6 +556,7 @@ function toPokemonView(pokemon: OnlineBattlePokemon): BattlePokemonView {
 	return {
 		userPokemonId: pokemon.userPokemonId,
 		pokemonId: pokemon.pokemonId,
+		basePokemonId: pokemon.basePokemonId ?? pokemon.pokemonId,
 		name: pokemon.name,
 		frontSpriteUrl: pokemon.frontSpriteUrl,
 		backSpriteUrl: pokemon.backSpriteUrl,

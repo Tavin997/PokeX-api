@@ -34,4 +34,7 @@ export abstract class PokemonRepository {
 	abstract findEncounterCandidates(): Promise<EncounterCandidate[]>;
 
 	abstract findBattleEncounterById(id: number): Promise<PokemonBattleEncounter | null>;
+
+	// Next stages of the species that the trainer has in the collection right now.
+	abstract findOwnedEvolutions(userId: string, pokemonId: number): Promise<PokemonEvolutionPokemon[]>;
 }

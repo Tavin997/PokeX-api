@@ -12,6 +12,7 @@ import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/
 import {
 	CampaignInProgressError,
 	InvalidPartySlotError,
+	EvolvedPokemonPartyError,
 	PartyFullError,
 	PokemonNotInPartyError,
 	PokemonNotOwnedError,
@@ -112,6 +113,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 				stats: [],
 				createdAt: new Date(),
 				updatedAt: new Date(),
+				evolutionsTo: [],
 				evolutionsFrom: [{
 					toPokemon: {
 						id: 2,
@@ -133,7 +135,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		const repository = moduleRef.get(PrismaUsersRepository);
 
 		await expect(repository.findPokemon('user-1')).resolves.toMatchObject([
-			{ pokemon: { evolutions: [{ id: 2, name: 'ivysaur' }] } },
+			{ pokemon: { isEvolution: false, evolutions: [{ id: 2, name: 'ivysaur' }] } },
 		]);
 		await expect(repository.findParty('user-1')).resolves.toMatchObject([
 			{ pokemon: { evolutions: [{ id: 2, name: 'ivysaur' }] } },
@@ -297,6 +299,49 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
+	it('keeps evolutions out of the party', async () => {
+		const update = jest.fn();
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
+			tradeOffer: { findFirst: jest.fn().mockResolvedValue(null) },
+			saleListing: { findFirst: jest.fn().mockResolvedValue(null) },
+			pokemonEvolution: { findFirst: jest.fn().mockResolvedValue({ fromPokemonId: 4 }) },
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue({
+					id: 'charmeleon',
+					userId: 'user-1',
+					pokemonId: 5,
+					inParty: false,
+				}),
+				findMany: jest.fn().mockResolvedValue([]),
+				update,
+			},
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUsersRepository).addPokemonToParty('user-1', 'charmeleon'),
+		).rejects.toBeInstanceOf(EvolvedPokemonPartyError);
+		expect(transaction.pokemonEvolution.findFirst).toHaveBeenCalledWith({
+			where: { toPokemonId: 5 },
+			select: { fromPokemonId: true },
+		});
+		expect(update).not.toHaveBeenCalled();
+		await moduleRef.close();
+	});
+
 	it('locks the user and rechecks the party size before adding a Pokémon', async () => {
 		const update = jest.fn();
 		const transaction = {
@@ -304,6 +349,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
 			tradeOffer: { findFirst: jest.fn().mockResolvedValue(null) },
 			saleListing: { findFirst: jest.fn().mockResolvedValue(null) },
+			pokemonEvolution: { findFirst: jest.fn().mockResolvedValue(null) },
 			userPokemon: {
 				findUnique: jest.fn().mockResolvedValue({
 					id: 'pokemon-7',

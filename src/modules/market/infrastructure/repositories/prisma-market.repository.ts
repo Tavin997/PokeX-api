@@ -3,7 +3,7 @@ import { Prisma, SaleListingStatus, TradeOfferStatus, UserPokemon } from '@prism
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	InsufficientCoinsError,
-	LastPokemonSaleError,
+	LastBasePokemonError,
 	MarketEntryUnavailableError,
 	MarketPokemonInPartyError,
 	MarketPokemonNotOwnedError,
@@ -82,12 +82,8 @@ export class PrismaMarketRepository implements MarketRepository {
 			await this.requireTradablePokemon(transaction, userId, userPokemonId);
 
 			// Selling the whole collection would let the trainer pick a new starter and sell it again.
-			const [ownedPokemon, openListings] = await Promise.all([
-				transaction.userPokemon.count({ where: { userId } }),
-				transaction.saleListing.count({ where: { sellerId: userId, status: SaleListingStatus.OPEN } }),
-			]);
-			if (ownedPokemon - openListings <= 1) {
-				throw new LastPokemonSaleError();
+			if (!(await this.keepsBasePokemon(transaction, userId, userPokemonId))) {
+				throw new LastBasePokemonError();
 			}
 
 			return transaction.saleListing.create({
@@ -191,9 +187,12 @@ export class PrismaMarketRepository implements MarketRepository {
 	): Promise<TradeOfferWithDetails> {
 		return this.prisma.$transaction(async (transaction) => {
 			await this.lockUser(transaction, userId);
-			await this.requireTradablePokemon(transaction, userId, userPokemonId);
+			const offered = await this.requireTradablePokemon(transaction, userId, userPokemonId);
 			if (await this.ownsSpecies(transaction, userId, requestedPokemonId)) {
 				throw new SpeciesAlreadyOwnedError();
+			}
+			if (await this.losesLastBasePokemon(transaction, userId, offered.id, offered.pokemonId, requestedPokemonId)) {
+				throw new LastBasePokemonError();
 			}
 
 			return transaction.tradeOffer.create({
@@ -249,6 +248,24 @@ export class PrismaMarketRepository implements MarketRepository {
 			if (!givenPokemon) {
 				throw new TradePokemonUnavailableError();
 			}
+			if (await this.losesLastBasePokemon(
+				transaction,
+				offer.ownerId,
+				offeredPokemon.id,
+				offeredPokemon.pokemonId,
+				givenPokemon.pokemonId,
+			)) {
+				throw new MarketEntryUnavailableError('O dono do anúncio ficaria sem Pokémon para a party');
+			}
+			if (await this.losesLastBasePokemon(
+				transaction,
+				userId,
+				givenPokemon.id,
+				givenPokemon.pokemonId,
+				offeredPokemon.pokemonId,
+			)) {
+				throw new LastBasePokemonError();
+			}
 
 			const receivedPokemon = await this.transferPokemon(transaction, offeredPokemon, userId);
 			await this.transferPokemon(transaction, givenPokemon, offer.ownerId);
@@ -293,7 +310,7 @@ export class PrismaMarketRepository implements MarketRepository {
 		transaction: Prisma.TransactionClient,
 		userId: string,
 		userPokemonId: string,
-	): Promise<void> {
+	): Promise<UserPokemon> {
 		const pokemon = await transaction.userPokemon.findUnique({ where: { id: userPokemonId } });
 		if (!pokemon || pokemon.userId !== userId) {
 			throw new MarketPokemonNotOwnedError();
@@ -317,6 +334,7 @@ export class PrismaMarketRepository implements MarketRepository {
 		if (openListing) {
 			throw new PokemonAlreadyListedError();
 		}
+		return pokemon;
 	}
 
 	// Moves a Pokémon to another trainer's collection and withdraws it from the market.
@@ -380,5 +398,49 @@ export class PrismaMarketRepository implements MarketRepository {
 			select: { id: true },
 		});
 		return owned !== null;
+	}
+
+	// The party only takes base Pokémon (not evolutions), so one must stay outside the market.
+	private async keepsBasePokemon(
+		transaction: Prisma.TransactionClient,
+		userId: string,
+		excludingUserPokemonId: string,
+	): Promise<boolean> {
+		const remaining = await transaction.userPokemon.count({
+			where: {
+				userId,
+				id: { not: excludingUserPokemonId },
+				pokemon: { evolutionsTo: { none: {} } },
+				saleListings: { none: { status: SaleListingStatus.OPEN } },
+				offeredInTrades: { none: { status: TradeOfferStatus.OPEN } },
+			},
+		});
+		return remaining > 0;
+	}
+
+	// Trading a base Pokémon for an evolution may leave nothing to put in the party.
+	private async losesLastBasePokemon(
+		transaction: Prisma.TransactionClient,
+		userId: string,
+		givenUserPokemonId: string,
+		givenPokemonId: number,
+		receivedPokemonId: number,
+	): Promise<boolean> {
+		const [givenIsEvolution, receivedIsEvolution] = await Promise.all([
+			this.isEvolution(transaction, givenPokemonId),
+			this.isEvolution(transaction, receivedPokemonId),
+		]);
+		if (givenIsEvolution || !receivedIsEvolution) {
+			return false;
+		}
+		return !(await this.keepsBasePokemon(transaction, userId, givenUserPokemonId));
+	}
+
+	private async isEvolution(transaction: Prisma.TransactionClient, pokemonId: number): Promise<boolean> {
+		const evolvesFrom = await transaction.pokemonEvolution.findFirst({
+			where: { toPokemonId: pokemonId },
+			select: { fromPokemonId: true },
+		});
+		return evolvesFrom !== null;
 	}
 }

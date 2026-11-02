@@ -7,6 +7,7 @@ import {
 	toOnlineBattleView,
 } from '../src/modules/rooms/application/use-cases/online-battle.use-case';
 import { OnlineBattle } from '../src/modules/rooms/domain/entities/online-battle.entity';
+import { PokemonRepository } from '../src/modules/pokemon/domain/repositories/pokemon.repository';
 import { RoomRepository } from '../src/modules/rooms/domain/repositories/room.repository';
 import { RoomsGateway } from '../src/modules/rooms/presentation/gateways/rooms.gateway';
 
@@ -110,11 +111,57 @@ function createRoomRepository(parties: Record<string, unknown[]>, status = 'IN_P
 	return repository;
 }
 
-function createUseCase(parties: Record<string, unknown[]>, status = 'IN_PROGRESS') {
+// Species 26 is the evolution of the party species 25; `owned` lists who has it in the collection.
+function createPokemonRepository(owned: Record<string, number[]> = {}) {
+	const evolved = {
+		...createPartyPokemon('evolved', 300, 1).pokemon,
+		id: 26,
+		name: 'raichu',
+		types: ['electric'],
+		stats: [
+			{ name: 'hp', baseStat: 60 },
+			{ name: 'attack', baseStat: 90 },
+			{ name: 'defense', baseStat: 55 },
+			{ name: 'special-attack', baseStat: 90 },
+			{ name: 'special-defense', baseStat: 80 },
+			{ name: 'speed', baseStat: 300 },
+		],
+		moves: Array.from({ length: 6 }, (_, index) => ({
+			move: {
+				id: index + 11,
+				name: `evolved-move-${index + 1}`,
+				power: 1,
+				accuracy: 100,
+				pp: 3,
+				type: 'electric',
+				damageClass: 'special',
+			},
+		})),
+	};
+	return {
+		findOwnedEvolutions: jest.fn(async (userId: string, pokemonId: number) =>
+			pokemonId === 25 && (owned[userId] ?? []).includes(26)
+				? [{ id: 26, name: 'raichu', frontSpriteUrl: null, backSpriteUrl: null, types: [], stats: [] }]
+				: [],
+		),
+		findBattleEncounterById: jest.fn(async (id: number) => (id === 26 ? evolved : null)),
+	};
+}
+
+function createUseCase(
+	parties: Record<string, unknown[]>,
+	status = 'IN_PROGRESS',
+	ownedEvolutions: Record<string, number[]> = {},
+) {
 	const repository = createRoomRepository(parties, status);
-	const useCase = new OnlineBattleUseCase(repository as unknown as RoomRepository);
+	const pokemonRepository = createPokemonRepository(ownedEvolutions);
+	const useCase = new OnlineBattleUseCase(
+		repository as unknown as RoomRepository,
+		pokemonRepository as unknown as PokemonRepository,
+	);
 	return {
 		repository,
+		pokemonRepository,
 		useCase,
 		leaveRoom: new LeaveRoomUseCase(repository as unknown as RoomRepository, useCase),
 	};
@@ -305,6 +352,87 @@ describe('online battles', () => {
 		await expect(useCase.get('123456', 'brock')).rejects.toBeInstanceOf(NotFoundException);
 		await expect(useCase.selectPokemon('123456', 'ash', 'ash-1'))
 			.rejects.toBeInstanceOf(BadRequestException);
+	});
+
+	it('evolves the active Pokémon without using the turn and restores its HP', async () => {
+		const { useCase, pokemonRepository } = createUseCase({
+			ash: [createPartyPokemon('ash-1', 10, 1)],
+			misty: [createPartyPokemon('misty-1', 200, 5)],
+		}, 'IN_PROGRESS', { ash: [26] });
+		await useCase.selectPokemon('123456', 'ash', 'ash-1');
+		await useCase.selectPokemon('123456', 'misty', 'misty-1');
+		await useCase.chooseMove('123456', 'ash', 1);
+		const hurt = await useCase.chooseMove('123456', 'misty', 1);
+		expect(hurt.battle.players[0].team[0].currentHp).toBeLessThan(11);
+		expect(toOnlineBattleView(hurt, 'ash').you.canEvolve).toBe(true);
+		expect(toOnlineBattleView(hurt, 'ash').you.active?.evolutionOptions)
+			.toEqual([{ pokemonId: 26, name: 'raichu' }]);
+
+		const evolved = await useCase.evolve('123456', 'ash', 26);
+		const active = evolved.battle.players[0].team[0];
+		expect(evolved.battle.turn).toBe(2);
+		expect(active).toMatchObject({
+			pokemonId: 26,
+			basePokemonId: 25,
+			name: 'raichu',
+			level: 1,
+			maxHp: 12,
+			currentHp: 12,
+			evolutionOptions: [],
+		});
+		expect(Object.keys(active.movePp)).toEqual(['11', '12', '13', '14', '15', '16']);
+		expect(evolved.battle.lastEvolution).toEqual({
+			turn: 2,
+			userId: 'ash',
+			userPokemonId: 'ash-1',
+			fromPokemonId: 25,
+			toPokemonId: 26,
+		});
+		const mistyView = toOnlineBattleView(evolved, 'misty');
+		expect(mistyView.opponent.active).toMatchObject({ pokemonId: 26, basePokemonId: 25 });
+		expect(mistyView.lastEvolution?.toPokemonId).toBe(26);
+		expect(toOnlineBattleView(evolved, 'ash').you.canEvolve).toBe(false);
+		expect(pokemonRepository.findOwnedEvolutions).toHaveBeenCalledWith('ash', 25);
+
+		// The evolved form fights with its own moves and is faster now.
+		await useCase.chooseMove('123456', 'ash', 11);
+		const turn = await useCase.chooseMove('123456', 'misty', 1);
+		expect(turn.battle.lastTurn?.firstUserId).toBe('ash');
+		expect(turn.battle.players[0].team[0].movePp['11']).toBe(2);
+	});
+
+	it('only evolves into a species the trainer owns, before the move and once per turn', async () => {
+		const { useCase } = createUseCase({
+			ash: [createPartyPokemon('ash-1', 10, 1)],
+			misty: [createPartyPokemon('misty-1', 200, 1)],
+		}, 'IN_PROGRESS', { ash: [26] });
+		await useCase.selectPokemon('123456', 'ash', 'ash-1');
+		await useCase.selectPokemon('123456', 'misty', 'misty-1');
+
+		await expect(useCase.evolve('123456', 'misty', 26)).rejects.toThrow(
+			'Esse Pokémon não pode evoluir para a espécie escolhida; tenha a evolução na coleção',
+		);
+		await useCase.chooseMove('123456', 'ash', 1);
+		await expect(useCase.evolve('123456', 'ash', 26)).rejects.toThrow(
+			'Evolua antes de escolher o movimento do turno',
+		);
+	});
+
+	it('does not let an evolved Pokémon evolve again in the same turn', async () => {
+		const { useCase, pokemonRepository } = createUseCase({
+			ash: [createPartyPokemon('ash-1', 10, 1)],
+			misty: [createPartyPokemon('misty-1', 200, 1)],
+		}, 'IN_PROGRESS', { ash: [26] });
+		await useCase.selectPokemon('123456', 'ash', 'ash-1');
+		await useCase.selectPokemon('123456', 'misty', 'misty-1');
+		await useCase.evolve('123456', 'ash', 26);
+		pokemonRepository.findOwnedEvolutions.mockResolvedValue([
+			{ id: 26, name: 'raichu', frontSpriteUrl: null, backSpriteUrl: null, types: [], stats: [] },
+		]);
+
+		await expect(useCase.evolve('123456', 'ash', 26)).rejects.toThrow(
+			'O Pokémon só pode evoluir um estágio por turno',
+		);
 	});
 
 	it('does not reveal the opponent moves or bench', async () => {

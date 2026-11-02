@@ -3,20 +3,28 @@ import { CampaignHistory, CampaignResult, Prisma, UserMapProgress } from '@prism
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import { calculateMaxHp, isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { calculateLevelFromExperience } from '../../../users/domain/entities/pokemon-experience';
-import {
-	PokemonHealth,
-	UserPokemonWithPokemon,
-} from '../../../users/domain/repositories/users.repository';
 import { CAMPAIGN_VICTORY_COINS } from '../../domain/entities/match-rewards';
 import { getMapGym, isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
 	BattleCaptureResolution,
+	CampaignEvolutionResult,
 	CampaignFinishResult,
+	CampaignPartyPokemon,
 	BattleExperienceAward,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
 
 class CampaignUpdateRejectedError extends Error {}
+
+const campaignPartyInclude = { pokemon: true, campaignForm: true } as const;
+
+function toCampaignPartyPokemon({
+	campaignForm,
+	pokemon,
+	...member
+}: Prisma.UserPokemonGetPayload<{ include: typeof campaignPartyInclude }>): CampaignPartyPokemon {
+	return { ...member, pokemon: campaignForm ?? pokemon, basePokemon: pokemon };
+}
 
 @Injectable()
 export class PrismaUserMapRepository implements UserMapRepository {
@@ -211,13 +219,17 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			if (healParty) {
 				const party = await transaction.userPokemon.findMany({
 					where: { userId, inParty: true },
-					include: { pokemon: { select: { stats: true } } },
+					include: {
+						pokemon: { select: { stats: true } },
+						campaignForm: { select: { stats: true } },
+					},
 				});
 				for (const pokemon of party) {
+					const form = pokemon.campaignForm ?? pokemon.pokemon;
 					await transaction.userPokemon.update({
 						where: { id: pokemon.id },
 						data: {
-							currentHp: calculateMaxHp(pokemon.pokemon.stats, pokemon.level),
+							currentHp: calculateMaxHp(form.stats, pokemon.level),
 						},
 					});
 				}
@@ -226,19 +238,21 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		});
 	}
 
-	findPartyPokemon(userId: string, userPokemonId: string): Promise<PokemonHealth | null> {
-		return this.prisma.userPokemon.findFirst({
+	async findPartyPokemon(userId: string, userPokemonId: string): Promise<CampaignPartyPokemon | null> {
+		const pokemon = await this.prisma.userPokemon.findFirst({
 			where: { userId, id: userPokemonId, inParty: true },
-			include: { pokemon: true },
+			include: campaignPartyInclude,
 		});
+		return pokemon ? toCampaignPartyPokemon(pokemon) : null;
 	}
 
-	findParty(userId: string): Promise<UserPokemonWithPokemon[]> {
-		return this.prisma.userPokemon.findMany({
+	async findParty(userId: string): Promise<CampaignPartyPokemon[]> {
+		const party = await this.prisma.userPokemon.findMany({
 			where: { userId, inParty: true },
-			include: { pokemon: true },
+			include: campaignPartyInclude,
 			orderBy: { partySlot: 'asc' },
 		});
+		return party.map(toCampaignPartyPokemon);
 	}
 
 	async startBattle(
@@ -361,16 +375,21 @@ export class PrismaUserMapRepository implements UserMapRepository {
 							userId,
 							inParty: true,
 						},
-						include: { pokemon: { select: { stats: true } } },
+						include: {
+							pokemon: { select: { stats: true } },
+							campaignForm: { select: { stats: true } },
+						},
 					});
 					if (!pokemon) {
 						throw new Error('Um Pokémon participante da batalha não pertence à party do usuário');
 					}
 
+					// An evolved Pokémon keeps the base level, so its form decides the HP gain.
+					const form = pokemon.campaignForm ?? pokemon.pokemon;
 					const experience = pokemon.experience + award.experience;
 					const level = calculateLevelFromExperience(experience);
-					const oldMaxHp = calculateMaxHp(pokemon.pokemon.stats, pokemon.level);
-					const newMaxHp = calculateMaxHp(pokemon.pokemon.stats, level);
+					const oldMaxHp = calculateMaxHp(form.stats, pokemon.level);
+					const newMaxHp = calculateMaxHp(form.stats, level);
 					const currentPokemonHp = pokemon.currentHp ?? oldMaxHp;
 					await transaction.userPokemon.update({
 						where: { id: pokemon.id },
@@ -392,6 +411,51 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			}
 			throw error;
 		}
+	}
+
+	async evolveBattlePokemon(
+		userId: string,
+		expectedTurn: number,
+		battleState: Prisma.InputJsonValue,
+		userPokemonId: string,
+		expectedFormId: number | null,
+		formPokemonId: number,
+		currentHp: number,
+	): Promise<CampaignEvolutionResult> {
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			await transaction.$queryRaw`
+				SELECT id FROM user_map_progress WHERE user_id = ${userId} FOR UPDATE
+			`;
+			const progress = await transaction.userMapProgress.findUnique({ where: { userId } });
+			if (
+				!progress ||
+				progress.expiresAt <= new Date() ||
+				!this.hasExpectedTurn(progress.activeBattleData, expectedTurn)
+			) {
+				return 'CONFLICT';
+			}
+			const ownsEvolution = await transaction.userPokemon.findFirst({
+				where: { userId, pokemonId: formPokemonId },
+				select: { id: true },
+			});
+			if (!ownsEvolution) {
+				return 'NOT_OWNED';
+			}
+
+			const evolved = await transaction.userPokemon.updateMany({
+				where: { id: userPokemonId, userId, inParty: true, campaignFormId: expectedFormId },
+				data: { campaignFormId: formPokemonId, currentHp },
+			});
+			if (evolved.count !== 1) {
+				return 'CONFLICT';
+			}
+			await transaction.userMapProgress.update({
+				where: { userId },
+				data: { activeBattleData: battleState },
+			});
+			return 'EVOLVED';
+		});
 	}
 
 	async resolvePendingCapture(
@@ -534,6 +598,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		return value === null ? Prisma.JsonNull : value;
 	}
 
+	// Also undoes the evolutions: they only last until the campaign ends.
 	private async healParty(
 		transaction: Prisma.TransactionClient,
 		userId: string,
@@ -546,6 +611,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			await transaction.userPokemon.update({
 				where: { id: pokemon.id },
 				data: {
+					campaignFormId: null,
 					currentHp: calculateMaxHp(pokemon.pokemon.stats, pokemon.level),
 				},
 			});

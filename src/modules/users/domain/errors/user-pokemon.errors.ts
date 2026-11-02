@@ -15,3 +15,5 @@ export class PartyFullError extends Error {}
 export class PokemonOnMarketError extends Error {}
 
 export class InvalidPartySlotError extends Error {}
+
+export class EvolvedPokemonPartyError extends Error {}

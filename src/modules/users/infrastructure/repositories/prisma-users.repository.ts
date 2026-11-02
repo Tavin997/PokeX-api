@@ -3,6 +3,7 @@ import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	CampaignInProgressError,
+	EvolvedPokemonPartyError,
 	InvalidPartySlotError,
 	PartyFullError,
 	PokemonAlreadyInPartyError,
@@ -42,15 +43,17 @@ const pokemonWithEvolutions = {
 			include: { toPokemon: { select: evolutionPokemonSelect } },
 			orderBy: { toPokemonId: 'asc' as const },
 		},
+		evolutionsTo: { select: { fromPokemonId: true } },
 	},
 };
 
 function mapPokemonWithEvolutions(
 	pokemon: Prisma.PokemonGetPayload<{ include: typeof pokemonWithEvolutions.include }>,
 ) {
-	const { evolutionsFrom, ...species } = pokemon;
+	const { evolutionsFrom, evolutionsTo, ...species } = pokemon;
 	return {
 		...species,
+		isEvolution: evolutionsTo.length > 0,
 		evolutions: evolutionsFrom.map(({ toPokemon }) => toPokemon),
 	};
 }
@@ -326,6 +329,14 @@ export class PrismaUsersRepository implements UsersRepository {
 			]);
 			if (openTradeOffer || openSaleListing) {
 				throw new PokemonOnMarketError();
+			}
+			// Evolutions are only reached by evolving the base Pokémon during a battle.
+			const evolvesFrom = await transaction.pokemonEvolution.findFirst({
+				where: { toPokemonId: pokemon.pokemonId },
+				select: { fromPokemonId: true },
+			});
+			if (evolvesFrom) {
+				throw new EvolvedPokemonPartyError();
 			}
 
 			const partyPokemon = await transaction.userPokemon.findMany({

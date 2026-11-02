@@ -24,6 +24,8 @@ type PokemonEvolutionSummary = Pick<
 	'id' | 'name' | 'rarity' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types' | 'stats'
 >;
 type PokemonWithEvolutions = Omit<PokemonWithEvolutionRelations, 'evolutionsFrom'> & {
+	// Evolutions never join the party; they unlock evolving the base Pokémon in battle.
+	isEvolution: boolean;
 	evolutions: PokemonEvolutionSummary[];
 };
 export type UserPokemonWithPokemon = Prisma.UserPokemonGetPayload<{

@@ -12,6 +12,8 @@ export interface ActiveBattle {
 	enemyMovePp: Record<string, number>;
 	participatingPokemonIds?: string[];
 	experienceMultiplier?: number;
+	// Turn of the last evolution: only one stage per turn.
+	lastEvolutionTurn?: number;
 }
 
 export function isActiveBattle(value: unknown): value is ActiveBattle {
@@ -32,6 +34,7 @@ export function isActiveBattle(value: unknown): value is ActiveBattle {
 				battle.participatingPokemonIds.every((id) => typeof id === 'string'))) &&
 		(battle.experienceMultiplier === undefined ||
 			(typeof battle.experienceMultiplier === 'number' && battle.experienceMultiplier > 0)) &&
+		(battle.lastEvolutionTurn === undefined || typeof battle.lastEvolutionTurn === 'number') &&
 		isPpRecord(battle.playerMovePp) &&
 		isPpRecord(battle.enemyMovePp)
 	);

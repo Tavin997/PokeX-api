@@ -2,9 +2,16 @@ import { BattleMove } from '../../../battles/domain/battle-rules';
 
 export type OnlineBattleStatus = 'SELECTING' | 'ACTIVE' | 'FINISHED';
 
+export interface OnlineEvolutionOption {
+	pokemonId: number;
+	name: string;
+}
+
 export interface OnlineBattlePokemon {
 	userPokemonId: string;
+	// Current form; `basePokemonId` keeps the species that entered the battle.
 	pokemonId: number;
+	basePokemonId?: number;
 	name: string;
 	frontSpriteUrl: string | null;
 	backSpriteUrl: string | null;
@@ -15,12 +22,15 @@ export interface OnlineBattlePokemon {
 	types: unknown;
 	moves: BattleMove[];
 	movePp: Record<string, number>;
+	// Next stages the trainer owns, checked again when evolving.
+	evolutionOptions?: OnlineEvolutionOption[];
 }
 
 export interface OnlineBattlePlayer {
 	userId: string;
 	activeUserPokemonId: string | null;
 	pendingMoveId: number | null;
+	lastEvolutionTurn?: number;
 	team: OnlineBattlePokemon[];
 }
 
@@ -38,11 +48,20 @@ export interface OnlineBattleTurnLog {
 	actions: OnlineBattleAction[];
 }
 
+export interface OnlineBattleEvolution {
+	turn: number;
+	userId: string;
+	userPokemonId: string;
+	fromPokemonId: number;
+	toPokemonId: number;
+}
+
 export interface OnlineBattle {
 	turn: number;
 	players: [OnlineBattlePlayer, OnlineBattlePlayer];
 	winnerUserId: string | null;
 	lastTurn: OnlineBattleTurnLog | null;
+	lastEvolution?: OnlineBattleEvolution | null;
 	experienceAwarded?: Record<string, number>;
 }
 
@@ -57,6 +76,18 @@ export function needsPokemonSelection(player: OnlineBattlePlayer): boolean {
 
 export function hasPokemonAbleToBattle(player: OnlineBattlePlayer): boolean {
 	return player.team.some(({ currentHp }) => currentHp > 0);
+}
+
+export function canEvolve(battle: OnlineBattle, player: OnlineBattlePlayer): boolean {
+	const active = findActivePokemon(player);
+	return (
+		battle.winnerUserId === null &&
+		active !== null &&
+		active.currentHp > 0 &&
+		player.pendingMoveId === null &&
+		player.lastEvolutionTurn !== battle.turn &&
+		(active.evolutionOptions?.length ?? 0) > 0
+	);
 }
 
 export function getOnlineBattleStatus(battle: OnlineBattle): OnlineBattleStatus {

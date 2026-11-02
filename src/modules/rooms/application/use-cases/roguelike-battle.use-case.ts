@@ -15,9 +15,12 @@ import {
 	resolveTurn,
 	toBattleMoves,
 } from '../../../battles/domain/battle-rules';
-import { PokemonBattleEncounter, PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
+import {
+	PokemonBattleEncounter,
+	PokemonEvolutionPokemon,
+	PokemonRepository,
+} from '../../../pokemon/domain/repositories/pokemon.repository';
 import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
-import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
 import { calculateBattleExperience, MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
 import { drawCaptureChance } from '../../../pokemon/domain/entities/pokemon-rarity';
 import {
@@ -31,6 +34,7 @@ import { isRoguelikeMap, MapNodeType } from '../../domain/entities/roguelike-map
 const ENCOUNTER_NODE_TYPES: MapNodeType[] = ['BATTLE', 'EVENT', 'BOSS'];
 import {
 	BattleCaptureResolution,
+	CampaignPartyPokemon,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
 
@@ -42,7 +46,11 @@ export interface BattleStateResponse {
 		level: number;
 		currentHp: number;
 		maxHp: number;
-		pokemon: UserPokemonWithPokemon['pokemon'];
+		// The current form: the evolution when the Pokémon evolved in this campaign.
+		pokemon: CampaignPartyPokemon['pokemon'];
+		basePokemonId: number;
+		canEvolve: boolean;
+		evolutionOptions: PokemonEvolutionPokemon[];
 		moves: Array<BattleMove & { ppRemaining: number }>;
 	};
 	enemy: {
@@ -120,7 +128,7 @@ export class RoguelikeBattleUseCase {
 		}
 
 		const player = await this.getPartyPokemon(userId, userPokemonId);
-		const playerData = await this.getSpecies(player.pokemonId);
+		const playerData = await this.getSpecies(player.pokemon.id);
 		this.requireSixMoves(playerData);
 
 		const savedBattle = progress.activeBattleData;
@@ -144,7 +152,7 @@ export class RoguelikeBattleUseCase {
 					throw new ConflictException('Já existe uma batalha ativa com outro Pokémon');
 				}
 				const enemyData = await this.getSpecies(existingBattle.enemyPokemonId);
-				return this.toBattleResponse(existingBattle, player, playerData, enemyData);
+				return this.toBattleResponse(userId, existingBattle, player, playerData, enemyData);
 			}
 
 			battle = {
@@ -201,17 +209,17 @@ export class RoguelikeBattleUseCase {
 		}
 
 		const enemyData = await this.getSpecies(battle.enemyPokemonId);
-		return this.toBattleResponse(battle, player, playerData, enemyData);
+		return this.toBattleResponse(userId, battle, player, playerData, enemyData);
 	}
 
 	async get(userId: string): Promise<BattleStateResponse> {
 		const { battle } = await this.findActiveBattle(userId);
 		const player = await this.getPartyPokemon(userId, battle.playerUserPokemonId);
 		const [playerData, enemyData] = await Promise.all([
-			this.getSpecies(player.pokemonId),
+			this.getSpecies(player.pokemon.id),
 			this.getSpecies(battle.enemyPokemonId),
 		]);
-		return this.toBattleResponse(battle, player, playerData, enemyData);
+		return this.toBattleResponse(userId, battle, player, playerData, enemyData);
 	}
 
 	async turn(userId: string, moveId: number): Promise<BattleTurnResponse> {
@@ -222,7 +230,7 @@ export class RoguelikeBattleUseCase {
 
 		const player = await this.getPartyPokemon(userId, battle.playerUserPokemonId);
 		const [playerData, enemyData] = await Promise.all([
-			this.getSpecies(player.pokemonId),
+			this.getSpecies(player.pokemon.id),
 			this.getSpecies(battle.enemyPokemonId),
 		]);
 		this.requireSixMoves(playerData);
@@ -333,6 +341,62 @@ export class RoguelikeBattleUseCase {
 		};
 	}
 
+	// Evolving does not use the turn: the Pokémon takes the next stage's stats, types and
+	// moves (full PP) at its own level, recovers all HP and stays evolved until the campaign ends.
+	async evolve(userId: string, targetPokemonId: number): Promise<BattleStateResponse> {
+		const { battle } = await this.findActiveBattle(userId);
+		if (battle.status !== 'ACTIVE') {
+			throw new BadRequestException('Escolha um Pokémon saudável antes de evoluir');
+		}
+		if (battle.lastEvolutionTurn === battle.turn) {
+			throw new BadRequestException('O Pokémon só pode evoluir um estágio por turno');
+		}
+
+		const player = await this.getPartyPokemon(userId, battle.playerUserPokemonId);
+		const options = await this.pokemonRepository.findOwnedEvolutions(userId, player.pokemon.id);
+		if (!options.some(({ id }) => id === targetPokemonId)) {
+			throw new BadRequestException(
+				'Esse Pokémon não pode evoluir para a espécie escolhida; tenha a evolução na coleção',
+			);
+		}
+		const evolvedData = await this.getSpecies(targetPokemonId);
+		this.requireSixMoves(evolvedData);
+
+		const maxHp = calculateMaxHp(evolvedData.stats, player.level);
+		const evolvedBattle: ActiveBattle = {
+			...battle,
+			playerMovePp: this.initialPp(evolvedData),
+			lastEvolutionTurn: battle.turn,
+		};
+		const result = await this.userMapRepository.evolveBattlePokemon(
+			userId,
+			battle.turn,
+			this.toJson(evolvedBattle),
+			player.id,
+			player.campaignFormId,
+			evolvedData.id,
+			maxHp,
+		);
+		if (result === 'NOT_OWNED') {
+			throw new BadRequestException(
+				'Esse Pokémon não pode evoluir para a espécie escolhida; tenha a evolução na coleção',
+			);
+		}
+		if (result === 'CONFLICT') {
+			throw new ConflictException('A batalha foi atualizada em outra requisição');
+		}
+
+		const { moves: _moves, ...evolvedSpecies } = evolvedData;
+		const enemyData = await this.getSpecies(battle.enemyPokemonId);
+		return this.toBattleResponse(
+			userId,
+			evolvedBattle,
+			{ ...player, campaignFormId: evolvedData.id, currentHp: maxHp, pokemon: evolvedSpecies },
+			evolvedData,
+			enemyData,
+		);
+	}
+
 	// The chance is drawn inside the species' rarity window on every attempt.
 	async captureAfterVictory(userId: string): Promise<BattleCaptureResponse> {
 		const progress = await this.userMapRepository.findByUserId(userId);
@@ -384,7 +448,7 @@ export class RoguelikeBattleUseCase {
 	}
 
 	private calculateExperienceAwards(
-		party: UserPokemonWithPokemon[],
+		party: CampaignPartyPokemon[],
 		activePokemonId: string,
 		activePokemonHp: number,
 		participatingPokemonIds: string[],
@@ -449,11 +513,12 @@ export class RoguelikeBattleUseCase {
 					?? [battle.playerUserPokemonId],
 				experienceMultiplier: battle.experienceMultiplier
 					?? (node.type === 'BOSS' ? 1.5 : 1),
+				lastEvolutionTurn: battle.lastEvolutionTurn,
 			},
 		};
 	}
 
-	private async getPartyPokemon(userId: string, userPokemonId: string): Promise<UserPokemonWithPokemon> {
+	private async getPartyPokemon(userId: string, userPokemonId: string): Promise<CampaignPartyPokemon> {
 		const pokemon = await this.userMapRepository.findPartyPokemon(userId, userPokemonId);
 		if (!pokemon) {
 			throw new NotFoundException('Pokémon não encontrado na party');
@@ -498,12 +563,14 @@ export class RoguelikeBattleUseCase {
 		return candidates[randomInt(candidates.length)];
 	}
 
-	private toBattleResponse(
+	private async toBattleResponse(
+		userId: string,
 		battle: ActiveBattle,
-		player: UserPokemonWithPokemon,
+		player: CampaignPartyPokemon,
 		playerData: PokemonBattleEncounter,
 		enemyData?: PokemonBattleEncounter,
-	): BattleStateResponse {
+	): Promise<BattleStateResponse> {
+		const evolutionOptions = await this.pokemonRepository.findOwnedEvolutions(userId, player.pokemon.id);
 		return {
 			status: battle.status,
 			turn: battle.turn,
@@ -516,6 +583,11 @@ export class RoguelikeBattleUseCase {
 				),
 				maxHp: calculateMaxHp(player.pokemon.stats, player.level),
 				pokemon: player.pokemon,
+				basePokemonId: player.pokemonId,
+				canEvolve: battle.status === 'ACTIVE'
+					&& battle.lastEvolutionTurn !== battle.turn
+					&& evolutionOptions.length > 0,
+				evolutionOptions,
 				moves: this.toMoves(playerData).map((move) => ({
 					...move,
 					ppRemaining: battle.playerMovePp[String(move.id)] ?? 0,

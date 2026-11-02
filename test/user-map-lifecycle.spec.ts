@@ -414,7 +414,7 @@ describe('campaign map lifecycle', () => {
 		});
 		expect(updatePokemon).toHaveBeenCalledWith({
 			where: { id: 'party-pokemon-1' },
-			data: { currentHp: 11 },
+			data: { campaignFormId: null, currentHp: 11 },
 		});
 		expect(deleteProgress).toHaveBeenCalledTimes(1);
 		expect(deleteProgress).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
@@ -564,11 +564,11 @@ describe('campaign map lifecycle', () => {
 		});
 		expect(update).toHaveBeenNthCalledWith(1, {
 			where: { id: 'fainted-pokemon' },
-			data: { currentHp: 11 },
+			data: { campaignFormId: null, currentHp: 11 },
 		});
 		expect(update).toHaveBeenNthCalledWith(2, {
 			where: { id: 'healthy-pokemon' },
-			data: { currentHp: 20 },
+			data: { campaignFormId: null, currentHp: 20 },
 		});
 		await moduleRef.close();
 	});
@@ -649,7 +649,7 @@ describe('campaign map lifecycle', () => {
 		expect(deleteProgress).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
 		expect(updatePokemon).toHaveBeenCalledWith({
 			where: { id: 'party-pokemon-1' },
-			data: { currentHp: 11 },
+			data: { campaignFormId: null, currentHp: 11 },
 		});
 		expect(transaction.user.update).toHaveBeenCalledWith({
 			where: { id: 'user-1' },

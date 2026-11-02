@@ -21,7 +21,11 @@ import {
 	toOnlineBattleView,
 } from '../../application/use-cases/online-battle.use-case';
 import { RoomRepository } from '../../domain/repositories/room.repository';
-import { ChooseBattleMoveDto, SelectBattlePokemonDto } from '../dto/battle-events.dto';
+import {
+	ChooseBattleMoveDto,
+	EvolveBattlePokemonEventDto,
+	SelectBattlePokemonDto,
+} from '../dto/battle-events.dto';
 import { JoinRoomDto } from '../dto/join-room.dto';
 import { RoomCodeDto } from '../dto/room-code.dto';
 import {
@@ -192,6 +196,18 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		return this.handleEvent(client, 'battle:error', ChooseBattleMoveDto, payload, async (choice, userId) => {
 			this.emitBattleState(
 				await this.onlineBattleUseCase.chooseMove(choice.code, userId, choice.moveId),
+			);
+		});
+	}
+
+	@SubscribeMessage('battle:evolve')
+	evolveBattlePokemon(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'battle:error', EvolveBattlePokemonEventDto, payload, async (choice, userId) => {
+			this.emitBattleState(
+				await this.onlineBattleUseCase.evolve(choice.code, userId, choice.pokemonId),
 			);
 		});
 	}

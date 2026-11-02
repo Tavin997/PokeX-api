@@ -29,7 +29,7 @@ import {
 	BattleTurnResponse,
 	RoguelikeBattleUseCase,
 } from '../../application/use-cases/roguelike-battle.use-case';
-import { BattleTurnDto, StartBattleDto } from '../dto/battle.dto';
+import { BattleTurnDto, EvolveBattlePokemonDto, StartBattleDto } from '../dto/battle.dto';
 import {
 	CreateMapDto,
 	EnterMapNodeResponseDto,
@@ -145,6 +145,15 @@ export class GameMapController {
 		@Req() request: { user: AuthenticatedUser },
 	): Promise<BattleTurnResponse> {
 		return this.roguelikeBattleUseCase.turn(request.user.sub, body.moveId);
+	}
+
+	@Post('battle/evolve')
+	@HttpCode(HttpStatus.OK)
+	evolveBattlePokemon(
+		@Body() body: EvolveBattlePokemonDto,
+		@Req() request: { user: AuthenticatedUser },
+	): Promise<BattleStateResponse> {
+		return this.roguelikeBattleUseCase.evolve(request.user.sub, body.pokemonId);
 	}
 
 	@Post('battle/capture')

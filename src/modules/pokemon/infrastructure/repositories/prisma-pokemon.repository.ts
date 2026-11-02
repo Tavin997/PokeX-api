@@ -4,6 +4,7 @@ import { EncounterCandidate } from '../../../rooms/domain/entities/encounter-rul
 import {
 	BasicPokemon,
 	PokemonBattleEncounter,
+	PokemonEvolutionPokemon,
 	PokemonRepository,
 	STARTER_POKEMON_IDS,
 } from '../../domain/repositories/pokemon.repository';
@@ -78,5 +79,14 @@ export class PrismaPokemonRepository implements PokemonRepository {
 				},
 			},
 		});
+	}
+
+	async findOwnedEvolutions(userId: string, pokemonId: number): Promise<PokemonEvolutionPokemon[]> {
+		const evolutions = await this.prisma.pokemonEvolution.findMany({
+			where: { fromPokemonId: pokemonId, toPokemon: { owners: { some: { userId } } } },
+			include: { toPokemon: { select: evolutionPokemonSelect } },
+			orderBy: { toPokemonId: 'asc' },
+		});
+		return evolutions.map(({ toPokemon }) => toPokemon);
 	}
 }
