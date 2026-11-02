@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { CampaignHistory, CampaignResult, Prisma, UserMapProgress } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
-import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
+import { calculateMaxHp, isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { calculateLevelFromExperience } from '../../../users/domain/entities/pokemon-experience';
 import {
 	PokemonHealth,
@@ -38,16 +38,9 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
 			const existing = await transaction.userMapProgress.findUnique({ where: { userId } });
 			if (existing && existing.expiresAt > new Date()) {
-				await transaction.campaignHistory.create({
-					data: {
-						userId,
-						mapId: this.getMapId(existing.mapData),
-						result: 'ABANDONED',
-						partyData: this.toInputJson(existing.partyData),
-						startedAt: existing.createdAt,
-						finishedAt: startedAt,
-					},
-				});
+				await this.recordHistory(transaction, userId, existing, 'ABANDONED', startedAt);
+			} else if (existing) {
+				await this.recordHistory(transaction, userId, existing, 'EXPIRED', existing.expiresAt);
 			}
 
 			return transaction.userMapProgress.upsert({
@@ -98,17 +91,17 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			) {
 				return 'NOT_COMPLETE';
 			}
+			if (result === 'DEFEAT') {
+				const party = await transaction.userPokemon.findMany({
+					where: { userId, inParty: true },
+					select: { currentHp: true },
+				});
+				if (party.some(isAbleToBattle)) {
+					return 'NOT_DEFEATED';
+				}
+			}
 
-			await transaction.campaignHistory.create({
-				data: {
-					userId,
-					mapId: this.getMapId(progress.mapData),
-					result,
-					partyData: this.toInputJson(progress.partyData),
-					startedAt: progress.createdAt,
-					finishedAt,
-				},
-			});
+			await this.recordHistory(transaction, userId, progress, result, finishedAt);
 			await this.healParty(transaction, userId);
 			await transaction.userMapProgress.delete({ where: { userId } });
 			return 'FINISHED';
@@ -126,11 +119,30 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		await this.prisma.$transaction((transaction) => this.healParty(transaction, userId));
 	}
 
-	async deleteExpired(now: Date): Promise<number> {
-		const result = await this.prisma.userMapProgress.deleteMany({
+	async finishExpired(now: Date): Promise<number> {
+		const expired = await this.prisma.userMapProgress.findMany({
 			where: { expiresAt: { lte: now } },
+			select: { userId: true },
 		});
-		return result.count;
+		let finished = 0;
+		for (const { userId } of expired) {
+			const wasFinished = await this.prisma.$transaction(async (transaction) => {
+				await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+				await transaction.$queryRaw`SELECT id FROM user_map_progress WHERE user_id = ${userId} FOR UPDATE`;
+				const progress = await transaction.userMapProgress.findUnique({ where: { userId } });
+				if (!progress || progress.expiresAt > now) {
+					return false;
+				}
+				await this.recordHistory(transaction, userId, progress, 'EXPIRED', progress.expiresAt);
+				await this.healParty(transaction, userId);
+				await transaction.userMapProgress.delete({ where: { userId } });
+				return true;
+			});
+			if (wasFinished) {
+				finished += 1;
+			}
+		}
+		return finished;
 	}
 
 	async startProgress(userId: string, nodeId: string): Promise<boolean> {
@@ -167,6 +179,13 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			});
 			if (result.count === 0) {
 				return false;
+			}
+			if (encounterPokemonId !== null) {
+				await transaction.pokedexEntry.upsert({
+					where: { userId_pokemonId: { userId, pokemonId: encounterPokemonId } },
+					create: { userId, pokemonId: encounterPokemonId, seen: true, caught: false },
+					update: { seen: true },
+				});
 			}
 			if (healParty) {
 				const party = await transaction.userPokemon.findMany({
@@ -426,6 +445,25 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				},
 			});
 			return { status: 'CAPTURED', pokemon, alreadyOwned: false };
+		});
+	}
+
+	private async recordHistory(
+		transaction: Prisma.TransactionClient,
+		userId: string,
+		progress: UserMapProgress,
+		result: CampaignResult,
+		finishedAt: Date,
+	): Promise<void> {
+		await transaction.campaignHistory.create({
+			data: {
+				userId,
+				mapId: this.getMapId(progress.mapData),
+				result,
+				partyData: this.toInputJson(progress.partyData),
+				startedAt: progress.createdAt,
+				finishedAt,
+			},
 		});
 	}
 

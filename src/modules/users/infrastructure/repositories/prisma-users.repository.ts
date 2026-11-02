@@ -2,8 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
+	CampaignInProgressError,
+	PartyFullError,
+	PokemonAlreadyInPartyError,
 	PokemonNotInPartyError,
-	PokemonInActiveBattleError,
 	PokemonNotOwnedError,
 	UserAlreadyHasPokemonError,
 	UserNotFoundError,
@@ -273,59 +275,55 @@ export class PrismaUsersRepository implements UsersRepository {
 	}
 
 	async addPokemonToParty(userId: string, userPokemonId: string) {
-		const partyPokemon = await this.prisma.userPokemon.findMany({
-			where: { userId, inParty: true },
-			select: { partySlot: true },
-		});
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			if (await this.hasActiveCampaign(transaction, userId)) {
+				throw new CampaignInProgressError();
+			}
+			const pokemon = await transaction.userPokemon.findUnique({
+				where: { id: userPokemonId },
+			});
+			if (!pokemon || pokemon.userId !== userId) {
+				throw new PokemonNotOwnedError();
+			}
+			if (pokemon.inParty) {
+				throw new PokemonAlreadyInPartyError();
+			}
 
-		if (partyPokemon.length >= 6) {
-			throw new Error('A party já está cheia. Remove um Pokémon antes de adicionar outro.');
-		}
+			const partyPokemon = await transaction.userPokemon.findMany({
+				where: { userId, inParty: true },
+				select: { partySlot: true },
+			});
+			if (partyPokemon.length >= 6) {
+				throw new PartyFullError();
+			}
 
-		const pokemon = await this.prisma.userPokemon.findUnique({
-			where: { id: userPokemonId },
-		});
+			const occupiedSlots = new Set(
+				partyPokemon
+					.map(({ partySlot }) => partySlot)
+					.filter((slot): slot is number => slot !== null),
+			);
+			let partySlot = 1;
 
-		if (!pokemon || pokemon.userId !== userId) {
-			throw new Error('Pokémon não pertence ao usuário');
-		}
+			while (occupiedSlots.has(partySlot)) {
+				partySlot += 1;
+			}
 
-		const occupiedSlots = new Set(
-			partyPokemon
-				.map(({ partySlot }) => partySlot)
-				.filter((slot): slot is number => slot !== null),
-		);
-		let partySlot = 1;
-
-		while (occupiedSlots.has(partySlot)) {
-			partySlot += 1;
-		}
-
-		return this.prisma.userPokemon.update({
-			where: { id: userPokemonId },
-			data: {
-				inParty: true,
-				partySlot,
-			},
+			return transaction.userPokemon.update({
+				where: { id: userPokemonId },
+				data: {
+					inParty: true,
+					partySlot,
+				},
+			});
 		});
 	}
 
 	async removePokemonFromParty(userId: string, userPokemonId: string) {
 		return this.prisma.$transaction(async (transaction) => {
 			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-			const mapProgress = await transaction.userMapProgress.findUnique({
-				where: { userId },
-				select: { activeBattleData: true },
-			});
-			const activeBattle = mapProgress?.activeBattleData;
-			if (
-				typeof activeBattle === 'object' &&
-				activeBattle !== null &&
-				!Array.isArray(activeBattle) &&
-				(activeBattle.status === 'ACTIVE' || activeBattle.status === 'PLAYER_FAINTED') &&
-				activeBattle.playerUserPokemonId === userPokemonId
-			) {
-				throw new PokemonInActiveBattleError();
+			if (await this.hasActiveCampaign(transaction, userId)) {
+				throw new CampaignInProgressError();
 			}
 			const pokemon = await transaction.userPokemon.findUnique({
 				where: { id: userPokemonId },
@@ -359,5 +357,16 @@ export class PrismaUsersRepository implements UsersRepository {
 
 			return removedPokemon;
 		});
+	}
+
+	private async hasActiveCampaign(
+		transaction: Prisma.TransactionClient,
+		userId: string,
+	): Promise<boolean> {
+		const progress = await transaction.userMapProgress.findUnique({
+			where: { userId },
+			select: { expiresAt: true },
+		});
+		return progress !== null && progress.expiresAt > new Date();
 	}
 }

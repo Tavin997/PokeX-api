@@ -46,6 +46,74 @@ describe('persisted map node effects', () => {
 		await moduleRef.close();
 	});
 
+	it('marks the encountered species as seen without changing caught', async () => {
+		const transaction = {
+			userMapProgress: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).advanceProgress(
+				'user-1',
+				'from-node',
+				'battle-node',
+				['from-node', 'battle-node'],
+				25,
+				false,
+			),
+		).resolves.toBe(true);
+		expect(transaction.pokedexEntry.upsert).toHaveBeenCalledWith({
+			where: { userId_pokemonId: { userId: 'user-1', pokemonId: 25 } },
+			create: { userId: 'user-1', pokemonId: 25, seen: true, caught: false },
+			update: { seen: true },
+		});
+		await moduleRef.close();
+	});
+
+	it('does not mark an encounter as seen if the progress update loses a concurrency race', async () => {
+		const transaction = {
+			userMapProgress: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+			pokedexEntry: { upsert: jest.fn() },
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).advanceProgress(
+				'user-1',
+				'from-node',
+				'battle-node',
+				['from-node', 'battle-node'],
+				25,
+				false,
+			),
+		).resolves.toBe(false);
+		expect(transaction.pokedexEntry.upsert).not.toHaveBeenCalled();
+		await moduleRef.close();
+	});
+
 	it('does not heal party if the progress update loses a concurrency race', async () => {
 		const transaction = {
 			userMapProgress: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },

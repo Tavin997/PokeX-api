@@ -9,3 +9,14 @@ export class RoomErrorDto {
 	code!: string;
 	message!: string;
 }
+
+export class RoomLeftDto {
+	code!: string;
+}
+
+export class RoomForfeitedDto {
+	code!: string;
+	status!: 'FINISHED';
+	winnerUserId!: string;
+	forfeitedBy!: string;
+}

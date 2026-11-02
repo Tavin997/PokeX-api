@@ -25,10 +25,10 @@ export class UserMapProgressCleanupService implements OnModuleInit, OnModuleDest
 
 	private async cleanupExpiredMaps(): Promise<void> {
 		try {
-			await this.userMapRepository.deleteExpired(new Date());
+			await this.userMapRepository.finishExpired(new Date());
 		} catch (error) {
 			this.logger.error(
-				'Falha ao remover campanhas expiradas',
+				'Falha ao encerrar campanhas expiradas',
 				error instanceof Error ? error.stack : String(error),
 			);
 		}

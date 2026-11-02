@@ -1,4 +1,4 @@
-import { Prisma, Room } from '@prisma/client';
+import { Prisma, RoomStatus } from '@prisma/client';
 
 export type RoomWithMembers = Prisma.RoomGetPayload<{
 	include: {
@@ -8,6 +8,12 @@ export type RoomWithMembers = Prisma.RoomGetPayload<{
 		};
 	};
 }>;
+
+export type BattlePartyPokemon = Prisma.UserPokemonGetPayload<{
+	include: { pokemon: { include: { moves: { include: { move: true } } } } };
+}>;
+
+export type RemoveMemberResult = 'REMOVED' | 'ROOM_DELETED' | 'STATUS_CHANGED' | 'NOT_MEMBER';
 
 export type JoinRoomResult =
 	| { room: RoomWithMembers; error: null; added: boolean }
@@ -19,4 +25,19 @@ export abstract class RoomRepository {
 	abstract findByCode(code: string): Promise<RoomWithMembers | null>;
 
 	abstract joinByCode(code: string, userId: string): Promise<JoinRoomResult>;
+
+	abstract findBattleParty(userId: string): Promise<BattlePartyPokemon[]>;
+
+	abstract saveBattle(
+		roomId: string,
+		expectedVersion: number,
+		battle: Prisma.InputJsonValue | null,
+		winnerId: string | null,
+	): Promise<boolean>;
+
+	abstract removeMember(
+		roomId: string,
+		userId: string,
+		expectedStatus: RoomStatus,
+	): Promise<RemoveMemberResult>;
 }

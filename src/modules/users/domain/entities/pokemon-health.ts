@@ -18,3 +18,7 @@ export function calculateMaxHp(stats: unknown, level: number): number {
 
 	return Math.floor((2 * hpStat.baseStat * level) / 100) + level + 10;
 }
+
+export function isAbleToBattle(pokemon: { currentHp: number | null }): boolean {
+	return pokemon.currentHp === null || pokemon.currentHp > 0;
+}

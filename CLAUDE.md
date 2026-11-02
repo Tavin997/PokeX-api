@@ -1,0 +1,94 @@
+# CLAUDE.md
+
+Guia para o Claude Code trabalhar neste repositório.
+
+## Visão geral
+
+Backend do **PokeX**, jogo web inspirado em batalhas Pokémon: contas de usuário, coleção/party/Pokédex, campanha roguelike single-player e salas online (Socket.IO). O frontend fica em outro repositório (`PokeX-frontend`). O contrato HTTP/WebSocket consumido pelo frontend está em [docs/frontend-integration.md](docs/frontend-integration.md) — **atualize-o sempre que mudar rotas, payloads ou eventos**.
+
+Stack: TypeScript, NestJS 11 sobre **Fastify** (não Express), Socket.IO, Prisma 6, PostgreSQL 16, JWT (`@nestjs/jwt`), bcryptjs, class-validator, Jest + ts-jest. Node 22.
+
+## Comandos
+
+```bash
+npm install
+npm run start:dev        # prestart: prisma generate + migrate deploy + seed; depois nest --watch
+npm run build            # prebuild: prisma generate
+npm test                 # jest (todos os *.spec.ts em test/)
+npx jest test/roguelike-battle.spec.ts      # um arquivo
+npx jest -t "nome do teste"                 # um teste
+npx prisma validate
+npx prisma migrate dev --name <nome>        # nova migration (precisa de banco rodando)
+npm run prisma:seed                         # seed idempotente
+```
+
+Docker (dev com hot reload, monta o diretório no container): `make up`, `make logs`, `make down`, `make db` (psql), `make seed`, `make migrate`. Dependências novas no container: `docker compose run --rm --no-deps --entrypoint npm backend install`.
+
+Obs.: o script `npm run lint` existe, mas o ESLint **não está instalado nem configurado** — não conte com ele. Use `npm run build` (tsc com `strict: true`) e `npm test` para validar mudanças.
+
+## Variáveis de ambiente
+
+`PORT` (padrão 3000), `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` (padrão `1d`). Ver `.env.example` e `.env.production.example`. Nunca versione `.env`.
+
+## Arquitetura
+
+`src/main.ts`: Fastify adapter, prefixo global **`/api`**, CORS `*`, `ValidationPipe({ whitelist: true, transform: true })`, parser que aceita body JSON vazio (`shared/utils/fastify-json-parser.ts`) e logger de requests.
+
+Módulos de domínio em `src/modules/<modulo>/`, com camadas inspiradas em Clean Architecture:
+
+- `domain/` — entidades/funções puras, erros de domínio e **repositórios abstratos** (`abstract class XRepository`).
+- `application/use-cases/` — um `@Injectable()` por caso de uso com método `execute(...)`.
+- `infrastructure/repositories/` — implementação Prisma (`PrismaXRepository`).
+- `presentation/` — controllers, DTOs (class-validator) e gateways.
+
+Ligação no módulo: `{ provide: XRepository, useExisting: PrismaXRepository }`. Use cases dependem do repositório abstrato, nunca do Prisma direto (exceção pontual: tratamento de `Prisma.PrismaClientKnownRequestError`). Erros de domínio (`users/domain/errors/`) são lançados no repositório e convertidos em exceções HTTP do Nest no use case.
+
+Módulos:
+
+- **auth** — `POST /api/auth/register`, `POST /api/auth/login` (username ou e-mail). Exporta `JwtModule` para outros módulos.
+- **users** — `/api/users/me` (perfil, pokemon, party, pokedex, starter, adicionar/remover da party) e `/api/ranking` (ranking global de treinadores).
+- **pokemon** — `GET /api/pokemon/starters` (Bulbasaur, Charmander, Squirtle).
+- **rooms** — o mais complexo. Contém duas coisas:
+  - Salas online: `/api/rooms` + `RoomsGateway` (namespace Socket.IO `rooms`, token JWT em `handshake.auth.token`, eventos `room:join`, `room:error`…; máx. 2 membros). Batalhas online em `online-battle.use-case.ts` (eventos `battle:*`, desistência em `room:forfeit`); sair da sala em `leave-room.use-case.ts` (`room:leave`, conta como desistência durante a partida; o último a sair apaga a sala): estado em `Room.battleData` com concorrência otimista por `battleVersion`; cada membro recebe sua própria visão via canal `user:<id>`.
+  - Campanha roguelike single-player: `GameMapController` em `/api/game/map` (criar/obter mapa, entrar em nó, batalha start/turn/capture, complete/abandon/defeat, history, pending). Lógica principal em `roguelike-battle.use-case.ts`, `enter-map-node.use-case.ts` e `generate-roguelike-map.use-case.ts`.
+- **battles** — só `domain/battle-rules.ts`: fórmula de dano, ordem por velocidade, PP e resolução de turno. Campanha e batalha online usam essas funções; mudanças de regra de combate vão aqui.
+- **players** — módulo vazio (placeholder).
+- `health/` — `GET /api/health` (503 se o banco cair; usado pelo Render).
+
+Autenticação HTTP: `@UseGuards(JwtAuthGuard)` (`src/shared/guards/jwt-auth.guard.ts`) e `@Req() request: { user: AuthenticatedUser }`; o id do usuário é `request.user.sub`.
+
+## Regras de jogo importantes
+
+- Campanha: um `UserMapProgress` por usuário, expira em 24h (`CAMPAIGN_TTL_MS`); `UserMapProgressCleanupService` apaga expirados a cada 60s. Ao terminar (VICTORY/ABANDONED/DEFEAT) vira `CampaignHistory`.
+- Mapa e batalha ativa ficam em colunas JSON (`mapData`, `activeBattleData`, `partyData`); valide com os type guards `isRoguelikeMap` / `isActiveBattle` ao ler.
+- Tipos de nó: `START`, `BATTLE`, `EVENT`, `SHOP`, `HEAL`, `BOSS` (EVENT/SHOP ainda sem efeito).
+- Batalha não aplica efetividade de tipos. Aleatoriedade via `randomInt` de `node:crypto`.
+- Experiência por Pokémon (não há mais XP/nível de treinador): nível = curva cúbica (`pokemon-experience.ts`), XP dividida entre participantes sobreviventes. HP máximo em `pokemon-health.ts`.
+- Captura pós-vitória com 30% de chance (`pendingCapturePokemonId`); exige ter um inicial.
+- Operações multi-tabela usam `prisma.$transaction` nos repositórios.
+
+## Banco e dados
+
+- Schema em `prisma/schema.prisma`: models em PascalCase/camelCase mapeados para tabelas/colunas **snake_case** (`@map`/`@@map`) — mantenha esse padrão.
+- Nunca edite migrations já aplicadas; crie uma nova. Migrations criam estrutura; dados vêm do seed.
+- Seed (`prisma/seed.js`, CommonJS puro, roda em produção sem ts-node): 151 Pokémon da Gen 1 de `prisma/pokemon-seed-data.json`, 6 movimentos por Pokémon de `prisma/pokemon-gen1-selected-moves.json`, evoluções de `evolucoes_pokemon_geracao_1.json` (na raiz — o `Dockerfile` copia explicitamente; se mover/adicionar arquivos de dados usados no runtime, atualize o Dockerfile). É idempotente e não consulta a PokéAPI.
+- Startup sempre roda `prisma migrate deploy` (e seed em dev/prod).
+
+## Testes
+
+Todos em `test/*.spec.ts`, **sem banco**: use cases e controllers são montados com `@nestjs/testing` e repositórios abstratos substituídos por mocks (`jest.fn()`). Siga esse padrão; `test/seed-local-data.spec.ts` valida os datasets JSON. `test/response-contracts.spec.ts` protege o formato das respostas para o frontend.
+
+## Convenções
+
+- Indentação com **tabs** em `src/` (alguns arquivos de teste/health usam espaços — siga o arquivo).
+- Mensagens de erro e textos ao usuário em **português**.
+- Nomes de arquivo kebab-case com sufixo de papel: `*.use-case.ts`, `*.repository.ts`, `*.controller.ts`, `*.dto.ts`, `*.entity.ts`, `*.gateway.ts`.
+- Novo use case/repositório precisa ser registrado em `providers` do módulo.
+
+## Deploy
+
+Produção: Render (Blueprint `render.yaml`, Docker multi-stage) + Supabase Postgres (Session pooler). Detalhes em [DEPLOYMENT.md](DEPLOYMENT.md). Branch `staging` é a de trabalho; PRs vão para `main`.
+
+## Atenção
+
+O README tem trechos desatualizados (ex.: cita experiência/nível do usuário, que foram removidos, e integração com a PokéAPI). Confie no código e no `schema.prisma`.
