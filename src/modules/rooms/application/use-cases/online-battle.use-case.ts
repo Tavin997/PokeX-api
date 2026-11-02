@@ -40,6 +40,14 @@ export interface OnlineBattleUpdate {
 	battle: OnlineBattle;
 }
 
+export interface RoomForfeitResult {
+	roomCode: string;
+	memberIds: string[];
+	winnerUserId: string;
+	forfeitedBy: string;
+	battle: OnlineBattle | null;
+}
+
 interface BattlePokemonView {
 	userPokemonId: string;
 	pokemonId: number;
@@ -132,13 +140,42 @@ export class OnlineBattleUseCase {
 		});
 	}
 
-	forfeit(code: string, userId: string): Promise<OnlineBattleUpdate> {
-		return this.mutate(code, userId, (battle) => {
-			battle.winnerUserId = this.getOpponent(battle, userId).userId;
-			for (const player of battle.players) {
-				player.pendingMoveId = null;
+	// Giving up works before the first Pokémon is chosen, so it never needs the parties.
+	async forfeit(code: string, userId: string): Promise<RoomForfeitResult> {
+		for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt += 1) {
+			const room = await this.findMemberRoom(code, userId);
+			if (room.status === RoomStatus.FINISHED) {
+				throw new BadRequestException('A batalha desta sala já terminou');
 			}
-		});
+			const opponent = room.members.find((member) => member.userId !== userId);
+			if (room.status !== RoomStatus.IN_PROGRESS || !opponent) {
+				throw new BadRequestException('Não há partida em andamento para desistir');
+			}
+
+			const battle = room.battleData === null ? null : this.parseBattle(room.battleData);
+			if (battle) {
+				battle.winnerUserId = opponent.userId;
+				for (const player of battle.players) {
+					player.pendingMoveId = null;
+				}
+			}
+			const saved = await this.roomRepository.saveBattle(
+				room.id,
+				room.battleVersion,
+				battle ? (JSON.parse(JSON.stringify(battle)) as Prisma.InputJsonValue) : null,
+				opponent.userId,
+			);
+			if (saved) {
+				return {
+					roomCode: room.code,
+					memberIds: room.members.map((member) => member.userId),
+					winnerUserId: opponent.userId,
+					forfeitedBy: userId,
+					battle,
+				};
+			}
+		}
+		throw new ConflictException('A batalha foi atualizada em outra requisição');
 	}
 
 	private resolvePendingTurn(battle: OnlineBattle): void {
@@ -288,11 +325,6 @@ export class OnlineBattleUseCase {
 			throw new NotFoundException('Jogador não encontrado nesta batalha');
 		}
 		return player;
-	}
-
-	private getOpponent(battle: OnlineBattle, userId: string): OnlineBattlePlayer {
-		this.getPlayer(battle, userId);
-		return battle.players[0].userId === userId ? battle.players[1] : battle.players[0];
 	}
 
 	private requireActive(player: OnlineBattlePlayer): OnlineBattlePokemon {

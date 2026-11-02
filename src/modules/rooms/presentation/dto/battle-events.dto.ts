@@ -1,20 +1,14 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsNotEmpty, IsString, Length, Matches, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
+import { RoomCodeDto } from './room-code.dto';
 
-export class BattleRoomDto {
-	@IsString()
-	@Length(6, 6)
-	@Matches(/^\d{6}$/)
-	code!: string;
-}
-
-export class SelectBattlePokemonDto extends BattleRoomDto {
+export class SelectBattlePokemonDto extends RoomCodeDto {
 	@IsString()
 	@IsNotEmpty()
 	userPokemonId!: string;
 }
 
-export class ChooseBattleMoveDto extends BattleRoomDto {
+export class ChooseBattleMoveDto extends RoomCodeDto {
 	@Type(() => Number)
 	@IsInt()
 	@Min(1)

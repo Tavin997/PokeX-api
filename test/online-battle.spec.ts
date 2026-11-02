@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Socket } from 'socket.io';
+import { LeaveRoomUseCase } from '../src/modules/rooms/application/use-cases/leave-room.use-case';
 import {
 	OnlineBattleUseCase,
 	toOnlineBattleView,
@@ -49,11 +50,11 @@ function createPartyPokemon(id: string, speed: number, power: number, currentHp:
 }
 
 // In-memory room with the optimistic version check done by the real repository.
-function createRoomRepository(parties: Record<string, unknown[]>) {
+function createRoomRepository(parties: Record<string, unknown[]>, status = 'IN_PROGRESS') {
 	const room = {
 		id: 'room-1',
 		code: '123456',
-		status: 'IN_PROGRESS' as string,
+		status,
 		battleData: null as unknown,
 		battleVersion: 0,
 		winnerId: null as string | null,
@@ -62,10 +63,12 @@ function createRoomRepository(parties: Record<string, unknown[]>) {
 			{ userId: 'misty', slot: 2, user: { id: 'misty', username: 'misty' } },
 		],
 	};
+	const state = { deleted: false };
 	const repository = {
 		room,
+		state,
 		findByCode: jest.fn(async (code: string) =>
-			code === room.code ? JSON.parse(JSON.stringify(room)) : null,
+			code === room.code && !state.deleted ? JSON.parse(JSON.stringify(room)) : null,
 		),
 		findBattleParty: jest.fn(async (userId: string) => parties[userId] ?? []),
 		saveBattle: jest.fn(async (
@@ -85,15 +88,35 @@ function createRoomRepository(parties: Record<string, unknown[]>) {
 			}
 			return true;
 		}),
+		removeMember: jest.fn(async (roomId: string, userId: string, expectedStatus: string) => {
+			if (roomId !== room.id || state.deleted) {
+				return 'NOT_MEMBER';
+			}
+			if (room.status !== expectedStatus) {
+				return 'STATUS_CHANGED';
+			}
+			const remaining = room.members.filter((member) => member.userId !== userId);
+			if (remaining.length === room.members.length) {
+				return 'NOT_MEMBER';
+			}
+			room.members = remaining;
+			if (remaining.length === 0) {
+				state.deleted = true;
+				return 'ROOM_DELETED';
+			}
+			return 'REMOVED';
+		}),
 	};
 	return repository;
 }
 
-function createUseCase(parties: Record<string, unknown[]>) {
-	const repository = createRoomRepository(parties);
+function createUseCase(parties: Record<string, unknown[]>, status = 'IN_PROGRESS') {
+	const repository = createRoomRepository(parties, status);
+	const useCase = new OnlineBattleUseCase(repository as unknown as RoomRepository);
 	return {
 		repository,
-		useCase: new OnlineBattleUseCase(repository as unknown as RoomRepository),
+		useCase,
+		leaveRoom: new LeaveRoomUseCase(repository as unknown as RoomRepository, useCase),
 	};
 }
 
@@ -186,16 +209,43 @@ describe('online battles', () => {
 		await expect(useCase.chooseMove('123456', 'ash', 1)).rejects.toBeInstanceOf(BadRequestException);
 	});
 
-	it('gives the victory to the opponent on forfeit', async () => {
-		const { useCase, repository } = createUseCase({
+	it('gives the victory to the opponent on forfeit, even before any Pokémon is chosen', async () => {
+		const { useCase, repository } = createUseCase({});
+
+		const result = await useCase.forfeit('123456', 'misty');
+
+		expect(result).toEqual({
+			roomCode: '123456',
+			memberIds: ['ash', 'misty'],
+			winnerUserId: 'ash',
+			forfeitedBy: 'misty',
+			battle: null,
+		});
+		expect(repository.saveBattle).toHaveBeenCalledWith('room-1', 0, null, 'ash');
+		expect(repository.room.status).toBe('FINISHED');
+		await expect(useCase.forfeit('123456', 'ash')).rejects.toBeInstanceOf(BadRequestException);
+	});
+
+	it('records the winner in the battle state when giving up mid-battle', async () => {
+		const { useCase } = createUseCase({
 			ash: [createPartyPokemon('ash-1', 200, 1)],
 			misty: [createPartyPokemon('misty-1', 10, 1)],
 		});
+		await useCase.selectPokemon('123456', 'ash', 'ash-1');
+		await useCase.selectPokemon('123456', 'misty', 'misty-1');
+		await useCase.chooseMove('123456', 'misty', 1);
 
-		const update = await useCase.forfeit('123456', 'misty');
+		const result = await useCase.forfeit('123456', 'ash');
 
-		expect(update.battle.winnerUserId).toBe('ash');
-		expect(repository.room.winnerId).toBe('ash');
+		expect(result.winnerUserId).toBe('misty');
+		expect(result.battle?.winnerUserId).toBe('misty');
+		expect(result.battle?.players[1].pendingMoveId).toBeNull();
+	});
+
+	it('cannot give up a room still waiting for the second player', async () => {
+		const { useCase } = createUseCase({}, 'WAITING');
+
+		await expect(useCase.forfeit('123456', 'ash')).rejects.toBeInstanceOf(BadRequestException);
 	});
 
 	it('retries with fresh state when the other player saved first', async () => {
@@ -237,22 +287,87 @@ describe('online battles', () => {
 	});
 });
 
+describe('leaving online rooms', () => {
+	it('closes a waiting room when its host leaves', async () => {
+		const { leaveRoom, repository } = createUseCase({}, 'WAITING');
+		repository.room.members = [repository.room.members[0]];
+
+		const result = await leaveRoom.execute('123456', 'ash');
+
+		expect(result).toMatchObject({ roomDeleted: true, forfeit: null, remainingMembers: [] });
+		expect(repository.removeMember).toHaveBeenCalledWith('room-1', 'ash', 'WAITING');
+		expect(repository.saveBattle).not.toHaveBeenCalled();
+	});
+
+	it('counts leaving a match in progress as giving up', async () => {
+		const { leaveRoom, repository } = createUseCase({});
+
+		const result = await leaveRoom.execute('123456', 'misty');
+
+		expect(result.forfeit).toMatchObject({ winnerUserId: 'ash', forfeitedBy: 'misty' });
+		expect(result).toMatchObject({
+			status: 'FINISHED',
+			roomDeleted: false,
+			remainingMembers: [{ id: 'ash', username: 'ash', slot: 1 }],
+		});
+		expect(repository.removeMember).toHaveBeenCalledWith('room-1', 'misty', 'FINISHED');
+		expect(repository.room.winnerId).toBe('ash');
+	});
+
+	it('deletes a finished room when its last member leaves', async () => {
+		const { leaveRoom, repository } = createUseCase({}, 'FINISHED');
+
+		await expect(leaveRoom.execute('123456', 'ash')).resolves.toMatchObject({ forfeit: null, roomDeleted: false });
+		await expect(leaveRoom.execute('123456', 'misty')).resolves.toMatchObject({ roomDeleted: true });
+		expect(repository.saveBattle).not.toHaveBeenCalled();
+	});
+
+	it('gives up instead when the second player joined while the host was leaving', async () => {
+		const { leaveRoom, repository } = createUseCase({});
+		repository.findByCode.mockResolvedValueOnce({
+			...JSON.parse(JSON.stringify(repository.room)),
+			status: 'WAITING',
+		});
+
+		const result = await leaveRoom.execute('123456', 'ash');
+
+		expect(repository.removeMember).toHaveBeenNthCalledWith(1, 'room-1', 'ash', 'WAITING');
+		expect(repository.removeMember).toHaveBeenNthCalledWith(2, 'room-1', 'ash', 'FINISHED');
+		expect(result.forfeit?.winnerUserId).toBe('misty');
+	});
+
+	it('does not let a user leave a room they are not in', async () => {
+		const { leaveRoom } = createUseCase({});
+
+		await expect(leaveRoom.execute('123456', 'brock')).rejects.toBeInstanceOf(NotFoundException);
+	});
+});
+
 describe('online battle gateway events', () => {
-	function createGateway(useCase: Partial<Record<keyof OnlineBattleUseCase, jest.Mock>>) {
+	function createGateway(
+		useCase: Partial<Record<keyof OnlineBattleUseCase, jest.Mock>>,
+		leaveRoom: Partial<Record<keyof LeaveRoomUseCase, jest.Mock>> = {},
+	) {
 		const gateway = new RoomsGateway(
 			{} as RoomRepository,
 			{} as JwtService,
 			useCase as unknown as OnlineBattleUseCase,
+			leaveRoom as unknown as LeaveRoomUseCase,
 		);
 		const channels: Record<string, jest.Mock> = {};
+		const socketsLeave = jest.fn();
 		gateway.server = {
 			to: jest.fn((channel: string) => {
 				channels[channel] ??= jest.fn();
 				return { emit: channels[channel] };
 			}),
+			in: jest.fn(() => ({ socketsLeave })),
 		} as unknown as RoomsGateway['server'];
-		const client = { data: { userId: 'ash' }, emit: jest.fn() } as unknown as Socket;
-		return { gateway, channels, client };
+		const client = {
+			data: { userId: 'ash', roomCode: '123456' },
+			emit: jest.fn(),
+		} as unknown as Socket;
+		return { gateway, channels, client, socketsLeave };
 	}
 
 	const battle: OnlineBattle = {
@@ -303,6 +418,77 @@ describe('online battle gateway events', () => {
 		expect(client.emit).toHaveBeenLastCalledWith('battle:error', {
 			code: 'BAD_REQUEST',
 			message: 'Esse movimento não possui PP restante',
+		});
+	});
+
+	it('announces a forfeit to both members and sends the final battle view', async () => {
+		const finished = { ...battle, winnerUserId: 'misty' };
+		const forfeit = jest.fn().mockResolvedValue({
+			roomCode: '123456',
+			memberIds: ['ash', 'misty'],
+			winnerUserId: 'misty',
+			forfeitedBy: 'ash',
+			battle: finished,
+		});
+		const { gateway, channels, client } = createGateway({ forfeit });
+
+		await gateway.forfeitRoom(client, { code: '123456' });
+
+		const forfeited = { code: '123456', status: 'FINISHED', winnerUserId: 'misty', forfeitedBy: 'ash' };
+		expect(channels['user:ash']).toHaveBeenCalledWith('room:forfeited', expect.objectContaining(forfeited));
+		expect(channels['user:misty']).toHaveBeenCalledWith('room:forfeited', expect.objectContaining(forfeited));
+		expect(channels['user:misty']).toHaveBeenCalledWith(
+			'battle:state',
+			expect.objectContaining({ status: 'FINISHED', winnerUserId: 'misty' }),
+		);
+	});
+
+	it('removes the leaver from the room channel and informs who stays', async () => {
+		const execute = jest.fn().mockResolvedValue({
+			roomId: 'room-1',
+			roomCode: '123456',
+			status: 'FINISHED',
+			roomDeleted: false,
+			remainingMembers: [{ id: 'misty', username: 'misty', slot: 2 }],
+			forfeit: {
+				roomCode: '123456',
+				memberIds: ['ash', 'misty'],
+				winnerUserId: 'misty',
+				forfeitedBy: 'ash',
+				battle: null,
+			},
+		});
+		const { gateway, channels, client, socketsLeave } = createGateway({}, { execute });
+
+		await gateway.leaveRoom(client, { code: '123456' });
+
+		expect(execute).toHaveBeenCalledWith('123456', 'ash');
+		expect(socketsLeave).toHaveBeenCalledWith('room:123456');
+		expect(client.data.roomCode).toBeUndefined();
+		expect(channels['user:ash']).toHaveBeenCalledWith('room:left', expect.objectContaining({ code: '123456' }));
+		expect(channels['user:misty']).toHaveBeenCalledWith(
+			'room:forfeited',
+			expect.objectContaining({ winnerUserId: 'misty' }),
+		);
+		expect(channels['user:misty']).toHaveBeenCalledWith(
+			'room:player-left',
+			expect.objectContaining({
+				status: 'FINISHED',
+				members: [{ id: 'misty', username: 'misty', slot: 2 }],
+			}),
+		);
+		expect(channels['user:misty']).not.toHaveBeenCalledWith('battle:state', expect.anything());
+	});
+
+	it('reports room event failures on room:error', async () => {
+		const execute = jest.fn().mockRejectedValue(new NotFoundException('Sala não encontrada'));
+		const { gateway, client } = createGateway({}, { execute });
+
+		await gateway.leaveRoom(client, { code: '123456' });
+
+		expect(client.emit).toHaveBeenCalledWith('room:error', {
+			code: 'NOT_FOUND',
+			message: 'Sala não encontrada',
 		});
 	});
 });

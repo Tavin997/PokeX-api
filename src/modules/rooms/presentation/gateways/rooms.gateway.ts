@@ -13,21 +13,25 @@ import { validate } from 'class-validator';
 import { Namespace, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { AuthenticatedUser } from '../../../../shared/guards/jwt-auth.guard';
+import { LeaveRoomUseCase } from '../../application/use-cases/leave-room.use-case';
 import {
 	OnlineBattleUpdate,
 	OnlineBattleUseCase,
+	RoomForfeitResult,
 	toOnlineBattleView,
 } from '../../application/use-cases/online-battle.use-case';
 import { RoomRepository } from '../../domain/repositories/room.repository';
-import {
-	BattleRoomDto,
-	ChooseBattleMoveDto,
-	SelectBattlePokemonDto,
-} from '../dto/battle-events.dto';
+import { ChooseBattleMoveDto, SelectBattlePokemonDto } from '../dto/battle-events.dto';
 import { JoinRoomDto } from '../dto/join-room.dto';
-import { RoomErrorDto, RoomJoinedDto } from '../dto/room-events.dto';
+import { RoomCodeDto } from '../dto/room-code.dto';
+import {
+	RoomErrorDto,
+	RoomForfeitedDto,
+	RoomJoinedDto,
+	RoomLeftDto,
+} from '../dto/room-events.dto';
 
-class BattleEventError extends Error {
+class SocketEventError extends Error {
 	constructor(readonly code: string, message: string) {
 		super(message);
 	}
@@ -48,6 +52,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		private readonly roomRepository: RoomRepository,
 		private readonly jwtService: JwtService,
 		private readonly onlineBattleUseCase: OnlineBattleUseCase,
+		private readonly leaveRoomUseCase: LeaveRoomUseCase,
 	) {}
 
 	async handleConnection(client: Socket): Promise<void> {
@@ -110,9 +115,50 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 			client.to(this.roomName(room.code)).emit('room:player-joined', joinedPayload);
 		}
 		if (room.battleData !== null && room.battleData !== undefined) {
-			await this.handleBattleEvent(client, BattleRoomDto, { code: room.code }, (payload, userId) =>
-				this.onlineBattleUseCase.get(payload.code, userId), false);
+			await this.getBattle(client, { code: room.code });
 		}
+	}
+
+	@SubscribeMessage('room:forfeit')
+	forfeitRoom(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'room:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			this.emitForfeit(await this.onlineBattleUseCase.forfeit(code, userId));
+		});
+	}
+
+	@SubscribeMessage('room:leave')
+	leaveRoom(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'room:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			const result = await this.leaveRoomUseCase.execute(code, userId);
+			if (result.forfeit) {
+				this.emitForfeit(result.forfeit);
+			}
+
+			this.server.in(this.userChannel(userId)).socketsLeave(this.roomName(result.roomCode));
+			if (client.data.roomCode === result.roomCode) {
+				delete client.data.roomCode;
+			}
+			const leftPayload = new RoomLeftDto();
+			leftPayload.code = result.roomCode;
+			this.server.to(this.userChannel(userId)).emit('room:left', leftPayload);
+
+			if (!result.roomDeleted) {
+				const roomPayload = new RoomJoinedDto();
+				roomPayload.roomId = result.roomId;
+				roomPayload.code = result.roomCode;
+				roomPayload.status = result.status;
+				roomPayload.members = result.remainingMembers;
+				for (const member of result.remainingMembers) {
+					this.server.to(this.userChannel(member.id)).emit('room:player-left', roomPayload);
+				}
+			}
+		});
 	}
 
 	@SubscribeMessage('battle:get')
@@ -120,8 +166,10 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		@ConnectedSocket() client: Socket,
 		@MessageBody() payload: unknown,
 	): Promise<void> {
-		return this.handleBattleEvent(client, BattleRoomDto, payload, (battle, userId) =>
-			this.onlineBattleUseCase.get(battle.code, userId), false);
+		return this.handleEvent(client, 'battle:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			const update = await this.onlineBattleUseCase.get(code, userId);
+			client.emit('battle:state', toOnlineBattleView(update, userId));
+		});
 	}
 
 	@SubscribeMessage('battle:select-pokemon')
@@ -129,8 +177,11 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		@ConnectedSocket() client: Socket,
 		@MessageBody() payload: unknown,
 	): Promise<void> {
-		return this.handleBattleEvent(client, SelectBattlePokemonDto, payload, (selection, userId) =>
-			this.onlineBattleUseCase.selectPokemon(selection.code, userId, selection.userPokemonId));
+		return this.handleEvent(client, 'battle:error', SelectBattlePokemonDto, payload, async (selection, userId) => {
+			this.emitBattleState(
+				await this.onlineBattleUseCase.selectPokemon(selection.code, userId, selection.userPokemonId),
+			);
+		});
 	}
 
 	@SubscribeMessage('battle:move')
@@ -138,17 +189,11 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		@ConnectedSocket() client: Socket,
 		@MessageBody() payload: unknown,
 	): Promise<void> {
-		return this.handleBattleEvent(client, ChooseBattleMoveDto, payload, (choice, userId) =>
-			this.onlineBattleUseCase.chooseMove(choice.code, userId, choice.moveId));
-	}
-
-	@SubscribeMessage('battle:forfeit')
-	forfeitBattle(
-		@ConnectedSocket() client: Socket,
-		@MessageBody() payload: unknown,
-	): Promise<void> {
-		return this.handleBattleEvent(client, BattleRoomDto, payload, (battle, userId) =>
-			this.onlineBattleUseCase.forfeit(battle.code, userId));
+		return this.handleEvent(client, 'battle:error', ChooseBattleMoveDto, payload, async (choice, userId) => {
+			this.emitBattleState(
+				await this.onlineBattleUseCase.chooseMove(choice.code, userId, choice.moveId),
+			);
+		});
 	}
 
 	handleDisconnect(client: Socket): void {
@@ -163,43 +208,60 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		return `user:${userId}`;
 	}
 
-	// Validates the payload, runs the action and sends each member their own view of the battle.
-	private async handleBattleEvent<T extends object>(
+	// Each member receives their own view of the battle on their personal channel.
+	private emitBattleState(update: OnlineBattleUpdate): void {
+		for (const memberId of update.memberIds) {
+			this.server
+				.to(this.userChannel(memberId))
+				.emit('battle:state', toOnlineBattleView(update, memberId));
+		}
+	}
+
+	private emitForfeit(result: RoomForfeitResult): void {
+		const forfeitPayload = new RoomForfeitedDto();
+		forfeitPayload.code = result.roomCode;
+		forfeitPayload.status = 'FINISHED';
+		forfeitPayload.winnerUserId = result.winnerUserId;
+		forfeitPayload.forfeitedBy = result.forfeitedBy;
+		for (const memberId of result.memberIds) {
+			this.server.to(this.userChannel(memberId)).emit('room:forfeited', forfeitPayload);
+		}
+		if (result.battle) {
+			this.emitBattleState({
+				roomCode: result.roomCode,
+				memberIds: result.memberIds,
+				battle: result.battle,
+			});
+		}
+	}
+
+	// Authenticates and validates the payload; failures go back to the sender only.
+	private async handleEvent<T extends object>(
 		client: Socket,
+		errorEvent: 'room:error' | 'battle:error',
 		dto: ClassConstructor<T>,
 		payload: unknown,
-		action: (payload: T, userId: string) => Promise<OnlineBattleUpdate>,
-		broadcast = true,
+		handler: (input: T, userId: string) => Promise<void>,
 	): Promise<void> {
 		try {
 			const userId = client.data.userId;
 			if (typeof userId !== 'string' || userId.length === 0) {
-				throw new BattleEventError('UNAUTHORIZED', 'Autentique-se antes de batalhar');
+				throw new SocketEventError('UNAUTHORIZED', 'Autentique-se antes de continuar');
 			}
 			const input = plainToInstance(dto, payload ?? {});
 			const errors = await validate(input);
 			if (errors.length > 0) {
-				throw new BattleEventError('VALIDATION_ERROR', 'Dados do evento de batalha inválidos');
+				throw new SocketEventError('VALIDATION_ERROR', 'Dados do evento inválidos');
 			}
-
-			const update = await action(input, userId);
-			if (!broadcast) {
-				client.emit('battle:state', toOnlineBattleView(update, userId));
-				return;
-			}
-			for (const memberId of update.memberIds) {
-				this.server
-					.to(this.userChannel(memberId))
-					.emit('battle:state', toOnlineBattleView(update, memberId));
-			}
+			await handler(input, userId);
 		} catch (error) {
-			client.emit('battle:error', this.toBattleError(error));
+			client.emit(errorEvent, this.toEventError(error));
 		}
 	}
 
-	private toBattleError(error: unknown): RoomErrorDto {
+	private toEventError(error: unknown): RoomErrorDto {
 		const errorPayload = new RoomErrorDto();
-		if (error instanceof BattleEventError) {
+		if (error instanceof SocketEventError) {
 			errorPayload.code = error.code;
 			errorPayload.message = error.message;
 		} else if (error instanceof HttpException && HTTP_STATUS_ERROR_CODES[error.getStatus()]) {
@@ -207,7 +269,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 			errorPayload.message = error.message;
 		} else {
 			errorPayload.code = 'INTERNAL_ERROR';
-			errorPayload.message = 'Não foi possível processar o evento de batalha';
+			errorPayload.message = 'Não foi possível processar o evento';
 		}
 		return errorPayload;
 	}

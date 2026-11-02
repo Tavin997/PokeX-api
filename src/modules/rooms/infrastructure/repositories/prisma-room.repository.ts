@@ -4,6 +4,7 @@ import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	BattlePartyPokemon,
 	JoinRoomResult,
+	RemoveMemberResult,
 	RoomRepository,
 	RoomWithMembers,
 } from '../../domain/repositories/room.repository';
@@ -108,17 +109,47 @@ export class PrismaRoomRepository implements RoomRepository {
 	async saveBattle(
 		roomId: string,
 		expectedVersion: number,
-		battle: Prisma.InputJsonValue,
+		battle: Prisma.InputJsonValue | null,
 		winnerId: string | null,
 	): Promise<boolean> {
 		const result = await this.prisma.room.updateMany({
 			where: { id: roomId, battleVersion: expectedVersion, status: RoomStatus.IN_PROGRESS },
 			data: {
-				battleData: battle,
+				battleData: battle ?? Prisma.DbNull,
 				battleVersion: { increment: 1 },
 				...(winnerId === null ? {} : { status: RoomStatus.FINISHED, winnerId }),
 			},
 		});
 		return result.count === 1;
+	}
+
+	// The last member to leave deletes the room, which frees its code.
+	removeMember(
+		roomId: string,
+		userId: string,
+		expectedStatus: RoomStatus,
+	): Promise<RemoveMemberResult> {
+		return this.prisma.$transaction(async (transaction) => {
+			const lockedRooms = await transaction.$queryRaw<Array<{ status: RoomStatus }>>`
+				SELECT status FROM rooms WHERE id = ${roomId} FOR UPDATE
+			`;
+			if (lockedRooms.length === 0) {
+				return 'NOT_MEMBER';
+			}
+			if (lockedRooms[0].status !== expectedStatus) {
+				return 'STATUS_CHANGED';
+			}
+
+			const removed = await transaction.roomMember.deleteMany({ where: { roomId, userId } });
+			if (removed.count === 0) {
+				return 'NOT_MEMBER';
+			}
+			const remainingMembers = await transaction.roomMember.count({ where: { roomId } });
+			if (remainingMembers === 0) {
+				await transaction.room.delete({ where: { id: roomId } });
+				return 'ROOM_DELETED';
+			}
+			return 'REMOVED';
+		});
 	}
 }
