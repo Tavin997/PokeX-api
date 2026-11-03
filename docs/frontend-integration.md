@@ -767,13 +767,16 @@ without a battle; `409` when another request changed the battle first.
 
 ### Room lifecycle
 
-A room holds one match between two players and moves through these statuses:
+A room holds a match between two players and moves through these statuses:
 
 | Status | Meaning | How it is reached |
 |---|---|---|
 | `WAITING` | Only the host is in the room | `POST /rooms` |
-| `IN_PROGRESS` | Both players are in; the match can be played | The second player emits `room:join` |
+| `IN_PROGRESS` | Both players are in; the match can be played | The second player emits `room:join`, or both players accepted a rematch |
 | `FINISHED` | The match has a winner | Last Pokémon fainted, `room:forfeit`, or `room:leave` during the match |
+
+A finished room goes back to `IN_PROGRESS` when both players ask for a rematch
+(see Rematch), so the same two players can play several matches in a row.
 
 A room is deleted when its last member leaves; its code can then be reused by a
 new room.
@@ -816,6 +819,8 @@ Client → server:
 | `room:join` | `{ "code": "123456" }` | Enter (or re-enter) the room. |
 | `room:forfeit` | `{ "code": "123456" }` | Give up the match and stay in the room; the opponent wins. |
 | `room:leave` | `{ "code": "123456" }` | Leave the room. During a match it also counts as giving up. |
+| `room:rematch` | `{ "code": "123456" }` | Ask for (or accept) a rematch in a `FINISHED` room. |
+| `room:rematch-cancel` | `{ "code": "123456" }` | Withdraw your rematch request, or decline the opponent's. |
 | `battle:select-pokemon` | `{ "code": "123456", "userPokemonId": "<uuid>" }` | Choose the lead Pokémon, or the replacement after a faint. The first selection in a room starts the battle. |
 | `battle:evolve` | `{ "code": "123456", "pokemonId": 26 }` | Evolve the active Pokémon one stage before choosing the move (see Evolutions). |
 | `battle:move` | `{ "code": "123456", "moveId": 84 }` | Choose this turn's move. It cannot be changed once sent. |
@@ -828,6 +833,10 @@ Server → client:
 | `room:joined` | The user who joined | Room payload (below) |
 | `room:player-joined` | The other member, when slot 2 joins | Room payload with `status: "IN_PROGRESS"` |
 | `room:forfeited` | Both members | `{ "code", "status": "FINISHED", "winnerUserId", "forfeitedBy", "winnerExperience", "loserExperience" }` |
+| `room:finished` | Both members, when a move knocks out the last Pokémon | `{ "code", "status": "FINISHED", "winnerUserId", "endReason": "KNOCKOUT", "winnerExperience", "loserExperience" }` |
+| `room:rematch-requested` | Both members | `{ "code", "rematchRequestedBy": ["<user-uuid>"] }` |
+| `room:rematch-cancelled` | Both members | `{ "code", "rematchRequestedBy": [], "cancelledBy": "<user-uuid>" }` |
+| `room:rematch-started` | Both members | Room payload with `status: "IN_PROGRESS"` |
 | `room:left` | The user who left (all of their connected tabs) | `{ "code": "123456" }` |
 | `room:player-left` | The member who stays | Room payload with the remaining member and current status |
 | `room:error` | The sender only | `{ "code", "message" }` |
@@ -841,9 +850,14 @@ Room payload:
   "roomId": "<uuid>",
   "code": "123456",
   "status": "WAITING",
-  "members": [{ "id": "<user-uuid>", "username": "ash", "slot": 1 }]
+  "members": [{ "id": "<user-uuid>", "username": "ash", "slot": 1 }],
+  "rematchRequestedBy": []
 }
 ```
+
+`rematchRequestedBy` lists who already asked for a rematch in a `FINISHED`
+room, so a member who reconnects can restore the rematch prompt.
+`GET /rooms/{roomCode}` returns the same field.
 
 ### Giving up and leaving
 
@@ -866,14 +880,51 @@ before either player chooses a Pokémon.
 - After leaving, the user can no longer re-enter that room: `room:join` returns
   `ROOM_UNAVAILABLE` for a finished room and `ROOM_NOT_FOUND` for a deleted one.
 
-Typical frontend handling: on `room:forfeited`, show the result using
-`winnerUserId`; on `room:left`, navigate away from the room screen; on
-`room:player-left`, tell the remaining player that the opponent left.
+Typical frontend handling: on `room:forfeited` or `room:finished`, set the
+room status to `FINISHED` and show the result using `winnerUserId`; on
+`room:left`, navigate away from the room screen; on `room:player-left`, tell
+the remaining player that the opponent left.
+
+A match that ends by knockout finishes the room just like giving up: the room
+becomes `FINISHED`, `room:forfeit` is refused, and `room:leave` no longer
+counts as giving up. Besides the final `battle:state` (`status: "FINISHED"`),
+both members receive `room:finished`. The client must stop treating the room
+as `IN_PROGRESS` at that point; otherwise it keeps offering "give up" and
+warns that leaving counts as giving up, when the match is already over.
+
+### Rematch
+
+After a match ends (`FINISHED`), either player may ask for a rematch while both
+are still in the room:
+
+1. A player emits `room:rematch`. Both members receive
+   `room:rematch-requested` with `rematchRequestedBy` (the players who asked).
+   Asking again changes nothing.
+2. The other player accepts by also emitting `room:rematch`. The room goes
+   back to `IN_PROGRESS` with no battle and both members receive
+   `room:rematch-started` (room payload). The previous match stays recorded in
+   `GET /ranking/{userId}/matches`, and its trainer XP was already granted.
+3. The new battle starts as the first one did: each player emits
+   `battle:select-pokemon` with their lead. Parties are copied again at that
+   moment, at full HP (changes made to the party between matches count). Clear
+   the previous battle view on `room:rematch-started`; `battle:get` answers
+   with a `battle:error` until the first Pokémon is chosen.
+
+`room:rematch-cancel` withdraws your own request or declines the opponent's:
+the requests are cleared and both members receive `room:rematch-cancelled`
+with `cancelledBy`. Either player may ask again later. If a player leaves the
+room, any request is dropped and no rematch is possible anymore (create a new
+room instead).
+
+Errors go to the sender only, on `room:error`: `BAD_REQUEST` when the match is
+not finished yet or the opponent left, `NOT_FOUND` for a room you are not in,
+plus `UNAUTHORIZED` and `VALIDATION_ERROR`.
 
 `room:error` codes:
 
 - from `room:join`: `UNAUTHORIZED`, `ROOM_NOT_FOUND`, `ROOM_FULL`,
   `ROOM_UNAVAILABLE`;
+- from `room:rematch` and `room:rematch-cancel`: see Rematch;
 - from `room:forfeit` and `room:leave`: `UNAUTHORIZED`, `VALIDATION_ERROR`,
   `BAD_REQUEST` (giving up in a room that is `WAITING` or already `FINISHED`),
   `NOT_FOUND` (room you are not in), `CONFLICT`, `INTERNAL_ERROR`.
@@ -979,8 +1030,9 @@ started.
   soon as it happens; `lastEvolution` (`null` until the first one) tells the
   latest one, with its turn, for an animation.
 - When a player's last Pokémon faints, or a player gives up or leaves,
-  `winnerUserId` is set and the room status becomes `FINISHED`; further battle
-  events are rejected.
+  `winnerUserId` is set and the room status becomes `FINISHED` (announced with
+  `room:finished` or `room:forfeited`); further battle events are rejected
+  until a rematch starts.
 
 Rejected battle actions emit `battle:error` to the sender only, with `code`
 `UNAUTHORIZED`, `VALIDATION_ERROR`, `BAD_REQUEST` (rule violation, such as no PP

@@ -24,6 +24,13 @@ export interface OnlineMatchFinish {
 
 export type RemoveMemberResult = 'REMOVED' | 'ROOM_DELETED' | 'STATUS_CHANGED' | 'NOT_MEMBER';
 
+// STARTED: both members asked, so the room is back IN_PROGRESS with no battle.
+export type RematchResult =
+	| { status: 'REQUESTED' | 'STARTED' | 'CANCELLED'; room: RoomWithMembers }
+	| { status: 'NOT_MEMBER' }
+	| { status: 'NOT_FINISHED' }
+	| { status: 'OPPONENT_LEFT' };
+
 export type JoinRoomResult =
 	| { room: RoomWithMembers; error: null; added: boolean }
 	| { room: null; error: 'ROOM_NOT_FOUND' | 'ROOM_FULL' | 'ROOM_UNAVAILABLE' };
@@ -43,6 +50,10 @@ export abstract class RoomRepository {
 		battle: Prisma.InputJsonValue | null,
 		finish: OnlineMatchFinish | null,
 	): Promise<boolean>;
+
+	abstract requestRematch(code: string, userId: string): Promise<RematchResult>;
+
+	abstract cancelRematch(code: string, userId: string): Promise<RematchResult>;
 
 	abstract removeMember(
 		roomId: string,

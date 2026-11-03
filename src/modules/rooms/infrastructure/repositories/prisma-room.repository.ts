@@ -5,10 +5,18 @@ import {
 	BattlePartyPokemon,
 	JoinRoomResult,
 	OnlineMatchFinish,
+	RematchResult,
 	RemoveMemberResult,
 	RoomRepository,
 	RoomWithMembers,
 } from '../../domain/repositories/room.repository';
+
+const roomWithMembersInclude = {
+	members: {
+		include: { user: { select: { id: true, username: true } } },
+		orderBy: { slot: 'asc' as const },
+	},
+};
 
 @Injectable()
 export class PrismaRoomRepository implements RoomRepository {
@@ -155,6 +163,73 @@ export class PrismaRoomRepository implements RoomRepository {
 		});
 	}
 
+	// A new match starts in the same room once both members asked for it.
+	requestRematch(code: string, userId: string): Promise<RematchResult> {
+		return this.prisma.$transaction(async (transaction) => {
+			const { room, refusal } = await this.lockFinishedRoom(transaction, code, userId);
+			if (!room) {
+				return refusal;
+			}
+			const requestedBy = [...new Set([...room.rematchRequestedBy, userId])];
+			const everyoneAsked = room.members.every((member) => requestedBy.includes(member.userId));
+			const updated = await transaction.room.update({
+				where: { id: room.id },
+				data: everyoneAsked
+					? {
+						status: RoomStatus.IN_PROGRESS,
+						battleData: Prisma.DbNull,
+						battleVersion: { increment: 1 },
+						winnerId: null,
+						rematchRequestedBy: [],
+					}
+					: { rematchRequestedBy: requestedBy },
+				include: roomWithMembersInclude,
+			});
+			return { status: everyoneAsked ? 'STARTED' : 'REQUESTED', room: updated };
+		});
+	}
+
+	// Withdraws one's own request or declines the opponent's: either way nobody is asking anymore.
+	cancelRematch(code: string, userId: string): Promise<RematchResult> {
+		return this.prisma.$transaction(async (transaction) => {
+			const { room, refusal } = await this.lockFinishedRoom(transaction, code, userId);
+			if (!room) {
+				return refusal;
+			}
+			const updated = await transaction.room.update({
+				where: { id: room.id },
+				data: { rematchRequestedBy: [] },
+				include: roomWithMembersInclude,
+			});
+			return { status: 'CANCELLED', room: updated };
+		});
+	}
+
+	private async lockFinishedRoom(
+		transaction: Prisma.TransactionClient,
+		code: string,
+		userId: string,
+	): Promise<
+		| { room: RoomWithMembers; refusal: null }
+		| { room: null; refusal: Exclude<RematchResult, { room: RoomWithMembers }> }
+	> {
+		await transaction.$queryRaw`SELECT id FROM rooms WHERE code = ${code} FOR UPDATE`;
+		const room = await transaction.room.findUnique({
+			where: { code },
+			include: roomWithMembersInclude,
+		});
+		if (!room || !room.members.some((member) => member.userId === userId)) {
+			return { room: null, refusal: { status: 'NOT_MEMBER' } };
+		}
+		if (room.status !== RoomStatus.FINISHED) {
+			return { room: null, refusal: { status: 'NOT_FINISHED' } };
+		}
+		if (room.members.length < 2) {
+			return { room: null, refusal: { status: 'OPPONENT_LEFT' } };
+		}
+		return { room, refusal: null };
+	}
+
 	// The last member to leave deletes the room, which frees its code.
 	removeMember(
 		roomId: string,
@@ -181,6 +256,8 @@ export class PrismaRoomRepository implements RoomRepository {
 				await transaction.room.delete({ where: { id: roomId } });
 				return 'ROOM_DELETED';
 			}
+			// Nobody is left to play a rematch with.
+			await transaction.room.update({ where: { id: roomId }, data: { rematchRequestedBy: [] } });
 			return 'REMOVED';
 		});
 	}

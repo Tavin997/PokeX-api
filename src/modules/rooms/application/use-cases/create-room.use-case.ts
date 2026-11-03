@@ -19,6 +19,7 @@ export class CreateRoomUseCase {
 				response.status = room.status;
 				response.createdAt = room.createdAt;
 				response.members = room.members.map(({ user, slot }) => ({ ...user, slot }));
+				response.rematchRequestedBy = room.rematchRequestedBy;
 				return response;
 			} catch (error) {
 				if (!this.isUniqueConstraintError(error) || attempt === 2) {

@@ -15,6 +15,7 @@ import { HasPendingCampaignUseCase } from './application/use-cases/has-pending-c
 import { LeaveRoomUseCase } from './application/use-cases/leave-room.use-case';
 import { ListGymsUseCase } from './application/use-cases/list-gyms.use-case';
 import { OnlineBattleUseCase } from './application/use-cases/online-battle.use-case';
+import { RematchRoomUseCase } from './application/use-cases/rematch-room.use-case';
 import { RoguelikeBattleUseCase } from './application/use-cases/roguelike-battle.use-case';
 import { PrismaRoomRepository } from './infrastructure/repositories/prisma-room.repository';
 import { PrismaUserMapRepository } from './infrastructure/repositories/prisma-user-map.repository';
@@ -43,6 +44,7 @@ import { UserMapProgressCleanupService } from './application/user-map-progress-c
 		RoguelikeBattleUseCase,
 		OnlineBattleUseCase,
 		LeaveRoomUseCase,
+		RematchRoomUseCase,
 		ListGymsUseCase,
 		PrismaRoomRepository,
 		PrismaUserMapRepository,

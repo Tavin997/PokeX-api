@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { JwtService } from '@nestjs/jwt';
 import { Socket } from 'socket.io';
 import { LeaveRoomUseCase } from '../src/modules/rooms/application/use-cases/leave-room.use-case';
+import { RematchRoomUseCase } from '../src/modules/rooms/application/use-cases/rematch-room.use-case';
 import {
 	OnlineBattleUseCase,
 	toOnlineBattleView,
@@ -59,6 +60,7 @@ function createRoomRepository(parties: Record<string, unknown[]>, status = 'IN_P
 		battleData: null as unknown,
 		battleVersion: 0,
 		winnerId: null as string | null,
+		rematchRequestedBy: [] as string[],
 		members: [
 			{ userId: 'ash', slot: 1, user: { id: 'ash', username: 'ash' } },
 			{ userId: 'misty', slot: 2, user: { id: 'misty', username: 'misty' } },
@@ -89,6 +91,32 @@ function createRoomRepository(parties: Record<string, unknown[]>, status = 'IN_P
 			}
 			return true;
 		}),
+		requestRematch: jest.fn(async (code: string, userId: string) => {
+			const refusal = rematchRefusal(code, userId);
+			if (refusal) {
+				return refusal;
+			}
+			room.rematchRequestedBy = [...new Set([...room.rematchRequestedBy, userId])];
+			if (!room.members.every((member) => room.rematchRequestedBy.includes(member.userId))) {
+				return { status: 'REQUESTED', room: JSON.parse(JSON.stringify(room)) };
+			}
+			Object.assign(room, {
+				status: 'IN_PROGRESS',
+				battleData: null,
+				battleVersion: room.battleVersion + 1,
+				winnerId: null,
+				rematchRequestedBy: [],
+			});
+			return { status: 'STARTED', room: JSON.parse(JSON.stringify(room)) };
+		}),
+		cancelRematch: jest.fn(async (code: string, userId: string) => {
+			const refusal = rematchRefusal(code, userId);
+			if (refusal) {
+				return refusal;
+			}
+			room.rematchRequestedBy = [];
+			return { status: 'CANCELLED', room: JSON.parse(JSON.stringify(room)) };
+		}),
 		removeMember: jest.fn(async (roomId: string, userId: string, expectedStatus: string) => {
 			if (roomId !== room.id || state.deleted) {
 				return 'NOT_MEMBER';
@@ -101,6 +129,7 @@ function createRoomRepository(parties: Record<string, unknown[]>, status = 'IN_P
 				return 'NOT_MEMBER';
 			}
 			room.members = remaining;
+			room.rematchRequestedBy = [];
 			if (remaining.length === 0) {
 				state.deleted = true;
 				return 'ROOM_DELETED';
@@ -108,6 +137,15 @@ function createRoomRepository(parties: Record<string, unknown[]>, status = 'IN_P
 			return 'REMOVED';
 		}),
 	};
+	function rematchRefusal(code: string, userId: string) {
+		if (code !== room.code || state.deleted || !room.members.some((member) => member.userId === userId)) {
+			return { status: 'NOT_MEMBER' };
+		}
+		if (room.status !== 'FINISHED') {
+			return { status: 'NOT_FINISHED' };
+		}
+		return room.members.length < 2 ? { status: 'OPPONENT_LEFT' } : null;
+	}
 	return repository;
 }
 
@@ -164,6 +202,7 @@ function createUseCase(
 		pokemonRepository,
 		useCase,
 		leaveRoom: new LeaveRoomUseCase(repository as unknown as RoomRepository, useCase),
+		rematch: new RematchRoomUseCase(repository as unknown as RoomRepository),
 	};
 }
 
@@ -507,16 +546,95 @@ describe('leaving online rooms', () => {
 	});
 });
 
+describe('rematches', () => {
+	async function finishByKnockout() {
+		const setup = createUseCase({
+			ash: [createPartyPokemon('ash-1', 200, 1000)],
+			misty: [createPartyPokemon('misty-1', 10, 1)],
+		});
+		await setup.useCase.selectPokemon('123456', 'ash', 'ash-1');
+		await setup.useCase.selectPokemon('123456', 'misty', 'misty-1');
+		await setup.useCase.chooseMove('123456', 'ash', 1);
+		const finished = await setup.useCase.chooseMove('123456', 'misty', 1);
+		return { ...setup, finished };
+	}
+
+	it('reports the knockout that finished the match', async () => {
+		const { finished, repository } = await finishByKnockout();
+
+		expect(finished.finish).toMatchObject({
+			winnerId: 'ash',
+			loserId: 'misty',
+			endReason: 'KNOCKOUT',
+			winnerExperience: 50,
+			loserExperience: 15,
+		});
+		expect(repository.room.status).toBe('FINISHED');
+	});
+
+	it('starts a fresh match in the same room once both players ask for it', async () => {
+		const { useCase, rematch, repository } = await finishByKnockout();
+		const finishedVersion = repository.room.battleVersion;
+
+		const requested = await rematch.request('123456', 'misty');
+		expect(requested).toMatchObject({
+			outcome: 'REQUESTED',
+			status: 'FINISHED',
+			rematchRequestedBy: ['misty'],
+		});
+		await expect(rematch.request('123456', 'misty')).resolves.toMatchObject({ rematchRequestedBy: ['misty'] });
+
+		const started = await rematch.request('123456', 'ash');
+		expect(started).toMatchObject({ outcome: 'STARTED', status: 'IN_PROGRESS', rematchRequestedBy: [] });
+		expect(repository.room).toMatchObject({ battleData: null, winnerId: null });
+		expect(repository.room.battleVersion).toBe(finishedVersion + 1);
+
+		// The first selection snapshots the parties again, at full HP, from turn 1.
+		const fresh = await useCase.selectPokemon('123456', 'misty', 'misty-1');
+		expect(fresh.battle).toMatchObject({ turn: 1, winnerUserId: null, lastTurn: null });
+		expect(fresh.battle.players[1].team[0]).toMatchObject({ currentHp: 11, maxHp: 11 });
+		expect(fresh.finish).toBeNull();
+	});
+
+	it('clears the requests when a player cancels or declines', async () => {
+		const { rematch } = await finishByKnockout();
+		await rematch.request('123456', 'ash');
+
+		await expect(rematch.cancel('123456', 'misty')).resolves.toMatchObject({
+			outcome: 'CANCELLED',
+			rematchRequestedBy: [],
+		});
+		await expect(rematch.request('123456', 'misty')).resolves.toMatchObject({ outcome: 'REQUESTED' });
+	});
+
+	it('only offers a rematch after the match ended and while both players are in the room', async () => {
+		const ongoing = createUseCase({ ash: [], misty: [] });
+		await expect(ongoing.rematch.request('123456', 'ash')).rejects.toThrow(
+			'A revanche só pode ser combinada depois que a partida termina',
+		);
+		await expect(ongoing.rematch.request('123456', 'brock')).rejects.toBeInstanceOf(NotFoundException);
+
+		const { rematch, leaveRoom } = await finishByKnockout();
+		await rematch.request('123456', 'ash');
+		await leaveRoom.execute('123456', 'misty');
+		await expect(rematch.request('123456', 'ash')).rejects.toThrow(
+			'O oponente saiu da sala; crie uma nova sala para jogar de novo',
+		);
+	});
+});
+
 describe('online battle gateway events', () => {
 	function createGateway(
 		useCase: Partial<Record<keyof OnlineBattleUseCase, jest.Mock>>,
 		leaveRoom: Partial<Record<keyof LeaveRoomUseCase, jest.Mock>> = {},
+		rematch: Partial<Record<keyof RematchRoomUseCase, jest.Mock>> = {},
 	) {
 		const gateway = new RoomsGateway(
 			{} as RoomRepository,
 			{} as JwtService,
 			useCase as unknown as OnlineBattleUseCase,
 			leaveRoom as unknown as LeaveRoomUseCase,
+			rematch as unknown as RematchRoomUseCase,
 		);
 		const channels: Record<string, jest.Mock> = {};
 		const socketsLeave = jest.fn();
@@ -614,6 +732,113 @@ describe('online battle gateway events', () => {
 			'battle:state',
 			expect.objectContaining({ status: 'FINISHED', winnerUserId: 'misty' }),
 		);
+	});
+
+	it('tells both members the room finished when a move knocks out the last Pokémon', async () => {
+		const chooseMove = jest.fn().mockResolvedValue({
+			roomCode: '123456',
+			memberIds: ['ash', 'misty'],
+			battle: { ...battle, winnerUserId: 'ash' },
+			finish: {
+				winnerId: 'ash',
+				loserId: 'misty',
+				endReason: 'KNOCKOUT',
+				turns: 3,
+				winnerExperience: 50,
+				loserExperience: 15,
+			},
+		});
+		const { gateway, channels, client } = createGateway({ chooseMove });
+
+		await gateway.chooseBattleMove(client, { code: '123456', moveId: 1 });
+
+		const finished = {
+			code: '123456',
+			status: 'FINISHED',
+			winnerUserId: 'ash',
+			endReason: 'KNOCKOUT',
+			winnerExperience: 50,
+			loserExperience: 15,
+		};
+		expect(channels['user:ash']).toHaveBeenCalledWith('room:finished', expect.objectContaining(finished));
+		expect(channels['user:misty']).toHaveBeenCalledWith('room:finished', expect.objectContaining(finished));
+	});
+
+	it('does not announce a finish for moves that keep the match going', async () => {
+		const chooseMove = jest.fn().mockResolvedValue({
+			roomCode: '123456',
+			memberIds: ['ash', 'misty'],
+			battle,
+			finish: null,
+		});
+		const { gateway, channels, client } = createGateway({ chooseMove });
+
+		await gateway.chooseBattleMove(client, { code: '123456', moveId: 1 });
+
+		expect(channels['user:misty']).not.toHaveBeenCalledWith('room:finished', expect.anything());
+	});
+
+	it('announces rematch requests, cancellations and the new match to both members', async () => {
+		const room = {
+			roomId: 'room-1',
+			roomCode: '123456',
+			members: [
+				{ id: 'ash', username: 'ash', slot: 1 },
+				{ id: 'misty', username: 'misty', slot: 2 },
+			],
+		};
+		const request = jest.fn()
+			.mockResolvedValueOnce({ ...room, status: 'FINISHED', rematchRequestedBy: ['ash'], outcome: 'REQUESTED' })
+			.mockResolvedValueOnce({ ...room, status: 'IN_PROGRESS', rematchRequestedBy: [], outcome: 'STARTED' });
+		const cancel = jest.fn().mockResolvedValue({
+			...room,
+			status: 'FINISHED',
+			rematchRequestedBy: [],
+			outcome: 'CANCELLED',
+		});
+		const { gateway, channels, client } = createGateway({}, {}, { request, cancel });
+
+		await gateway.requestRematch(client, { code: '123456' });
+		expect(request).toHaveBeenCalledWith('123456', 'ash');
+		expect(channels['user:misty']).toHaveBeenCalledWith(
+			'room:rematch-requested',
+			expect.objectContaining({ code: '123456', rematchRequestedBy: ['ash'] }),
+		);
+
+		await gateway.cancelRematch(client, { code: '123456' });
+		expect(channels['user:misty']).toHaveBeenCalledWith(
+			'room:rematch-cancelled',
+			expect.objectContaining({ code: '123456', rematchRequestedBy: [], cancelledBy: 'ash' }),
+		);
+
+		await gateway.requestRematch(client, { code: '123456' });
+		for (const member of ['user:ash', 'user:misty']) {
+			expect(channels[member]).toHaveBeenCalledWith(
+				'room:rematch-started',
+				expect.objectContaining({
+					roomId: 'room-1',
+					code: '123456',
+					status: 'IN_PROGRESS',
+					members: room.members,
+					rematchRequestedBy: [],
+				}),
+			);
+		}
+	});
+
+	it('reports a refused rematch to the sender only', async () => {
+		const request = jest.fn().mockRejectedValue(
+			new BadRequestException('A revanche só pode ser combinada depois que a partida termina'),
+		);
+		const { gateway, channels, client } = createGateway({}, {}, { request });
+
+		await gateway.requestRematch(client, { code: '123456' });
+
+		expect(client.emit).toHaveBeenCalledWith('room:error', {
+			code: 'BAD_REQUEST',
+			message: 'A revanche só pode ser combinada depois que a partida termina',
+		});
+		expect(channels['user:misty']).toBeUndefined();
 	});
 
 	it('removes the leaver from the room channel and informs who stays', async () => {

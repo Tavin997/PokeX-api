@@ -48,6 +48,8 @@ export interface OnlineBattleUpdate {
 	roomCode: string;
 	memberIds: string[];
 	battle: OnlineBattle;
+	// Set only by the action that ended the match by knockout.
+	finish?: OnlineMatchFinish | null;
 }
 
 export interface RoomForfeitResult {
@@ -358,7 +360,7 @@ export class OnlineBattleUseCase {
 				finish,
 			);
 			if (saved) {
-				return this.toUpdate(room, battle);
+				return { ...this.toUpdate(room, battle), finish };
 			}
 		}
 		throw new ConflictException('A batalha foi atualizada em outra requisição');

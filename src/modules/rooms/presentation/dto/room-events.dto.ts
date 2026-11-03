@@ -3,6 +3,7 @@ export class RoomJoinedDto {
 	code!: string;
 	status!: 'WAITING' | 'IN_PROGRESS' | 'FINISHED';
 	members!: Array<{ id: string; username: string; slot: number }>;
+	rematchRequestedBy!: string[];
 }
 
 export class RoomErrorDto {
@@ -21,4 +22,22 @@ export class RoomForfeitedDto {
 	forfeitedBy!: string;
 	winnerExperience!: number;
 	loserExperience!: number;
+}
+
+export class RoomFinishedDto {
+	code!: string;
+	status!: 'FINISHED';
+	winnerUserId!: string;
+	endReason!: 'KNOCKOUT';
+	winnerExperience!: number;
+	loserExperience!: number;
+}
+
+export class RoomRematchDto {
+	code!: string;
+	rematchRequestedBy!: string[];
+}
+
+export class RoomRematchCancelledDto extends RoomRematchDto {
+	cancelledBy!: string;
 }

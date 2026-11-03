@@ -20,6 +20,7 @@ import {
 	RoomForfeitResult,
 	toOnlineBattleView,
 } from '../../application/use-cases/online-battle.use-case';
+import { RematchRoomUseCase, RematchUpdate } from '../../application/use-cases/rematch-room.use-case';
 import { RoomRepository } from '../../domain/repositories/room.repository';
 import {
 	ChooseBattleMoveDto,
@@ -30,9 +31,12 @@ import { JoinRoomDto } from '../dto/join-room.dto';
 import { RoomCodeDto } from '../dto/room-code.dto';
 import {
 	RoomErrorDto,
+	RoomFinishedDto,
 	RoomForfeitedDto,
 	RoomJoinedDto,
 	RoomLeftDto,
+	RoomRematchCancelledDto,
+	RoomRematchDto,
 } from '../dto/room-events.dto';
 
 class SocketEventError extends Error {
@@ -57,6 +61,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		private readonly jwtService: JwtService,
 		private readonly onlineBattleUseCase: OnlineBattleUseCase,
 		private readonly leaveRoomUseCase: LeaveRoomUseCase,
+		private readonly rematchRoomUseCase: RematchRoomUseCase,
 	) {}
 
 	async handleConnection(client: Socket): Promise<void> {
@@ -114,6 +119,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		joinedPayload.code = room.code;
 		joinedPayload.status = room.status;
 		joinedPayload.members = room.members.map(({ user, slot }) => ({ ...user, slot }));
+		joinedPayload.rematchRequestedBy = room.rematchRequestedBy;
 		client.emit('room:joined', joinedPayload);
 		if (result.added) {
 			client.to(this.roomName(room.code)).emit('room:player-joined', joinedPayload);
@@ -158,10 +164,32 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 				roomPayload.code = result.roomCode;
 				roomPayload.status = result.status;
 				roomPayload.members = result.remainingMembers;
+				roomPayload.rematchRequestedBy = [];
 				for (const member of result.remainingMembers) {
 					this.server.to(this.userChannel(member.id)).emit('room:player-left', roomPayload);
 				}
 			}
+		});
+	}
+
+	// Asking twice is harmless; when both members asked, a new match starts in the same room.
+	@SubscribeMessage('room:rematch')
+	requestRematch(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'room:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			this.emitRematch(await this.rematchRoomUseCase.request(code, userId), userId);
+		});
+	}
+
+	@SubscribeMessage('room:rematch-cancel')
+	cancelRematch(
+		@ConnectedSocket() client: Socket,
+		@MessageBody() payload: unknown,
+	): Promise<void> {
+		return this.handleEvent(client, 'room:error', RoomCodeDto, payload, async ({ code }, userId) => {
+			this.emitRematch(await this.rematchRoomUseCase.cancel(code, userId), userId);
 		});
 	}
 
@@ -182,7 +210,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		@MessageBody() payload: unknown,
 	): Promise<void> {
 		return this.handleEvent(client, 'battle:error', SelectBattlePokemonDto, payload, async (selection, userId) => {
-			this.emitBattleState(
+			this.emitBattleUpdate(
 				await this.onlineBattleUseCase.selectPokemon(selection.code, userId, selection.userPokemonId),
 			);
 		});
@@ -194,7 +222,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		@MessageBody() payload: unknown,
 	): Promise<void> {
 		return this.handleEvent(client, 'battle:error', ChooseBattleMoveDto, payload, async (choice, userId) => {
-			this.emitBattleState(
+			this.emitBattleUpdate(
 				await this.onlineBattleUseCase.chooseMove(choice.code, userId, choice.moveId),
 			);
 		});
@@ -206,7 +234,7 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		@MessageBody() payload: unknown,
 	): Promise<void> {
 		return this.handleEvent(client, 'battle:error', EvolveBattlePokemonEventDto, payload, async (choice, userId) => {
-			this.emitBattleState(
+			this.emitBattleUpdate(
 				await this.onlineBattleUseCase.evolve(choice.code, userId, choice.pokemonId),
 			);
 		});
@@ -230,6 +258,50 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 			this.server
 				.to(this.userChannel(memberId))
 				.emit('battle:state', toOnlineBattleView(update, memberId));
+		}
+	}
+
+	// A knockout also finishes the room, like `room:forfeited` does for giving up.
+	private emitBattleUpdate(update: OnlineBattleUpdate): void {
+		this.emitBattleState(update);
+		if (!update.finish) {
+			return;
+		}
+		const finishedPayload = new RoomFinishedDto();
+		finishedPayload.code = update.roomCode;
+		finishedPayload.status = 'FINISHED';
+		finishedPayload.winnerUserId = update.finish.winnerId;
+		finishedPayload.endReason = 'KNOCKOUT';
+		finishedPayload.winnerExperience = update.finish.winnerExperience;
+		finishedPayload.loserExperience = update.finish.loserExperience;
+		for (const memberId of update.memberIds) {
+			this.server.to(this.userChannel(memberId)).emit('room:finished', finishedPayload);
+		}
+	}
+
+	private emitRematch(update: RematchUpdate, userId: string): void {
+		const memberIds = update.members.map(({ id }) => id);
+		if (update.outcome === 'STARTED') {
+			const roomPayload = new RoomJoinedDto();
+			roomPayload.roomId = update.roomId;
+			roomPayload.code = update.roomCode;
+			roomPayload.status = update.status;
+			roomPayload.members = update.members;
+			roomPayload.rematchRequestedBy = update.rematchRequestedBy;
+			for (const memberId of memberIds) {
+				this.server.to(this.userChannel(memberId)).emit('room:rematch-started', roomPayload);
+			}
+			return;
+		}
+
+		const rematchPayload = update.outcome === 'CANCELLED'
+			? Object.assign(new RoomRematchCancelledDto(), { cancelledBy: userId })
+			: new RoomRematchDto();
+		rematchPayload.code = update.roomCode;
+		rematchPayload.rematchRequestedBy = update.rematchRequestedBy;
+		const event = update.outcome === 'CANCELLED' ? 'room:rematch-cancelled' : 'room:rematch-requested';
+		for (const memberId of memberIds) {
+			this.server.to(this.userChannel(memberId)).emit(event, rematchPayload);
 		}
 	}
 

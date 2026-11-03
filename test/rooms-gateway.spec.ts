@@ -2,6 +2,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Socket } from 'socket.io';
 import { LeaveRoomUseCase } from '../src/modules/rooms/application/use-cases/leave-room.use-case';
 import { OnlineBattleUseCase } from '../src/modules/rooms/application/use-cases/online-battle.use-case';
+import { RematchRoomUseCase } from '../src/modules/rooms/application/use-cases/rematch-room.use-case';
 import { RoomRepository } from '../src/modules/rooms/domain/repositories/room.repository';
 import { RoomsGateway } from '../src/modules/rooms/presentation/gateways/rooms.gateway';
 
@@ -14,6 +15,7 @@ describe('authenticated online room gateway', () => {
 			jwtService as unknown as JwtService,
 			{} as OnlineBattleUseCase,
 			{} as LeaveRoomUseCase,
+			{} as RematchRoomUseCase,
 		);
 		const client = {
 			handshake: { auth: {} },
@@ -56,6 +58,7 @@ describe('authenticated online room gateway', () => {
 			jwtService as unknown as JwtService,
 			{} as OnlineBattleUseCase,
 			{} as LeaveRoomUseCase,
+			{} as RematchRoomUseCase,
 		);
 		const roomBroadcast = { emit: jest.fn() };
 		const client = {

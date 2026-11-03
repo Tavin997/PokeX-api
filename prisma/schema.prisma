@@ -73,16 +73,18 @@ enum CampaignResult {
 }
 
 model Room {
-  id            String       @id @default(uuid())
-  code          String       @unique
-  status        RoomStatus   @default(WAITING)
-  members       RoomMember[]
-  battleData    Json?        @map("battle_data")
-  battleVersion Int          @default(0) @map("battle_version")
-  winnerId      String?      @map("winner_id")
-  winner        User?        @relation("RoomWinner", fields: [winnerId], references: [id], onDelete: SetNull)
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
+  id                 String       @id @default(uuid())
+  code               String       @unique
+  status             RoomStatus   @default(WAITING)
+  members            RoomMember[]
+  battleData         Json?        @map("battle_data")
+  battleVersion      Int          @default(0) @map("battle_version")
+  winnerId           String?      @map("winner_id")
+  // Members who asked for a rematch after the match finished.
+  rematchRequestedBy String[]     @default([]) @map("rematch_requested_by")
+  winner             User?        @relation("RoomWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
 
   @@map("rooms")
 }

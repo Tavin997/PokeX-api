@@ -31,6 +31,7 @@ export class RoomsController {
 			status: room.status,
 			createdAt: room.createdAt,
 			members: room.members.map(({ user, slot }) => ({ ...user, slot })),
+			rematchRequestedBy: room.rematchRequestedBy,
 		};
 	}
 }

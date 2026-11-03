@@ -10,7 +10,7 @@ describe('removing room members', () => {
 				deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
 				count: jest.fn().mockResolvedValue(remainingMembers),
 			},
-			room: { delete: jest.fn().mockResolvedValue({}) },
+			room: { delete: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({}) },
 		};
 		const moduleRef = await Test.createTestingModule({
 			providers: [
@@ -38,11 +38,15 @@ describe('removing room members', () => {
 		await moduleRef.close();
 	});
 
-	it('keeps the room for the remaining member', async () => {
+	it('keeps the room for the remaining member and drops any rematch request', async () => {
 		const { repository, transaction, moduleRef } = await createRepository('FINISHED', 1);
 
 		await expect(repository.removeMember('room-1', 'ash', 'FINISHED')).resolves.toBe('REMOVED');
 		expect(transaction.room.delete).not.toHaveBeenCalled();
+		expect(transaction.room.update).toHaveBeenCalledWith({
+			where: { id: 'room-1' },
+			data: { rematchRequestedBy: [] },
+		});
 		await moduleRef.close();
 	});
 
