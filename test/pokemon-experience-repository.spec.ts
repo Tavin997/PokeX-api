@@ -18,8 +18,11 @@ describe('battle experience persistence', () => {
 				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
 				findFirst: jest.fn().mockResolvedValue({
 					id: 'active-pokemon',
+					pokemonId: 1,
 					experience: 0,
 					level: 1,
+					firstEvolutionLevel: 16,
+					secondEvolutionLevel: 32,
 					currentHp: 8,
 					pokemon: {
 						stats: [{ name: 'hp', baseStat: 50 }],
@@ -27,6 +30,7 @@ describe('battle experience persistence', () => {
 				}),
 				update: updatePokemon,
 			},
+			pokemonEvolution: { findMany: jest.fn().mockResolvedValue([{ fromPokemonId: 1, toPokemonId: 2 }]) },
 		};
 		const prisma = {
 			$transaction: jest.fn((callback: (tx: typeof transaction) => unknown) =>
@@ -49,17 +53,15 @@ describe('battle experience persistence', () => {
 				8,
 				[{ userPokemonId: 'active-pokemon', experience: 8 }],
 			),
-		).resolves.toBe(true);
+		).resolves.toEqual({ evolutions: [] });
 
+		// Attributes follow the level: current HP grows by the maximum HP gained (12 → 14).
 		expect(updatePokemon).toHaveBeenCalledWith({
 			where: { id: 'active-pokemon' },
-			// Leveling up only adds 1 HP by itself: the level's other points are left for the trainer to choose,
-			// and the points of the levels already reached are fixed.
 			data: {
 				experience: 8,
 				level: 2,
-				statPoints: { hp: 0, attack: 0, defense: 0, 'special-attack': 0, 'special-defense': 0, speed: 0 },
-				currentHp: 9,
+				currentHp: 10,
 			},
 		});
 		await moduleRef.close();
@@ -81,13 +83,17 @@ describe('battle experience persistence', () => {
 				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
 				findFirst: jest.fn().mockResolvedValue({
 					id: 'active-pokemon',
+					pokemonId: 74,
 					experience: 0,
 					level: 1,
+					firstEvolutionLevel: 20,
+					secondEvolutionLevel: 40,
 					currentHp: 8,
 					pokemon: { stats: [{ name: 'hp', baseStat: 50 }] },
 				}),
 				update: jest.fn().mockResolvedValue({}),
 			},
+			pokemonEvolution: { findMany: jest.fn().mockResolvedValue([]) },
 		};
 		const moduleRef = await Test.createTestingModule({
 			providers: [
@@ -112,7 +118,7 @@ describe('battle experience persistence', () => {
 				{ pokemonId: 74, level: 4 },
 				10,
 			),
-		).resolves.toBe(true);
+		).resolves.toEqual({ evolutions: [] });
 
 		expect(transaction.userMapProgress.updateMany).toHaveBeenCalledWith({
 			where: { userId: 'user-1', expiresAt: { gt: expect.any(Date) } },
@@ -121,6 +127,87 @@ describe('battle experience persistence', () => {
 				battlesWon: { increment: 1 },
 				experienceData: { 'active-pokemon': 28, 'other-pokemon': 5 },
 			}),
+		});
+		await moduleRef.close();
+	});
+
+	it('evolves a Pokémon that reaches its drawn level, keeping the level and taking the new attributes', async () => {
+		const updatePokemon = jest.fn().mockResolvedValue({});
+		const species = (id: number, name: string, hp: number) => ({
+			id,
+			name,
+			frontSpriteUrl: `${name}.png`,
+			backSpriteUrl: null,
+			types: ['grass'],
+			stats: [{ name: 'hp', baseStat: hp }],
+		});
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue({
+					activeBattleData: { turn: 5 },
+					expiresAt: new Date(Date.now() + 60_000),
+				}),
+				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+			},
+			userPokemon: {
+				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+				// Level 15 with 3375 XP; 721 more reach level 16, its drawn first evolution level.
+				findFirst: jest.fn().mockResolvedValue({
+					id: 'bulbasaur-1',
+					pokemonId: 1,
+					experience: 3375,
+					level: 15,
+					firstEvolutionLevel: 16,
+					secondEvolutionLevel: 32,
+					currentHp: 20,
+					pokemon: { stats: [{ name: 'hp', baseStat: 45 }] },
+				}),
+				update: updatePokemon,
+			},
+			pokemonEvolution: {
+				findMany: jest.fn().mockResolvedValue([
+					{ fromPokemonId: 1, toPokemonId: 2 },
+					{ fromPokemonId: 2, toPokemonId: 3 },
+				]),
+			},
+			pokemon: { findMany: jest.fn().mockResolvedValue([species(1, 'bulbasaur', 45), species(2, 'ivysaur', 60)]) },
+			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: { $transaction: (callback: (tx: typeof transaction) => unknown) => callback(transaction) },
+				},
+			],
+		}).compile();
+
+		const result = await moduleRef.get(PrismaUserMapRepository).updateBattle(
+			'user-1',
+			5,
+			null,
+			'bulbasaur-1',
+			20,
+			[{ userPokemonId: 'bulbasaur-1', experience: 721 }],
+		);
+
+		expect(result?.evolutions).toEqual([{
+			userPokemonId: 'bulbasaur-1',
+			level: 16,
+			from: { id: 1, name: 'bulbasaur', frontSpriteUrl: 'bulbasaur.png', backSpriteUrl: null, types: ['grass'] },
+			to: { id: 2, name: 'ivysaur', frontSpriteUrl: 'ivysaur.png', backSpriteUrl: null, types: ['grass'] },
+		}]);
+		// Max HP goes from Bulbasaur at 15 (38) to Ivysaur at 16 (45): the current HP gains the difference.
+		expect(updatePokemon).toHaveBeenCalledWith({
+			where: { id: 'bulbasaur-1' },
+			data: { experience: 4096, level: 16, pokemonId: 2, currentHp: 27 },
+		});
+		expect(transaction.pokedexEntry.upsert).toHaveBeenCalledWith({
+			where: { userId_pokemonId: { userId: 'user-1', pokemonId: 2 } },
+			create: { userId: 'user-1', pokemonId: 2, seen: true, caught: true },
+			update: { seen: true, caught: true },
 		});
 		await moduleRef.close();
 	});

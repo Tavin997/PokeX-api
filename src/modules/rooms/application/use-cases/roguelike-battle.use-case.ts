@@ -22,17 +22,11 @@ import {
 	STRUGGLE,
 } from '../../../battles/domain/battle-engine';
 import { BATTLE_MOVE_COUNT, BattleMove, initialPp, toBattleMoves } from '../../../battles/domain/battle-rules';
-import {
-	calculateWildStats,
-	readBaseStats,
-	StatTable,
-	trainerPokemonStats,
-} from '../../../battles/domain/battle-stats';
+import { pokemonStats, StatTable } from '../../../battles/domain/battle-stats';
 import { MajorStatus, StageStat } from '../../../battles/domain/move-effects';
 import { Matchup, readTypes, typeMatchup } from '../../../battles/domain/type-chart';
 import {
 	PokemonBattleEncounter,
-	PokemonEvolutionPokemon,
 	PokemonRepository,
 } from '../../../pokemon/domain/repositories/pokemon.repository';
 import { calculateBattleExperience, MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
@@ -47,6 +41,7 @@ import { isRoguelikeMap, MapNodeType } from '../../domain/entities/roguelike-map
 import {
 	BattleCaptureResolution,
 	CampaignPartyPokemon,
+	PokemonEvolutionEvent,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
 
@@ -68,9 +63,7 @@ export interface BattleStateResponse {
 		level: number;
 		currentHp: number;
 		maxHp: number;
-		// The current form: the evolution when the Pokémon evolved in this campaign.
 		pokemon: CampaignPartyPokemon['pokemon'];
-		basePokemonId: number;
 		stats: StatTable;
 		status: MajorStatus | null;
 		stages: Partial<Record<StageStat, number>>;
@@ -78,8 +71,6 @@ export interface BattleStateResponse {
 		// Set when the next move is forced (two-turn moves, rampages) or the Pokémon must recharge.
 		lockedMoveId: number | null;
 		mustRecharge: boolean;
-		canEvolve: boolean;
-		evolutionOptions: PokemonEvolutionPokemon[];
 		// `effectiveness` against the wild Pokémon (null for moves that deal no damage).
 		moves: MoveView[];
 	};
@@ -109,6 +100,8 @@ export interface BattleTurnResponse {
 	outcome: 'ACTIVE' | 'PLAYER_FAINTED' | 'VICTORY' | 'DEFEAT';
 	experienceAwarded: Array<{ userPokemonId: string; amount: number }>;
 	coinsAwarded: number;
+	// Pokémon that reached their drawn level with this victory's XP and evolved.
+	evolutions: PokemonEvolutionEvent[];
 	captureAvailable: boolean;
 	capturePokemonId: number | null;
 	turn: number;
@@ -143,6 +136,8 @@ export interface BattleCaptureResponse {
 	chance: number;
 	pokemon: { userPokemonId: string; pokemonId: number; level: number } | null;
 	alreadyOwned: boolean;
+	// Set when the captured Pokémon was already past its drawn levels and arrived evolved.
+	evolutions: PokemonEvolutionEvent[];
 }
 
 const SIDE_NAMES: Record<SideKey, CampaignBattleSide> = { A: 'PLAYER', B: 'ENEMY' };
@@ -195,7 +190,7 @@ export class RoguelikeBattleUseCase {
 					throw new ConflictException('Já existe uma batalha ativa com outro Pokémon');
 				}
 				const enemyData = await this.getSpecies(existingBattle.enemyPokemonId);
-				return this.toBattleResponse(userId, existingBattle, player, playerData, enemyData);
+				return this.toBattleResponse(existingBattle, player, playerData, enemyData);
 			}
 
 			// A new Pokémon comes in: the fainted one's stat changes and confusion leave with it.
@@ -228,7 +223,7 @@ export class RoguelikeBattleUseCase {
 				item.nodes.some(({ id }) => id === node.id),
 			);
 			const enemyLevel = Math.min(MAX_POKEMON_LEVEL, floor?.index ?? 1);
-			const enemyMaxHp = calculateWildStats(readBaseStats(enemyData.stats), enemyLevel).hp;
+			const enemyMaxHp = pokemonStats(enemyData.stats, enemyLevel).hp;
 			battle = {
 				status: 'ACTIVE',
 				turn: 1,
@@ -260,7 +255,7 @@ export class RoguelikeBattleUseCase {
 		}
 
 		const enemyData = await this.getSpecies(battle.enemyPokemonId);
-		return this.toBattleResponse(userId, battle, player, playerData, enemyData);
+		return this.toBattleResponse(battle, player, playerData, enemyData);
 	}
 
 	async get(userId: string): Promise<BattleStateResponse> {
@@ -270,7 +265,7 @@ export class RoguelikeBattleUseCase {
 			this.getSpecies(player.pokemon.id),
 			this.getSpecies(battle.enemyPokemonId),
 		]);
-		return this.toBattleResponse(userId, battle, player, playerData, enemyData);
+		return this.toBattleResponse(battle, player, playerData, enemyData);
 	}
 
 	async turn(userId: string, moveId: number): Promise<BattleTurnResponse> {
@@ -382,6 +377,7 @@ export class RoguelikeBattleUseCase {
 			outcome,
 			experienceAwarded,
 			coinsAwarded,
+			evolutions: saved.evolutions,
 			captureAvailable: outcome === 'VICTORY',
 			capturePokemonId: outcome === 'VICTORY' ? enemyData.id : null,
 			turn: battle.turn,
@@ -405,68 +401,6 @@ export class RoguelikeBattleUseCase {
 			enemyMove: usedMove('B'),
 			nextTurn: nextBattle?.turn ?? null,
 		};
-	}
-
-	// Evolving does not use the turn: the Pokémon takes the next stage's stats, types and
-	// moves (full PP) at its own level, recovers all HP and stays evolved until the campaign ends.
-	async evolve(userId: string, targetPokemonId: number): Promise<BattleStateResponse> {
-		const { battle } = await this.findActiveBattle(userId);
-		if (battle.status !== 'ACTIVE') {
-			throw new BadRequestException('Escolha um Pokémon saudável antes de evoluir');
-		}
-		if (battle.lastEvolutionTurn === battle.turn) {
-			throw new BadRequestException('O Pokémon só pode evoluir um estágio por turno');
-		}
-
-		const player = await this.getPartyPokemon(userId, battle.playerUserPokemonId);
-		const options = await this.pokemonRepository.findOwnedEvolutions(userId, player.pokemon.id);
-		if (!options.some(({ id }) => id === targetPokemonId)) {
-			throw new BadRequestException(
-				'Esse Pokémon não pode evoluir para a espécie escolhida; tenha a evolução na coleção',
-			);
-		}
-		const evolvedData = await this.getSpecies(targetPokemonId);
-		this.requireSixMoves(evolvedData);
-
-		const battleStats = trainerPokemonStats(player, player.basePokemon.stats, evolvedData.stats);
-		const evolvedBattle: ActiveBattle = {
-			...battle,
-			playerMovePp: this.initialPp(evolvedData),
-			lastEvolutionTurn: battle.turn,
-		};
-		const result = await this.userMapRepository.evolveBattlePokemon(
-			userId,
-			battle.turn,
-			this.toJson(evolvedBattle),
-			player.id,
-			player.campaignFormId,
-			evolvedData.id,
-			battleStats.hp,
-		);
-		if (result === 'NOT_OWNED') {
-			throw new BadRequestException(
-				'Esse Pokémon não pode evoluir para a espécie escolhida; tenha a evolução na coleção',
-			);
-		}
-		if (result === 'CONFLICT') {
-			throw new ConflictException('A batalha foi atualizada em outra requisição');
-		}
-
-		const { moves: _moves, ...evolvedSpecies } = evolvedData;
-		const enemyData = await this.getSpecies(battle.enemyPokemonId);
-		return this.toBattleResponse(
-			userId,
-			evolvedBattle,
-			{
-				...player,
-				campaignFormId: evolvedData.id,
-				currentHp: battleStats.hp,
-				pokemon: evolvedSpecies,
-				battleStats,
-			},
-			evolvedData,
-			enemyData,
-		);
 	}
 
 	// The chance is drawn inside the species' rarity window on every attempt.
@@ -503,6 +437,7 @@ export class RoguelikeBattleUseCase {
 				chance,
 				pokemon: null,
 				alreadyOwned: false,
+				evolutions: [],
 			};
 		}
 		return {
@@ -516,6 +451,7 @@ export class RoguelikeBattleUseCase {
 				level: resolution.pokemon.level,
 			},
 			alreadyOwned: resolution.alreadyOwned,
+			evolutions: resolution.evolutions,
 		};
 	}
 
@@ -576,7 +512,7 @@ export class RoguelikeBattleUseCase {
 			name: enemyData.name,
 			level: battle.enemyLevel,
 			types: readTypes(enemyData.types),
-			stats: { ...calculateWildStats(readBaseStats(enemyData.stats), battle.enemyLevel), hp: battle.enemyMaxHp },
+			stats: { ...pokemonStats(enemyData.stats, battle.enemyLevel), hp: battle.enemyMaxHp },
 			currentHp: battle.enemyCurrentHp,
 			moves: this.toMoves(enemyData),
 			pp: { ...battle.enemyMovePp },
@@ -651,14 +587,12 @@ export class RoguelikeBattleUseCase {
 		return initialPp(this.toMoves(pokemon));
 	}
 
-	private async toBattleResponse(
-		userId: string,
+	private toBattleResponse(
 		battle: ActiveBattle,
 		player: CampaignPartyPokemon,
 		playerData: PokemonBattleEncounter,
 		enemyData: PokemonBattleEncounter,
-	): Promise<BattleStateResponse> {
-		const evolutionOptions = await this.pokemonRepository.findOwnedEvolutions(userId, player.pokemon.id);
+	): BattleStateResponse {
 		const playerCombatant = this.toPlayerCombatant(battle, player, playerData);
 		const enemyCombatant = this.toEnemyCombatant(battle, enemyData);
 		const enemyTypes = activeTypes(enemyCombatant);
@@ -679,17 +613,12 @@ export class RoguelikeBattleUseCase {
 				currentHp: playerCombatant.currentHp,
 				maxHp: playerCombatant.stats.hp,
 				pokemon: player.pokemon,
-				basePokemonId: player.pokemonId,
 				stats: playerCombatant.stats,
 				status: playerCombatant.status,
 				stages: playerCombatant.volatile.stages ?? {},
 				confused: (playerCombatant.volatile.confusionTurns ?? 0) > 0,
 				lockedMoveId: lockedMoveId(playerCombatant),
 				mustRecharge: mustRecharge(playerCombatant),
-				canEvolve: battle.status === 'ACTIVE'
-					&& battle.lastEvolutionTurn !== battle.turn
-					&& evolutionOptions.length > 0,
-				evolutionOptions,
 				moves: moves.length > 0 && moves.every(({ ppRemaining }) => ppRemaining <= 0)
 					? [...moves, { ...STRUGGLE, ppRemaining: 1, effectiveness: 1 }]
 					: moves,

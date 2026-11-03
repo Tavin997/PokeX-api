@@ -3,7 +3,7 @@ import { Prisma, SaleListingStatus, TradeOfferStatus, UserPokemon } from '@prism
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
 	InsufficientCoinsError,
-	LastBasePokemonError,
+	LastPokemonError,
 	MarketEntryUnavailableError,
 	MarketPokemonInPartyError,
 	MarketPokemonNotOwnedError,
@@ -91,8 +91,8 @@ export class PrismaMarketRepository implements MarketRepository {
 			await this.requireTradablePokemon(transaction, userId, userPokemonId);
 
 			// Selling the whole collection would let the trainer pick a new starter and sell it again.
-			if (!(await this.keepsBasePokemon(transaction, userId, userPokemonId))) {
-				throw new LastBasePokemonError();
+			if (!(await this.keepsPokemon(transaction, userId, userPokemonId))) {
+				throw new LastPokemonError();
 			}
 
 			return transaction.saleListing.create({
@@ -193,9 +193,9 @@ export class PrismaMarketRepository implements MarketRepository {
 	): Promise<TradeOfferWithDetails> {
 		return this.prisma.$transaction(async (transaction) => {
 			await this.lockUser(transaction, userId);
-			const offered = await this.requireTradablePokemon(transaction, userId, userPokemonId);
-			if (await this.losesLastBasePokemon(transaction, userId, offered.id, offered.pokemonId, requestedPokemonId)) {
-				throw new LastBasePokemonError();
+			await this.requireTradablePokemon(transaction, userId, userPokemonId);
+			if (!(await this.keepsPokemon(transaction, userId, userPokemonId))) {
+				throw new LastPokemonError();
 			}
 
 			return transaction.tradeOffer.create({
@@ -248,24 +248,6 @@ export class PrismaMarketRepository implements MarketRepository {
 			});
 			if (!givenPokemon) {
 				throw new TradePokemonUnavailableError();
-			}
-			if (await this.losesLastBasePokemon(
-				transaction,
-				offer.ownerId,
-				offeredPokemon.id,
-				offeredPokemon.pokemonId,
-				givenPokemon.pokemonId,
-			)) {
-				throw new MarketEntryUnavailableError('O dono do anúncio ficaria sem Pokémon para a party');
-			}
-			if (await this.losesLastBasePokemon(
-				transaction,
-				userId,
-				givenPokemon.id,
-				givenPokemon.pokemonId,
-				offeredPokemon.pokemonId,
-			)) {
-				throw new LastBasePokemonError();
 			}
 
 			const receivedPokemon = await this.transferPokemon(transaction, offeredPokemon, userId);
@@ -389,8 +371,8 @@ export class PrismaMarketRepository implements MarketRepository {
 		return coins;
 	}
 
-	// The party only takes base Pokémon (not evolutions), so one must stay outside the market.
-	private async keepsBasePokemon(
+	// Pokémon listed in the market cannot join the party, so one must stay outside it.
+	private async keepsPokemon(
 		transaction: Prisma.TransactionClient,
 		userId: string,
 		excludingUserPokemonId: string,
@@ -399,37 +381,10 @@ export class PrismaMarketRepository implements MarketRepository {
 			where: {
 				userId,
 				id: { not: excludingUserPokemonId },
-				pokemon: { evolutionsTo: { none: {} } },
 				saleListings: { none: { status: SaleListingStatus.OPEN } },
 				offeredInTrades: { none: { status: TradeOfferStatus.OPEN } },
 			},
 		});
 		return remaining > 0;
-	}
-
-	// Trading a base Pokémon for an evolution may leave nothing to put in the party.
-	private async losesLastBasePokemon(
-		transaction: Prisma.TransactionClient,
-		userId: string,
-		givenUserPokemonId: string,
-		givenPokemonId: number,
-		receivedPokemonId: number,
-	): Promise<boolean> {
-		const [givenIsEvolution, receivedIsEvolution] = await Promise.all([
-			this.isEvolution(transaction, givenPokemonId),
-			this.isEvolution(transaction, receivedPokemonId),
-		]);
-		if (givenIsEvolution || !receivedIsEvolution) {
-			return false;
-		}
-		return !(await this.keepsBasePokemon(transaction, userId, givenUserPokemonId));
-	}
-
-	private async isEvolution(transaction: Prisma.TransactionClient, pokemonId: number): Promise<boolean> {
-		const evolvesFrom = await transaction.pokemonEvolution.findFirst({
-			where: { toPokemonId: pokemonId },
-			select: { fromPokemonId: true },
-		});
-		return evolvesFrom !== null;
 	}
 }

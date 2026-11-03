@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import {
 	InsufficientCoinsError,
-	LastBasePokemonError,
+	LastPokemonError,
 	MarketEntryUnavailableError,
 	MarketPokemonInPartyError,
 	MarketPokemonNotOwnedError,
@@ -133,9 +133,9 @@ export function toMarketHttpException(error: unknown): unknown {
 	if (error instanceof PokemonAlreadyListedError) {
 		return new BadRequestException('Esse Pokémon já está à venda no mercado');
 	}
-	if (error instanceof LastBasePokemonError) {
+	if (error instanceof LastPokemonError) {
 		return new BadRequestException(
-			'Você precisa manter ao menos um Pokémon que não seja evolução fora do mercado para montar a party',
+			'Você precisa manter ao menos um Pokémon fora do mercado para montar a party',
 		);
 	}
 	if (error instanceof TradeOfferNotFoundError) {

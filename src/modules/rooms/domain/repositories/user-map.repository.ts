@@ -1,7 +1,6 @@
 import {
 	CampaignHistory,
 	CampaignResult,
-	Pokemon,
 	PokemonCondition,
 	Prisma,
 	UserMapProgress,
@@ -19,15 +18,32 @@ export type BattleExperienceAward = {
 	userPokemonId: string;
 	experience: number;
 };
-// `pokemon` is the form used in the campaign (the evolution, when the Pokémon evolved).
-// `battleStats` are its attributes in that form (`hp` is the maximum HP).
-export type CampaignPartyPokemon = UserPokemonWithPokemon & { basePokemon: Pokemon; battleStats: StatTable };
-export type CampaignEvolutionResult = 'EVOLVED' | 'NOT_OWNED' | 'CONFLICT';
+// `battleStats` are the attributes at the Pokémon's level (`hp` is the maximum HP).
+export type CampaignPartyPokemon = UserPokemonWithPokemon & { battleStats: StatTable };
+export interface EvolvedSpecies {
+	id: number;
+	name: string;
+	frontSpriteUrl: string | null;
+	backSpriteUrl: string | null;
+	types: unknown;
+}
+// One evolution step of a Pokémon that reached its drawn level (a big level jump may bring two).
+export interface PokemonEvolutionEvent {
+	userPokemonId: string;
+	level: number;
+	from: EvolvedSpecies;
+	to: EvolvedSpecies;
+}
+// Saved battle update; `evolutions` lists the Pokémon that evolved with the XP of a victory.
+export interface BattleUpdateResult {
+	evolutions: PokemonEvolutionEvent[];
+}
 export type BattleCaptureResolution =
 	| { status: 'NOT_AVAILABLE' }
 	| { status: 'FAILED' }
 	// `alreadyOwned`: the trainer already had this species; the capture still adds a new Pokémon.
-	| { status: 'CAPTURED'; pokemon: UserPokemon; alreadyOwned: boolean };
+	// A Pokémon captured past its drawn levels arrives already evolved (`evolutions`).
+	| { status: 'CAPTURED'; pokemon: UserPokemon; alreadyOwned: boolean; evolutions: PokemonEvolutionEvent[] };
 
 export abstract class UserMapRepository {
 	abstract findByUserId(userId: string): Promise<UserMapProgress | null>;
@@ -90,18 +106,7 @@ export abstract class UserMapRepository {
 		coinsAwarded?: number,
 		// Sleep, poison... of the Pokémon that fought, kept until a HEAL node or the end of the campaign.
 		playerCondition?: { status: PokemonCondition | null; sleepTurns: number | null },
-	): Promise<boolean>;
-
-	// Evolves the active Pokémon until the campaign ends, restoring its HP to the new maximum.
-	abstract evolveBattlePokemon(
-		userId: string,
-		expectedTurn: number,
-		battleState: Prisma.InputJsonValue,
-		userPokemonId: string,
-		expectedFormId: number | null,
-		formPokemonId: number,
-		currentHp: number,
-	): Promise<CampaignEvolutionResult>;
+	): Promise<BattleUpdateResult | null>;
 
 	abstract resolvePendingCapture(
 		userId: string,

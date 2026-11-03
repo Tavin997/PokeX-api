@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { PokemonModule } from '../pokemon/pokemon.module';
 import { AddPokemonToPartyUseCase } from './application/use-cases/add-pokemon-to-party.use-case';
-import { AddStatPointsUseCase } from './application/use-cases/add-stat-points.use-case';
 import { AssignStarterPokemonUseCase } from './application/use-cases/assign-starter-pokemon.use-case';
 import { GetUserPartyUseCase } from './application/use-cases/get-user-party.use-case';
 import { GetUserPokemonUseCase } from './application/use-cases/get-user-pokemon.use-case';
@@ -24,7 +23,6 @@ import { TrainerRankingController } from './presentation/controllers/trainer-ran
 	providers: [
 		AssignStarterPokemonUseCase,
 		AddPokemonToPartyUseCase,
-		AddStatPointsUseCase,
 		RemovePokemonFromPartyUseCase,
 		MovePartyPokemonUseCase,
 		GetUserPokemonUseCase,

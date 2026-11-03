@@ -9,15 +9,10 @@ import {
 } from '../src/modules/battles/domain/battle-engine';
 import { BattleMove } from '../src/modules/battles/domain/battle-rules';
 import {
-	autoStatPoints,
-	availableStatPoints,
-	calculateBattleStats,
-	calculateWildStats,
-	evolvedStatPoints,
+	calculateStats,
+	pokemonStats,
 	readBaseStats,
-	readStatPoints,
 	StatTable,
-	statPointsForLevel,
 } from '../src/modules/battles/domain/battle-stats';
 import { typeEffectiveness, typeMatchup } from '../src/modules/battles/domain/type-chart';
 
@@ -103,8 +98,8 @@ describe('battle stats', () => {
 		{ name: 'speed', baseStat: 65 },
 	]);
 
-	it('matches the games formula for wild Pokémon', () => {
-		expect(calculateWildStats(charmander, 50)).toEqual({
+	it('sets every attribute from the level with the games formula', () => {
+		expect(calculateStats(charmander, 50)).toEqual({
 			hp: 39 + 50 + 10,
 			attack: 52 + 5,
 			defense: 43 + 5,
@@ -112,45 +107,23 @@ describe('battle stats', () => {
 			'special-defense': 50 + 5,
 			speed: 65 + 5,
 		});
-		expect(calculateWildStats(charmander, 1).hp).toBe(11);
+		expect(calculateStats(charmander, 1).hp).toBe(11);
 	});
 
-	it('gives about 2% of the base stat total per level to distribute', () => {
-		expect(statPointsForLevel(charmander, 1)).toBe(0);
-		expect(statPointsForLevel(charmander, 2)).toBe(6);
-		expect(statPointsForLevel(charmander, 11)).toBe(61);
-	});
-
-	it('treats a Pokémon without saved points as the games spread and frees new points', () => {
-		const points = readStatPoints(null, charmander, 30);
-		expect(points).toEqual(autoStatPoints(charmander, 30));
-		expect(calculateBattleStats(charmander, 30, points)).toEqual(calculateWildStats(charmander, 30));
-		// The spread rounds each stat down, so a couple of points can be left over.
-		expect(availableStatPoints(charmander, 30, points)).toBeLessThan(6);
-	});
-
-	it('adds chosen points on top of the level-1 values, with HP still growing per level', () => {
-		const stats = calculateBattleStats(charmander, 10, { speed: 20, hp: 5 });
-		expect(stats.speed).toBe(1 + 5 + 20);
-		expect(stats.attack).toBe(1 + 5);
-		expect(stats.hp).toBe(0 + 10 + 10 + 5);
-	});
-
-	it('gives an evolution the extra points of its larger stat total', () => {
-		const charmeleon = readBaseStats([
+	it('follows the species: an evolution at the same level has its own attributes', () => {
+		const charmeleon = [
 			{ name: 'hp', baseStat: 58 },
 			{ name: 'attack', baseStat: 64 },
 			{ name: 'defense', baseStat: 58 },
 			{ name: 'special-attack', baseStat: 80 },
 			{ name: 'special-defense', baseStat: 65 },
 			{ name: 'speed', baseStat: 80 },
-		]);
-		const points = evolvedStatPoints(charmander, charmeleon, 20, { attack: 10 });
-		const extra = statPointsForLevel(charmeleon, 20) - statPointsForLevel(charmander, 20);
-		const added = Object.values(points).reduce((total, value) => total + (value ?? 0), 0) - 10;
-		expect(points.attack).toBeGreaterThan(10);
-		expect(added).toBeLessThanOrEqual(extra);
-		expect(added).toBeGreaterThan(extra - 6);
+		];
+		const evolved = pokemonStats(charmeleon, 20);
+		const base = calculateStats(charmander, 20);
+		expect(evolved.hp).toBe(Math.floor((2 * 58 * 20) / 100) + 20 + 10);
+		expect(evolved.speed).toBeGreaterThan(base.speed);
+		expect(evolved['special-attack']).toBeGreaterThan(base['special-attack']);
 	});
 });
 

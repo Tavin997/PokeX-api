@@ -38,7 +38,4 @@ export abstract class PokemonRepository {
 
 	// Every move known by some species: what Metronome can call.
 	abstract findMoveCatalog(): Promise<BattleMove[]>;
-
-	// Next stages of the species that the trainer has in the collection right now.
-	abstract findOwnedEvolutions(userId: string, pokemonId: number): Promise<PokemonEvolutionPokemon[]>;
 }

@@ -43,7 +43,6 @@ do not need a body.
 | `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
 | `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
 | `PATCH` | `/users/me/party/{userPokemonId}/slot` | Bearer | Move a party member to another slot (swapping with whoever is there) |
-| `POST` | `/users/me/pokemon/{userPokemonId}/stat-points` | Bearer | Distribute attribute points earned by leveling up (final) |
 | `GET` | `/game/map/gyms` | Bearer | List the 8 gyms with unlock state and badges |
 | `POST` | `/game/map` | Bearer | Start a gym campaign (body `{ "gym": 1 }`) |
 | `GET` | `/game/map` | Bearer | Retrieve the user's saved map |
@@ -52,7 +51,6 @@ do not need a body.
 | `GET` | `/game/map/battle` | Bearer | Retrieve the current battle |
 | `POST` | `/game/map/battle/start` | Bearer | Start/restart the battle with a party Pokémon |
 | `POST` | `/game/map/battle/turn` | Bearer | Send a move; server calculates the turn |
-| `POST` | `/game/map/battle/evolve` | Bearer | Evolve the active Pokémon one stage (free action, see Evolutions) |
 | `POST` | `/game/map/battle/capture` | ****** Try to catch the defeated encounter with a Poké Ball |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
@@ -238,7 +236,8 @@ starter is also marked as captured and placed in the party.
 Starter and species responses contain an `evolutions` array of directly
 reachable species. For example, Bulbasaur lists Ivysaur; Ivysaur in turn lists
 Venusaur. Branching evolutions such as Eevee list each possible next species.
-The relationship is data-only for now; no evolution trigger is implemented.
+A Pokémon evolves on its own when it reaches the level drawn for it (see
+Evolutions).
 
 ### Collection, party, and Pokédex
 
@@ -263,12 +262,11 @@ Collection item shape:
   "experience": 0,
   "level": 1,
   "currentHp": 11,
-  "campaignFormId": null,
+  "firstEvolutionLevel": 19,
+  "secondEvolutionLevel": 37,
   "campaignStatus": null,
   "campaignSleepTurns": null,
   "battleStats": { "hp": 11, "attack": 6, "defense": 5, "special-attack": 6, "special-defense": 6, "speed": 6 },
-  "statPoints": { "hp": 0, "attack": 0, "defense": 0, "special-attack": 0, "special-defense": 0, "speed": 0 },
-  "availableStatPoints": 0,
   "pokemon": {
     "id": 25,
     "name": "pikachu",
@@ -283,54 +281,26 @@ Collection item shape:
 ```
 
 - `pokemon.isEvolution` is `true` for species reached by evolving (Ivysaur,
-  Charizard, Raichu, Vaporeon...). Those never join the party (see Evolutions);
-  show them in the collection as what unlocks evolving in battle.
-- `campaignFormId` is the species the Pokémon evolved into during the active
-  campaign, or `null`. It goes back to `null` when the campaign ends. During a
-  campaign, `currentHp` refers to that form, so its maximum can be above the
-  base species' maximum.
-- `battleStats` are the Pokémon's attributes in battle at its level, points
-  and current form; **`battleStats.hp` is its maximum HP**. Use it instead of
-  computing HP from `pokemon.stats`, which are the species' base values (the
-  same for every Pokémon of that species).
-- `statPoints` / `availableStatPoints`: see Attribute points.
+  Charizard, Raichu, Vaporeon...). It is informational: any species can join
+  the party.
+- `firstEvolutionLevel` / `secondEvolutionLevel` are the levels drawn for this
+  Pokémon at which it evolves (see Evolutions).
+- `battleStats` are the Pokémon's attributes in battle at its level; **`battleStats.hp`
+  is its maximum HP**. Use it instead of computing HP from `pokemon.stats`,
+  which are the species' base values (the same for every Pokémon of that
+  species).
 - `campaignStatus` is a status condition (`SLEEP`, `POISON`, `TOXIC`, `BURN`,
   `PARALYSIS`, `FREEZE`) carried between campaign battles, or `null`. A `HEAL`
   node and the end of the campaign cure it.
 
-### Attribute points
+### Attributes
 
-Attributes grow with the level as in the games, but the growth comes as points
-the trainer distributes:
-
-- Each attribute starts at the games' level-1 value (`floor(2 × base / 100) + 5`;
-  HP `floor(2 × base / 100) + 11`) plus the points applied to it. HP also gains
-  1 per level on its own.
-- Each level earns about 2% of the species' base stat total in points
-  (`floor(2 × total × (level − 1) / 100)` in all). Charmander earns about 6 per
-  level, Dragonite about 12. All six attributes, HP included, can receive them.
-- Pokémon that never chose points (the current collection, captures at higher
-  levels, purchases) already have them spread as the games would. New levels
-  bring free points (`availableStatPoints`).
-- Applied points are **final**. During an active campaign battle the party
-  cannot distribute (`400`); between nodes it can.
-- In a campaign evolution the form uses its own level-1 values, the same
-  applied points and the extra points its larger stat total would have earned,
-  spread automatically.
-
-```http
-POST /api/users/me/pokemon/{userPokemonId}/stat-points
-Authorization: Bearer <accessToken>
-Content-Type: application/json
-
-{ "points": { "attack": 4, "speed": 2 } }
-```
-
-Keys are `hp`, `attack`, `defense`, `special-attack`, `special-defense` and
-`speed`, each a non-negative integer. The response `200` is the updated
-collection entry. HP points also raise the current HP (a fainted Pokémon stays
-fainted). Errors: `400` with no points, more points than available, or during a
-campaign battle; `404` for a Pokémon that is not yours.
+Attributes are set by the level, with the games' formula and no IVs, EVs or
+natures: `floor(2 × base × level / 100) + 5`, and HP
+`floor(2 × base × level / 100) + level + 10`. There is nothing to distribute:
+leveling up raises every attribute on its own, and evolving switches to the
+new species' base values at the same level. The current HP grows by the
+maximum HP gained in both cases.
 
 Pokémon cannot be added to the collection from the Pokédex. Capture is only
 available after winning a campaign battle, as described in the battle flow.
@@ -343,10 +313,7 @@ collection-entry `id`, not the species `pokemonId`. Only owned Pokémon may be
 added; the party limit is six. An already-present Pokémon or full party returns
 `400`; an entry not owned by the account returns `404`. A Pokémon announced in
 the market (for sale or for trade) cannot join the party (`400`); cancel the
-announcement first. An evolution (`pokemon.isEvolution: true`) cannot join the
-party either (`400`, "Evoluções não entram na party..."). Evolutions that were
-in a party before this rule were moved back to the collection, and the
-remaining party slots were compacted.
+announcement first. Evolved Pokémon join the party like any other.
 
 The party is locked while the user has an active (unexpired) campaign: adding or
 removing party members returns `400` (reordering is still allowed) until the
@@ -730,6 +697,7 @@ Turn response:
   "outcome": "ACTIVE",
   "experienceAwarded": [],
   "coinsAwarded": 0,
+  "evolutions": [],
   "captureAvailable": false,
   "capturePokemonId": null,
   "turn": 1,
@@ -872,6 +840,8 @@ encounter, but the campaign cannot advance while the party has no Pokémon able
 to battle; call `POST /game/map/defeat` to finish it. Defeating the
 opponent awards experience and coins immediately; defeat and other turn
 outcomes return an empty `experienceAwarded` array and `coinsAwarded: 0`. No capture is attempted automatically.
+`evolutions` lists the Pokémon that evolved with the victory's XP (empty
+otherwise); see Evolutions.
 
 After a victory, the response sets `captureAvailable` to `true` and provides
 `capturePokemonId`. The option is also restored by `GET /game/map/progress`, so
@@ -888,7 +858,8 @@ tracked inventory, and resolves only once:
   "rarity": "RARE",
   "chance": 38,
   "pokemon": { "userPokemonId": "<uuid>", "pokemonId": 95, "level": 6 },
-  "alreadyOwned": false
+  "alreadyOwned": false,
+  "evolutions": []
 }
 ```
 
@@ -896,7 +867,9 @@ tracked inventory, and resolves only once:
 capture always adds a new Pokémon to the collection, not the party, even when
 the trainer already has that species: trainers may hold several Pokémon of the
 same species. `alreadyOwned` is `true` when the trainer already had one, so the
-frontend can say "another one" joined the collection.
+frontend can say "another one" joined the collection. A Pokémon captured at or
+past its drawn evolution levels arrives already evolved: `pokemon.pokemonId` is
+then the evolved species and `evolutions` lists the steps.
 The player may decline by proceeding to a next map node; doing so clears the
 pending capture. A failed attempt marks the species as seen; a species not
 previously caught remains uncaught.
@@ -919,64 +892,38 @@ campaign gives Pokémon experience and coins.
 
 ### Evolutions
 
-Evolutions are never used directly: they stay in the collection and let the
-trainer evolve the base Pokémon **during a battle**, in the campaign and in
-online battles alike.
+Pokémon do not evolve during battles. Each Pokémon draws two levels when it is
+created (starter, capture): its **first evolution** happens at a level from
+15 to 25, its **second** at a level from 26 to 50. Reaching the drawn level is
+mandatory, and only the next stage is reached in each window: a base Pokémon
+becomes its first form in 15–25 and its second form in 26–50. Species with a
+single evolution (Pikachu → Raichu) only use the first window; Eevee picks one
+of its evolutions at random.
 
-- To evolve, the active Pokémon's next stage must be in the trainer's
-  collection at that moment (selling or trading it away removes the option).
-  Charmander reaches Charizard only through Charmeleon, so both are needed.
-  Eevee may evolve into any of its owned evolutions.
-- Only the active Pokémon evolves, only while it has HP, and only one stage
-  per turn. Evolving does not use the turn: after it, the player still chooses
-  the move for that same turn.
-- The evolved Pokémon keeps the base Pokémon's level (evolutions have no level
-  of their own), and takes the evolution's stats, types, and six moves, with
-  full PP. Its HP is restored to the new maximum.
-- It stays evolved until the end of the campaign (through later battles, and
-  heals use the evolved maximum HP) or the end of the online match. Experience
-  won while evolved goes to the base Pokémon. When the campaign ends in any
-  way, the party returns to the base species with full HP.
-
-In the campaign, the battle state (`battle/start`, `GET battle`, and the
-evolve response) has these player fields:
+- Evolving happens when a campaign victory's XP reaches the drawn level (a
+  large jump may go through both stages at once). The Pokémon keeps its level
+  and takes the new species' attributes, types and six moves; its current HP
+  grows by the maximum HP gained. The new species is marked as caught in the
+  Pokédex.
+- The turn response of that victory lists them in `evolutions`:
 
 ```json
 {
-  "player": {
-    "userPokemonId": "<uuid>",
-    "level": 12,
-    "currentHp": 30,
-    "maxHp": 37,
-    "pokemon": { "id": 4, "name": "charmander" },
-    "basePokemonId": 4,
-    "canEvolve": true,
-    "evolutionOptions": [
-      { "id": 5, "name": "charmeleon", "frontSpriteUrl": "...", "backSpriteUrl": "...", "types": ["fire"], "stats": [] }
-    ],
-    "moves": []
-  }
+  "evolutions": [
+    {
+      "userPokemonId": "<uuid>",
+      "level": 18,
+      "from": { "id": 4, "name": "charmander", "frontSpriteUrl": "...", "backSpriteUrl": "...", "types": ["fire"] },
+      "to": { "id": 5, "name": "charmeleon", "frontSpriteUrl": "...", "backSpriteUrl": "...", "types": ["fire"] }
+    }
+  ]
 }
 ```
 
-`pokemon` is the current form, and `basePokemonId` the species in the
-collection. `evolutionOptions` lists the next stages the trainer owns, and
-`canEvolve` says whether evolving is possible right now (battle `ACTIVE`, not
-evolved this turn, with at least one option). Evolve with:
-
-```http
-POST /api/game/map/battle/evolve
-Authorization: Bearer <accessToken>
-Content-Type: application/json
-
-{ "pokemonId": 5 }
-```
-
-The response `200` is the full battle state, with the new form, its moves, and
-the restored HP; the `turn` number does not change. Errors: `400` when there
-is no active battle with a healthy Pokémon (`PLAYER_FAINTED`), the Pokémon
-already evolved this turn, or the species is not an owned next stage; `404`
-without a battle; `409` when another request changed the battle first.
+- A capture past the drawn levels arrives evolved (see the capture response).
+- Online battles give no XP to Pokémon, so they never evolve there.
+- The evolution is permanent: the collection entry's `pokemonId` changes.
+  Evolved Pokémon can join the party, be sold and be traded like any other.
 
 ## Online rooms and Socket.IO
 
@@ -1037,7 +984,6 @@ Client → server:
 | `room:rematch` | `{ "code": "123456" }` | Ask for (or accept) a rematch in a `FINISHED` room. |
 | `room:rematch-cancel` | `{ "code": "123456" }` | Withdraw your rematch request, or decline the opponent's. |
 | `battle:select-pokemon` | `{ "code": "123456", "userPokemonId": "<uuid>" }` | Choose the lead Pokémon, or the replacement after a faint. The first selection in a room starts the battle. |
-| `battle:evolve` | `{ "code": "123456", "pokemonId": 26 }` | Evolve the active Pokémon one stage before choosing the move (see Evolutions). |
 | `battle:move` | `{ "code": "123456", "moveId": 84 }` | Choose this turn's move. It cannot be changed once sent. |
 | `battle:get` | `{ "code": "123456" }` | Ask for the current battle state (only the requester receives it). |
 
@@ -1152,7 +1098,7 @@ Pokémon, PP, priority and speed, type effectiveness, status conditions, stat
 stages and move effects, and a fainted Pokémon is replaced by another party
 member that can still battle. The faster Pokémon acts first; if it knocks out
 the opponent, the slower one does not act but its chosen move still spends PP.
-Each Pokémon enters with its battle attributes (level and attribute points).
+Each Pokémon enters with its battle attributes at its level.
 If both last Pokémon faint in the same turn, the one that fainted first loses
 (Explosion's user faints first).
 
@@ -1177,15 +1123,12 @@ Flow:
 
 1. Each player emits `battle:select-pokemon` with a party Pokémon. Until both
    have chosen, `status` is `SELECTING`.
-2. Optionally, a player emits `battle:evolve` before their move (once per
-   turn). Both receive `battle:state` right away with the evolved Pokémon and
-   `lastEvolution`.
-3. Each player emits `battle:move`. The turn resolves when the second move
+2. Each player emits `battle:move`. The turn resolves when the second move
    arrives, and both receive `battle:state` with `lastTurn`.
-4. If a Pokémon faints and its owner still has Pokémon able to battle, that
+3. If a Pokémon faints and its owner still has Pokémon able to battle, that
    player's `you.needsPokemonSelection` becomes `true`; they emit
    `battle:select-pokemon` again before anyone can move.
-5. The match ends when a player has no Pokémon able to battle, gives up, or
+4. The match ends when a player has no Pokémon able to battle, gives up, or
    leaves.
 
 After each accepted action, both members receive `battle:state` with their own
@@ -1203,22 +1146,20 @@ started.
     "experienceGained": null,
     "needsPokemonSelection": false,
     "moveSubmitted": false,
-    "canEvolve": true,
     "active": {
-      "userPokemonId": "<uuid>", "pokemonId": 25, "basePokemonId": 25, "name": "pikachu",
+      "userPokemonId": "<uuid>", "pokemonId": 25, "name": "pikachu",
       "frontSpriteUrl": "...", "backSpriteUrl": "...",
       "level": 5, "currentHp": 14, "maxHp": 21,
       "types": ["electric"], "stats": [],
-      "moves": [{ "id": 84, "name": "thunder-shock", "power": 40, "accuracy": 100, "pp": 30, "type": "electric", "damageClass": "special", "ppRemaining": 28 }],
-      "evolutionOptions": [{ "pokemonId": 26, "name": "raichu" }]
+      "moves": [{ "id": 84, "name": "thunder-shock", "power": 40, "accuracy": 100, "pp": 30, "type": "electric", "damageClass": "special", "ppRemaining": 28 }]
     },
-    "team": [{ "userPokemonId": "<uuid>", "pokemonId": 25, "basePokemonId": 25, "name": "pikachu", "level": 5, "currentHp": 14, "maxHp": 21 }]
+    "team": [{ "userPokemonId": "<uuid>", "pokemonId": 25, "name": "pikachu", "level": 5, "currentHp": 14, "maxHp": 21 }]
   },
   "opponent": {
     "userId": "<user-uuid>",
     "needsPokemonSelection": false,
     "moveSubmitted": true,
-    "active": { "userPokemonId": "<uuid>", "pokemonId": 2, "basePokemonId": 1, "name": "ivysaur", "level": 5, "currentHp": 23, "maxHp": 23, "types": ["grass", "poison"] },
+    "active": { "userPokemonId": "<uuid>", "pokemonId": 2, "name": "ivysaur", "level": 5, "currentHp": 23, "maxHp": 23, "types": ["grass", "poison"] },
     "pokemonAbleToBattle": 2,
     "teamSize": 3
   },
@@ -1229,8 +1170,7 @@ started.
       { "userId": "<user-uuid>", "userPokemonId": "<uuid>", "move": { "id": 84, "name": "thunder-shock" }, "damage": 7, "targetCurrentHp": 9 },
       { "userId": "<user-uuid>", "userPokemonId": "<uuid>", "move": { "id": 33, "name": "tackle" }, "damage": 5, "targetCurrentHp": 14 }
     ]
-  },
-  "lastEvolution": { "turn": 3, "userId": "<user-uuid>", "userPokemonId": "<uuid>", "fromPokemonId": 1, "toPokemonId": 2 }
+  }
 }
 ```
 
@@ -1238,14 +1178,6 @@ started.
   `ACTIVE` while moves are being chosen, and `FINISHED` once there is a winner.
   The opponent's moves and bench are not revealed.
 - `lastTurn.actions` lists only the attacks that happened, in order.
-- Evolutions follow the campaign rules (see Evolutions). `pokemonId`, `name`,
-  sprites, `types`, and HP show the current form, `basePokemonId` the species
-  that entered the battle. `you.active.evolutionOptions` are the owned next
-  stages (checked again when evolving), and `you.canEvolve` says whether
-  `battle:evolve` is allowed now: your active Pokémon has HP, you have not sent
-  the move, and it did not evolve this turn. The opponent sees the evolution as
-  soon as it happens; `lastEvolution` (`null` until the first one) tells the
-  latest one, with its turn, for an animation.
 - When a player's last Pokémon faints, or a player gives up or leaves,
   `winnerUserId` is set and the room status becomes `FINISHED` (announced with
   `room:finished` or `room:forfeited`); further battle events are rejected
@@ -1253,8 +1185,7 @@ started.
 
 Rejected battle actions emit `battle:error` to the sender only, with `code`
 `UNAUTHORIZED`, `VALIDATION_ERROR`, `BAD_REQUEST` (rule violation, such as no PP
-left, choosing before both Pokémon are in, or an evolution that is not
-allowed), `NOT_FOUND` (room you are not in,
+left, or choosing before both Pokémon are in), `NOT_FOUND` (room you are not in,
 Pokémon not in your party), `CONFLICT`, or `INTERNAL_ERROR`, plus a `message`.
 
 There is no turn timer. With no PP left on any move, the only move listed is
@@ -1330,9 +1261,9 @@ Sale listing object:
 Rules:
 
 - **Selling**: `price` is an integer from `1` to `100000`. The seller must keep
-  at least one Pokémon that is not an evolution and is not on the market (sale
-  or trade), so the party can always be rebuilt; otherwise `400`. Evolutions
-  can always be sold.
+  at least one Pokémon that is not on the market (sale or trade), so the party
+  can always be rebuilt; otherwise `400`. Offering a Pokémon for trade follows
+  the same rule.
 - **Buying**: you need at least `price` coins and cannot buy your own listing.
   `canBuy` in `GET /market/sales` already checks the coins, so the frontend
   can disable the button.
@@ -1412,14 +1343,11 @@ Errors:
 
 - `400`: invalid body, a Pokémon in the party or already on the market,
   accepting your own offer, not having the requested species outside the
-  party and the market, or a trade that would give away your
-  last base Pokémon (one that is not an evolution and is not on the market)
-  for an evolution.
+  party and the market, or offering your last Pokémon outside the market.
 - `404`: unknown offer or species, or a Pokémon that is not yours (cancelling
   someone else's offer also returns `404`).
 - `409`: the offer is no longer available (already accepted or cancelled, the
-  offered Pokémon left the market, or the trade would leave its owner without
-  a base Pokémon for the party).
+  offered Pokémon left the market).
   Refresh the list.
 
 ## Errors and client handling

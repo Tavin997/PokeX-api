@@ -17,7 +17,7 @@ import { ListSaleListingsUseCase } from '../src/modules/market/application/use-c
 import { ListTradeOffersUseCase } from '../src/modules/market/application/use-cases/list-trade-offers.use-case';
 import {
 	InsufficientCoinsError,
-	LastBasePokemonError,
+	LastPokemonError,
 	MarketEntryUnavailableError,
 	PokemonAlreadyOfferedError,
 	TradePokemonUnavailableError,
@@ -138,7 +138,7 @@ describe('sales market', () => {
 	});
 
 	it('maps sale rule violations to HTTP errors', async () => {
-		const createSaleListing = jest.fn().mockRejectedValue(new LastBasePokemonError());
+		const createSaleListing = jest.fn().mockRejectedValue(new LastPokemonError());
 		const buySaleListing = jest.fn()
 			.mockRejectedValueOnce(new InsufficientCoinsError())
 			.mockRejectedValueOnce(new MarketEntryUnavailableError('Este Pokémon não está mais à venda'));
@@ -147,7 +147,7 @@ describe('sales market', () => {
 		const buy = await createUseCase(BuySaleListingUseCase, repository);
 
 		await expect(create.useCase.execute('ash', 'ash-pikachu', 100))
-			.rejects.toThrow('Você precisa manter ao menos um Pokémon que não seja evolução fora do mercado');
+			.rejects.toThrow('Você precisa manter ao menos um Pokémon fora do mercado');
 		await expect(buy.useCase.execute('ash', 'listing-1')).rejects.toBeInstanceOf(BadRequestException);
 		await expect(buy.useCase.execute('ash', 'listing-1')).rejects.toBeInstanceOf(ConflictException);
 		await create.close();
@@ -180,7 +180,7 @@ describe('sales market', () => {
 		const { repository, close } = await createRepository(transaction);
 
 		await expect(repository.createSaleListing('ash', 'ash-pikachu', 100))
-			.rejects.toBeInstanceOf(LastBasePokemonError);
+			.rejects.toBeInstanceOf(LastPokemonError);
 		expect(transaction.saleListing.create).not.toHaveBeenCalled();
 		await close();
 	});

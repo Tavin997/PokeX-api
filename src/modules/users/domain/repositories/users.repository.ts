@@ -1,5 +1,5 @@
 import { OnlineMatchEndReason, Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
-import { StatPoints, StatTable } from '../../../battles/domain/battle-stats';
+import { StatTable } from '../../../battles/domain/battle-stats';
 
 type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
 	include: {
@@ -25,19 +25,17 @@ type PokemonEvolutionSummary = Pick<
 	'id' | 'name' | 'rarity' | 'frontSpriteUrl' | 'backSpriteUrl' | 'types' | 'stats'
 >;
 type PokemonWithEvolutions = Omit<PokemonWithEvolutionRelations, 'evolutionsFrom'> & {
-	// Evolutions never join the party; they unlock evolving the base Pokémon in battle.
+	// True for species reached by evolving (informational: any species can join the party).
 	isEvolution: boolean;
 	evolutions: PokemonEvolutionSummary[];
 };
 export type UserPokemonWithPokemon = Prisma.UserPokemonGetPayload<{
 	include: { pokemon: true };
 }>;
-export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon' | 'statPoints'> & {
+export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon'> & {
 	pokemon: PokemonWithEvolutions;
-	// Battle attributes at the current level and form (HP is the maximum HP).
+	// Battle attributes at the current level (HP is the maximum HP).
 	battleStats: StatTable;
-	statPoints: StatPoints;
-	availableStatPoints: number;
 };
 export type PokemonHealth = UserPokemonWithPokemon;
 
@@ -100,6 +98,4 @@ export abstract class UsersRepository {
 	abstract addPokemonToParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract removePokemonFromParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract movePartyPokemon(userId: string, userPokemonId: string, slot: number): Promise<void>;
-	// Adds points the Pokémon earned by leveling up; applied points are final.
-	abstract addStatPoints(userId: string, userPokemonId: string, points: StatPoints): Promise<void>;
 }

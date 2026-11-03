@@ -1,19 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
-import {
-	availableStatPoints,
-	readBaseStats,
-	readStatPoints,
-	STAT_NAMES,
-	StatPoints,
-	trainerPokemonStats,
-} from '../../../battles/domain/battle-stats';
+import { pokemonStats } from '../../../battles/domain/battle-stats';
+import { rollEvolutionLevels } from '../../../pokemon/domain/entities/pokemon-evolution';
 import {
 	CampaignInProgressError,
-	EvolvedPokemonPartyError,
-	InsufficientStatPointsError,
-	PokemonInBattleError,
 	InvalidPartySlotError,
 	PartyFullError,
 	PokemonAlreadyInPartyError,
@@ -68,25 +59,17 @@ function mapPokemonWithEvolutions(
 	};
 }
 
-const collectionInclude = {
-	pokemon: pokemonWithEvolutions,
-	campaignForm: { select: { stats: true } },
-} as const;
+const collectionInclude = { pokemon: pokemonWithEvolutions } as const;
 
-// Adds the battle attributes (in the campaign form, when evolved) and the attribute points.
+// Adds the battle attributes, which follow the level.
 function mapCollectionEntry({
 	pokemon,
-	campaignForm,
 	...entry
 }: Prisma.UserPokemonGetPayload<{ include: typeof collectionInclude }>) {
-	const base = readBaseStats(pokemon.stats);
-	const statPoints = readStatPoints(entry.statPoints, base, entry.level);
 	return {
 		...entry,
 		pokemon: mapPokemonWithEvolutions(pokemon),
-		battleStats: trainerPokemonStats(entry, pokemon.stats, campaignForm?.stats),
-		statPoints,
-		availableStatPoints: availableStatPoints(base, entry.level, statPoints),
+		battleStats: pokemonStats(pokemon.stats, entry.level),
 	};
 }
 
@@ -236,6 +219,7 @@ export class PrismaUsersRepository implements UsersRepository {
 							partySlot: nextPartySlot,
 							experience: 0,
 							level: 1,
+							...rollEvolutionLevels(),
 							currentHp: calculateMaxHp(pokemonSpecies.stats, 1),
 						},
 					},
@@ -266,48 +250,6 @@ export class PrismaUsersRepository implements UsersRepository {
 			include: collectionInclude,
 			orderBy: { partySlot: 'asc' },
 		}).then((entries) => entries.map(mapCollectionEntry));
-	}
-
-	// Points go on top of what the Pokémon has; HP points also raise the current HP (a fainted
-	// Pokémon stays fainted).
-	addStatPoints(userId: string, userPokemonId: string, points: StatPoints): Promise<void> {
-		return this.prisma.$transaction(async (transaction) => {
-			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-			const pokemon = await transaction.userPokemon.findUnique({
-				where: { id: userPokemonId },
-				include: { pokemon: { select: { stats: true } } },
-			});
-			if (!pokemon || pokemon.userId !== userId) {
-				throw new PokemonNotOwnedError();
-			}
-			const progress = await transaction.userMapProgress.findUnique({
-				where: { userId },
-				select: { activeBattleData: true, expiresAt: true },
-			});
-			if (pokemon.inParty && progress && progress.expiresAt > new Date() && progress.activeBattleData !== null) {
-				throw new PokemonInBattleError();
-			}
-
-			const base = readBaseStats(pokemon.pokemon.stats);
-			const current = readStatPoints(pokemon.statPoints, base, pokemon.level);
-			const added = STAT_NAMES.reduce((total, name) => total + (points[name] ?? 0), 0);
-			if (added > availableStatPoints(base, pokemon.level, current)) {
-				throw new InsufficientStatPointsError();
-			}
-			const next: StatPoints = {};
-			for (const name of STAT_NAMES) {
-				next[name] = (current[name] ?? 0) + (points[name] ?? 0);
-			}
-			await transaction.userPokemon.update({
-				where: { id: pokemon.id },
-				data: {
-					statPoints: next,
-					...(pokemon.currentHp !== null && pokemon.currentHp > 0 && (points.hp ?? 0) > 0
-						? { currentHp: pokemon.currentHp + (points.hp ?? 0) }
-						: {}),
-				},
-			});
-		});
 	}
 
 	async findPokedex(userId: string) {
@@ -398,15 +340,6 @@ export class PrismaUsersRepository implements UsersRepository {
 			if (openTradeOffer || openSaleListing) {
 				throw new PokemonOnMarketError();
 			}
-			// Evolutions are only reached by evolving the base Pokémon during a battle.
-			const evolvesFrom = await transaction.pokemonEvolution.findFirst({
-				where: { toPokemonId: pokemon.pokemonId },
-				select: { fromPokemonId: true },
-			});
-			if (evolvesFrom) {
-				throw new EvolvedPokemonPartyError();
-			}
-
 			const partyPokemon = await transaction.userPokemon.findMany({
 				where: { userId, inParty: true },
 				select: { partySlot: true },

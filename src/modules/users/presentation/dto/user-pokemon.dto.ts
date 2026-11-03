@@ -20,15 +20,11 @@ export class UserPokemonDto {
 	experience!: number;
 	level!: number;
 	currentHp!: number | null;
-	campaignFormId!: number | null;
 	// Sleep, poison... carried between campaign battles (null outside a campaign or when healthy).
 	campaignStatus!: 'SLEEP' | 'POISON' | 'TOXIC' | 'BURN' | 'PARALYSIS' | 'FREEZE' | null;
 	campaignSleepTurns!: number | null;
-	// Battle attributes at the current level and form; `hp` is the maximum HP.
+	// Battle attributes at the current level, set by the level formula; `hp` is the maximum HP.
 	battleStats!: Record<'hp' | 'attack' | 'defense' | 'special-attack' | 'special-defense' | 'speed', number>;
-	// Points applied to each attribute and the ones still free to distribute.
-	statPoints!: Partial<Record<'hp' | 'attack' | 'defense' | 'special-attack' | 'special-defense' | 'speed', number>>;
-	availableStatPoints!: number;
 }
 
 export class UserPokemonWithPokemonDto extends UserPokemonDto {

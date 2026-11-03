@@ -15,8 +15,6 @@ export interface ActiveBattle {
 	enemyMovePp: Record<string, number>;
 	participatingPokemonIds?: string[];
 	experienceMultiplier?: number;
-	// Turn of the last evolution: only one stage per turn.
-	lastEvolutionTurn?: number;
 	// The player's sleep/poison/... lives on the Pokémon (it outlasts the battle); the wild one's lives here.
 	enemyStatus?: MajorStatus | null;
 	enemySleepTurns?: number;
@@ -45,7 +43,6 @@ export function isActiveBattle(value: unknown): value is ActiveBattle {
 				battle.participatingPokemonIds.every((id) => typeof id === 'string'))) &&
 		(battle.experienceMultiplier === undefined ||
 			(typeof battle.experienceMultiplier === 'number' && battle.experienceMultiplier > 0)) &&
-		(battle.lastEvolutionTurn === undefined || typeof battle.lastEvolutionTurn === 'number') &&
 		['playerVolatile', 'enemyVolatile', 'playerSide', 'enemySide'].every((key) => isOptionalObject(battle[key])) &&
 		isPpRecord(battle.playerMovePp) &&
 		isPpRecord(battle.enemyMovePp)

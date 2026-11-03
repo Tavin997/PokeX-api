@@ -10,7 +10,7 @@ export class PokemonAlreadyOfferedError extends Error {}
 
 export class PokemonAlreadyListedError extends Error {}
 
-export class LastBasePokemonError extends Error {}
+export class LastPokemonError extends Error {}
 
 export class TradeOfferNotFoundError extends Error {}
 

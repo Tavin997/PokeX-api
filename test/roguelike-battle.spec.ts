@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { PokemonRepository } from '../src/modules/pokemon/domain/repositories/pokemon.repository';
 import { GenerateRoguelikeMapUseCase } from '../src/modules/rooms/application/use-cases/generate-roguelike-map.use-case';
 import { RoguelikeBattleUseCase } from '../src/modules/rooms/application/use-cases/roguelike-battle.use-case';
-import { trainerPokemonStats } from '../src/modules/battles/domain/battle-stats';
+import { pokemonStats } from '../src/modules/battles/domain/battle-stats';
 import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user-map.repository';
 import {
 	calculateBattleExperience,
@@ -54,11 +54,12 @@ function createPlayer(currentHp = 12) {
 		level: 1,
 		experience: 0,
 		currentHp,
-		statPoints: null,
+		firstEvolutionLevel: 20,
+		secondEvolutionLevel: 40,
 		campaignStatus: null,
 		campaignSleepTurns: null,
 		pokemon: { id: 1, name: 'bulbasaur', types: ['grass'], stats },
-		battleStats: trainerPokemonStats({ level: 1, statPoints: null }, stats),
+		battleStats: pokemonStats(stats, 1),
 	};
 }
 
@@ -152,7 +153,6 @@ describe('roguelike server-authoritative battles', () => {
 			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
 				Promise.resolve(id === 1 ? createBattlePokemon(1, 101) : createBattlePokemon(25, 201)),
 			),
-			findOwnedEvolutions: jest.fn().mockResolvedValue([]),
 		};
 		const moduleRef = await Test.createTestingModule({
 			providers: [
@@ -171,9 +171,6 @@ describe('roguelike server-authoritative battles', () => {
 				userPokemonId: player.id,
 				currentHp: 12,
 				maxHp: 12,
-				basePokemonId: 1,
-				canEvolve: false,
-				evolutionOptions: [],
 			},
 			enemy: { id: 25, currentHp: 12, maxHp: 12 },
 		});
@@ -207,7 +204,7 @@ describe('roguelike server-authoritative battles', () => {
 			}),
 			findPartyPokemon: jest.fn().mockResolvedValue(player),
 			findParty: jest.fn().mockResolvedValue([player]),
-			updateBattle: jest.fn().mockResolvedValue(true),
+			updateBattle: jest.fn().mockResolvedValue({ evolutions: [] }),
 		};
 		const pokemonRepository = {
 			findMoveCatalog: jest.fn().mockResolvedValue([]),
@@ -271,7 +268,7 @@ describe('roguelike server-authoritative battles', () => {
 			}),
 			findPartyPokemon: jest.fn().mockResolvedValue(player),
 			findParty: jest.fn().mockResolvedValue([player]),
-			updateBattle: jest.fn().mockResolvedValue(true),
+			updateBattle: jest.fn().mockResolvedValue({ evolutions: [] }),
 		};
 		const pokemonRepository = {
 			findMoveCatalog: jest.fn().mockResolvedValue([]),
@@ -333,7 +330,7 @@ describe('roguelike server-authoritative battles', () => {
 			}),
 			findPartyPokemon: jest.fn().mockResolvedValue(player),
 			findParty: jest.fn().mockResolvedValue([player, secondPlayer, faintedParticipant]),
-			updateBattle: jest.fn().mockResolvedValue(true),
+			updateBattle: jest.fn().mockResolvedValue({ evolutions: [] }),
 		};
 		const pokemonRepository = {
 			findMoveCatalog: jest.fn().mockResolvedValue([]),
@@ -417,130 +414,5 @@ describe('Pokémon experience progression', () => {
 		expect(calculateLevelFromExperience(8)).toBe(2);
 		expect(calculateLevelFromExperience(27)).toBe(3);
 		expect(calculateLevelFromExperience(1_000_000)).toBe(100);
-	});
-
-	describe('evolving during the campaign', () => {
-		const evolvedStats = [
-			{ name: 'hp', baseStat: 150 },
-			{ name: 'attack', baseStat: 120 },
-			{ name: 'defense', baseStat: 80 },
-			{ name: 'special-attack', baseStat: 120 },
-			{ name: 'special-defense', baseStat: 80 },
-			{ name: 'speed', baseStat: 300 },
-		];
-		const ivysaurOption = {
-			id: 2,
-			name: 'ivysaur',
-			frontSpriteUrl: null,
-			backSpriteUrl: null,
-			types: ['grass'],
-			stats: evolvedStats,
-		};
-
-		function createEvolutionUseCase(state: Record<string, unknown>, options = [ivysaurOption]) {
-			const player = { ...createPlayer(3), campaignFormId: null, basePokemon: createPlayer().pokemon };
-			const userMapRepository = {
-				findByUserId: jest.fn().mockResolvedValue({
-					activeBattleData: state,
-					mapData: map,
-					currentNodeId: battleNode.id,
-				}),
-				findPartyPokemon: jest.fn().mockResolvedValue(player),
-				evolveBattlePokemon: jest.fn().mockResolvedValue('EVOLVED'),
-			};
-			const pokemonRepository = {
-				findMoveCatalog: jest.fn().mockResolvedValue([]),
-				findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
-					Promise.resolve(id === 2
-						? { ...createBattlePokemon(2, 301), name: 'ivysaur', stats: evolvedStats }
-						: createBattlePokemon(id, 201)),
-				),
-				findOwnedEvolutions: jest.fn().mockImplementation((_userId: string, pokemonId: number) =>
-					Promise.resolve(pokemonId === 1 ? options : []),
-				),
-			};
-			return {
-				player,
-				userMapRepository,
-				pokemonRepository,
-				useCase: new RoguelikeBattleUseCase(
-					userMapRepository as unknown as UserMapRepository,
-					pokemonRepository as unknown as PokemonRepository,
-				),
-			};
-		}
-
-		const activeState = {
-			status: 'ACTIVE',
-			turn: 4,
-			playerUserPokemonId: 'owned-pokemon-1',
-			enemyPokemonId: 25,
-			enemyLevel: 1,
-			enemyCurrentHp: 10,
-			enemyMaxHp: 12,
-			playerMovePp: { '101': 1, '102': 10, '103': 10, '104': 10, '105': 10, '106': 10 },
-			enemyMovePp: { '201': 10, '202': 10, '203': 10, '204': 10, '205': 10, '206': 10 },
-		};
-
-		it('takes the evolution stats and moves at the base level and restores all HP', async () => {
-			const { useCase, userMapRepository } = createEvolutionUseCase(activeState);
-
-			const response = await useCase.evolve('user-1', 2);
-
-			expect(userMapRepository.evolveBattlePokemon).toHaveBeenCalledWith(
-				'user-1',
-				4,
-				expect.objectContaining({
-					turn: 4,
-					lastEvolutionTurn: 4,
-					playerMovePp: { '301': 10, '302': 10, '303': 10, '304': 10, '305': 10, '306': 10 },
-				}),
-				'owned-pokemon-1',
-				null,
-				2,
-				14,
-			);
-			expect(response).toMatchObject({
-				status: 'ACTIVE',
-				turn: 4,
-				player: {
-					level: 1,
-					currentHp: 14,
-					maxHp: 14,
-					basePokemonId: 1,
-					canEvolve: false,
-					evolutionOptions: [],
-					pokemon: { id: 2, name: 'ivysaur' },
-				},
-			});
-			expect(response.player.moves.map(({ id }) => id)).toEqual([301, 302, 303, 304, 305, 306]);
-			expect(response.player.pokemon).not.toHaveProperty('moves');
-		});
-
-		it('needs the evolution in the collection', async () => {
-			const { useCase, userMapRepository } = createEvolutionUseCase(activeState, []);
-
-			await expect(useCase.evolve('user-1', 2)).rejects.toThrow(
-				'Esse Pokémon não pode evoluir para a espécie escolhida; tenha a evolução na coleção',
-			);
-			expect(userMapRepository.evolveBattlePokemon).not.toHaveBeenCalled();
-		});
-
-		it('only evolves one stage per turn and never a fainted Pokémon', async () => {
-			const evolvedThisTurn = createEvolutionUseCase({ ...activeState, lastEvolutionTurn: 4 });
-			await expect(evolvedThisTurn.useCase.evolve('user-1', 2)).rejects.toThrow(
-				'O Pokémon só pode evoluir um estágio por turno',
-			);
-
-			const fainted = createEvolutionUseCase({ ...activeState, status: 'PLAYER_FAINTED' });
-			await expect(fainted.useCase.evolve('user-1', 2)).rejects.toBeInstanceOf(BadRequestException);
-		});
-
-		it('reports when the evolution was sold before it was saved', async () => {
-			const { useCase, userMapRepository } = createEvolutionUseCase(activeState);
-			userMapRepository.evolveBattlePokemon.mockResolvedValue('NOT_OWNED');
-
-			await expect(useCase.evolve('user-1', 2)).rejects.toBeInstanceOf(BadRequestException);
-		});
 	});
 });

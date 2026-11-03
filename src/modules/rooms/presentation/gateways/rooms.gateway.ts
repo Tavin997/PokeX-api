@@ -24,7 +24,6 @@ import { RematchRoomUseCase, RematchUpdate } from '../../application/use-cases/r
 import { RoomRepository } from '../../domain/repositories/room.repository';
 import {
 	ChooseBattleMoveDto,
-	EvolveBattlePokemonEventDto,
 	SelectBattlePokemonDto,
 } from '../dto/battle-events.dto';
 import { JoinRoomDto } from '../dto/join-room.dto';
@@ -224,18 +223,6 @@ export class RoomsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 		return this.handleEvent(client, 'battle:error', ChooseBattleMoveDto, payload, async (choice, userId) => {
 			this.emitBattleUpdate(
 				await this.onlineBattleUseCase.chooseMove(choice.code, userId, choice.moveId),
-			);
-		});
-	}
-
-	@SubscribeMessage('battle:evolve')
-	evolveBattlePokemon(
-		@ConnectedSocket() client: Socket,
-		@MessageBody() payload: unknown,
-	): Promise<void> {
-		return this.handleEvent(client, 'battle:error', EvolveBattlePokemonEventDto, payload, async (choice, userId) => {
-			this.emitBattleUpdate(
-				await this.onlineBattleUseCase.evolve(choice.code, userId, choice.pokemonId),
 			);
 		});
 	}

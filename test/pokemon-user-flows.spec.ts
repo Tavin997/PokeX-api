@@ -1,4 +1,3 @@
-import { AddStatPointsUseCase } from '../src/modules/users/application/use-cases/add-stat-points.use-case';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PrismaService } from '../src/database/prisma/prisma.service';
@@ -13,9 +12,6 @@ import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/
 import {
 	CampaignInProgressError,
 	InvalidPartySlotError,
-	EvolvedPokemonPartyError,
-	InsufficientStatPointsError,
-	PokemonInBattleError,
 	PartyFullError,
 	PokemonNotInPartyError,
 	PokemonNotOwnedError,
@@ -302,14 +298,13 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
-	it('keeps evolutions out of the party', async () => {
-		const update = jest.fn();
+	it('lets evolved Pokémon join the party', async () => {
+		const update = jest.fn().mockResolvedValue({ id: 'charmeleon', inParty: true, partySlot: 1 });
 		const transaction = {
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: { findUnique: jest.fn().mockResolvedValue(null) },
 			tradeOffer: { findFirst: jest.fn().mockResolvedValue(null) },
 			saleListing: { findFirst: jest.fn().mockResolvedValue(null) },
-			pokemonEvolution: { findFirst: jest.fn().mockResolvedValue({ fromPokemonId: 4 }) },
 			userPokemon: {
 				findUnique: jest.fn().mockResolvedValue({
 					id: 'charmeleon',
@@ -336,12 +331,11 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 
 		await expect(
 			moduleRef.get(PrismaUsersRepository).addPokemonToParty('user-1', 'charmeleon'),
-		).rejects.toBeInstanceOf(EvolvedPokemonPartyError);
-		expect(transaction.pokemonEvolution.findFirst).toHaveBeenCalledWith({
-			where: { toPokemonId: 5 },
-			select: { fromPokemonId: true },
+		).resolves.toMatchObject({ inParty: true, partySlot: 1 });
+		expect(update).toHaveBeenCalledWith({
+			where: { id: 'charmeleon' },
+			data: { inParty: true, partySlot: 1 },
 		});
-		expect(update).not.toHaveBeenCalled();
 		await moduleRef.close();
 	});
 
@@ -622,106 +616,3 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 	});
 });
 
-describe('attribute points', () => {
-	const bulbasaurStats = [
-		{ name: 'hp', baseStat: 45 },
-		{ name: 'attack', baseStat: 49 },
-		{ name: 'defense', baseStat: 49 },
-		{ name: 'special-attack', baseStat: 65 },
-		{ name: 'special-defense', baseStat: 65 },
-		{ name: 'speed', baseStat: 45 },
-	];
-
-	async function createRepository(pokemon: Record<string, unknown>, activeBattle = false) {
-		const transaction = {
-			$queryRaw: jest.fn().mockResolvedValue([]),
-			userPokemon: {
-				findUnique: jest.fn().mockResolvedValue({
-					id: 'bulbasaur',
-					userId: 'user-1',
-					inParty: true,
-					level: 11,
-					currentHp: 20,
-					statPoints: { hp: 0, attack: 0, defense: 0, 'special-attack': 0, 'special-defense': 0, speed: 0 },
-					pokemon: { stats: bulbasaurStats },
-					...pokemon,
-				}),
-				update: jest.fn(),
-			},
-			userMapProgress: {
-				findUnique: jest.fn().mockResolvedValue(activeBattle
-					? { activeBattleData: { turn: 1 }, expiresAt: new Date(Date.now() + 60_000) }
-					: null),
-			},
-		};
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				PrismaUsersRepository,
-				{
-					provide: PrismaService,
-					useValue: {
-						$transaction: (callback: (tx: typeof transaction) => unknown) => callback(transaction),
-					},
-				},
-			],
-		}).compile();
-		return { repository: moduleRef.get(PrismaUsersRepository), transaction, close: () => moduleRef.close() };
-	}
-
-	it('adds the points on top and raises the current HP by the HP points', async () => {
-		const { repository, transaction, close } = await createRepository({});
-
-		await repository.addStatPoints('user-1', 'bulbasaur', { hp: 5, speed: 10 });
-
-		expect(transaction.userPokemon.update).toHaveBeenCalledWith({
-			where: { id: 'bulbasaur' },
-			data: {
-				statPoints: { hp: 5, attack: 0, defense: 0, 'special-attack': 0, 'special-defense': 0, speed: 10 },
-				currentHp: 25,
-			},
-		});
-		await close();
-	});
-
-	it('refuses more points than the levels earned and points during a campaign battle', async () => {
-		// Level 11 with a base stat total of 318 earns 63 points.
-		const tooMany = await createRepository({});
-		await expect(tooMany.repository.addStatPoints('user-1', 'bulbasaur', { attack: 64 }))
-			.rejects.toBeInstanceOf(InsufficientStatPointsError);
-		await tooMany.close();
-
-		const inBattle = await createRepository({}, true);
-		await expect(inBattle.repository.addStatPoints('user-1', 'bulbasaur', { attack: 1 }))
-			.rejects.toBeInstanceOf(PokemonInBattleError);
-		expect(inBattle.transaction.userPokemon.update).not.toHaveBeenCalled();
-		await inBattle.close();
-	});
-
-	it('does not bring a fainted Pokémon back with HP points', async () => {
-		const { repository, transaction, close } = await createRepository({ currentHp: 0 });
-
-		await repository.addStatPoints('user-1', 'bulbasaur', { hp: 5 });
-
-		expect(transaction.userPokemon.update).toHaveBeenCalledWith(expect.objectContaining({
-			data: expect.not.objectContaining({ currentHp: expect.anything() }),
-		}));
-		await close();
-	});
-
-	it('requires at least one point and reports the errors as HTTP responses', async () => {
-		const addStatPoints = jest.fn().mockRejectedValue(new InsufficientStatPointsError());
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				AddStatPointsUseCase,
-				{ provide: UsersRepository, useValue: { addStatPoints, findPokemon: jest.fn() } },
-			],
-		}).compile();
-		const useCase = moduleRef.get(AddStatPointsUseCase);
-
-		await expect(useCase.execute('user-1', 'bulbasaur', {})).rejects.toThrow('Distribua ao menos um ponto');
-		expect(addStatPoints).not.toHaveBeenCalled();
-		await expect(useCase.execute('user-1', 'bulbasaur', { attack: 3 }))
-			.rejects.toThrow('Esse Pokémon não tem pontos suficientes para distribuir');
-		await moduleRef.close();
-	});
-});
