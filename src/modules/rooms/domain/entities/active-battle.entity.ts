@@ -1,3 +1,6 @@
+import { SideConditions, VolatileState } from '../../../battles/domain/battle-engine';
+import { MajorStatus } from '../../../battles/domain/move-effects';
+
 export type BattleStatus = 'ACTIVE' | 'PLAYER_FAINTED';
 
 export interface ActiveBattle {
@@ -14,6 +17,14 @@ export interface ActiveBattle {
 	experienceMultiplier?: number;
 	// Turn of the last evolution: only one stage per turn.
 	lastEvolutionTurn?: number;
+	// The player's sleep/poison/... lives on the Pokémon (it outlasts the battle); the wild one's lives here.
+	enemyStatus?: MajorStatus | null;
+	enemySleepTurns?: number;
+	// Stat changes, confusion, Leech Seed... reset when the player's Pokémon is switched.
+	playerVolatile?: VolatileState;
+	enemyVolatile?: VolatileState;
+	playerSide?: SideConditions;
+	enemySide?: SideConditions;
 }
 
 export function isActiveBattle(value: unknown): value is ActiveBattle {
@@ -35,6 +46,7 @@ export function isActiveBattle(value: unknown): value is ActiveBattle {
 		(battle.experienceMultiplier === undefined ||
 			(typeof battle.experienceMultiplier === 'number' && battle.experienceMultiplier > 0)) &&
 		(battle.lastEvolutionTurn === undefined || typeof battle.lastEvolutionTurn === 'number') &&
+		['playerVolatile', 'enemyVolatile', 'playerSide', 'enemySide'].every((key) => isOptionalObject(battle[key])) &&
 		isPpRecord(battle.playerMovePp) &&
 		isPpRecord(battle.enemyMovePp)
 	);
@@ -47,4 +59,8 @@ function isPpRecord(value: unknown): value is Record<string, number> {
 		!Array.isArray(value) &&
 		Object.values(value).every((pp) => typeof pp === 'number' && pp >= 0)
 	);
+}
+
+function isOptionalObject(value: unknown): boolean {
+	return value === undefined || (typeof value === 'object' && value !== null && !Array.isArray(value));
 }

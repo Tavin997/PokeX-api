@@ -3,6 +3,8 @@ import {
 	Controller,
 	Delete,
 	Get,
+	HttpCode,
+	HttpStatus,
 	Param,
 	Patch,
 	Post,
@@ -10,6 +12,7 @@ import {
 	UseGuards,
 } from '@nestjs/common';
 import { AddPokemonToPartyUseCase } from '../../application/use-cases/add-pokemon-to-party.use-case';
+import { AddStatPointsUseCase } from '../../application/use-cases/add-stat-points.use-case';
 import { AssignStarterPokemonUseCase } from '../../application/use-cases/assign-starter-pokemon.use-case';
 import { GetUserPartyUseCase } from '../../application/use-cases/get-user-party.use-case';
 import { RemovePokemonFromPartyUseCase } from '../../application/use-cases/remove-pokemon-from-party.use-case';
@@ -18,6 +21,7 @@ import { GetUserPokedexUseCase } from '../../application/use-cases/get-user-poke
 import { GetUserProfileUseCase } from '../../application/use-cases/get-user-profile.use-case';
 import { MovePartyPokemonUseCase } from '../../application/use-cases/move-party-pokemon.use-case';
 import { AuthenticatedUser, JwtAuthGuard } from '../../../../shared/guards/jwt-auth.guard';
+import { AddStatPointsDto } from '../dto/add-stat-points.dto';
 import { AssignStarterPokemonDto } from '../dto/assign-starter-pokemon.dto';
 import { MovePartyPokemonDto } from '../dto/move-party-pokemon.dto';
 
@@ -32,6 +36,7 @@ export class UsersController {
 		private readonly addPokemonToPartyUseCase: AddPokemonToPartyUseCase,
 		private readonly removePokemonFromPartyUseCase: RemovePokemonFromPartyUseCase,
 		private readonly movePartyPokemonUseCase: MovePartyPokemonUseCase,
+		private readonly addStatPointsUseCase: AddStatPointsUseCase,
 	) {}
 
 	@Get()
@@ -84,6 +89,17 @@ export class UsersController {
 		@Body() body: MovePartyPokemonDto,
 	) {
 		return this.movePartyPokemonUseCase.execute(request.user.sub, userPokemonId, body.slot);
+	}
+
+	@Post('pokemon/:userPokemonId/stat-points')
+	@UseGuards(JwtAuthGuard)
+	@HttpCode(HttpStatus.OK)
+	addStatPoints(
+		@Param('userPokemonId') userPokemonId: string,
+		@Body() body: AddStatPointsDto,
+		@Req() request: { user: AuthenticatedUser },
+	) {
+		return this.addStatPointsUseCase.execute(request.user.sub, userPokemonId, body.points);
 	}
 
 	@Post('starter-pokemon')

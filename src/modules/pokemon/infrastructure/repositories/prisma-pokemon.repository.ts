@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
+import { BattleMove } from '../../../battles/domain/battle-rules';
 import { EncounterCandidate } from '../../../rooms/domain/entities/encounter-rules';
 import {
 	BasicPokemon,
@@ -88,5 +89,13 @@ export class PrismaPokemonRepository implements PokemonRepository {
 			orderBy: { toPokemonId: 'asc' },
 		});
 		return evolutions.map(({ toPokemon }) => toPokemon);
+	}
+
+	findMoveCatalog(): Promise<BattleMove[]> {
+		return this.prisma.move.findMany({
+			where: { pokemon: { some: {} } },
+			select: { id: true, name: true, power: true, accuracy: true, pp: true, type: true, damageClass: true },
+			orderBy: { id: 'asc' },
+		});
 	}
 }

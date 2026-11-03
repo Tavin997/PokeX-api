@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { CampaignHistory, CampaignResult, Prisma, UserMapProgress } from '@prisma/client';
+import { CampaignHistory, CampaignResult, PokemonCondition, Prisma, UserMapProgress } from '@prisma/client';
+import {
+	readBaseStats,
+	readStatPoints,
+	trainerPokemonStats,
+} from '../../../battles/domain/battle-stats';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import { calculateMaxHp, isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { calculateLevelFromExperience } from '../../../users/domain/entities/pokemon-experience';
@@ -29,7 +34,12 @@ function toCampaignPartyPokemon({
 	pokemon,
 	...member
 }: Prisma.UserPokemonGetPayload<{ include: typeof campaignPartyInclude }>): CampaignPartyPokemon {
-	return { ...member, pokemon: campaignForm ?? pokemon, basePokemon: pokemon };
+	return {
+		...member,
+		pokemon: campaignForm ?? pokemon,
+		basePokemon: pokemon,
+		battleStats: trainerPokemonStats(member, pokemon.stats, campaignForm?.stats),
+	};
 }
 
 @Injectable()
@@ -231,11 +241,12 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					},
 				});
 				for (const pokemon of party) {
-					const form = pokemon.campaignForm ?? pokemon.pokemon;
 					await transaction.userPokemon.update({
 						where: { id: pokemon.id },
 						data: {
-							currentHp: calculateMaxHp(form.stats, pokemon.level),
+							currentHp: trainerPokemonStats(pokemon, pokemon.pokemon.stats, pokemon.campaignForm?.stats).hp,
+							campaignStatus: null,
+							campaignSleepTurns: null,
 						},
 					});
 				}
@@ -308,6 +319,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		experienceAwards: BattleExperienceAward[] = [],
 		pendingCapture?: { pokemonId: number; level: number } | null,
 		coinsAwarded = 0,
+		playerCondition?: { status: PokemonCondition | null; sleepTurns: number | null },
 	): Promise<boolean> {
 		if (experienceAwards.length > 0 && battleState !== null) {
 			throw new Error('A recompensa de experiência só pode ser aplicada ao finalizar a batalha');
@@ -336,7 +348,12 @@ export class PrismaUserMapRepository implements UserMapRepository {
 
 				const player = await transaction.userPokemon.updateMany({
 					where: { id: pokemonId, userId, inParty: true },
-					data: { currentHp },
+					data: {
+						currentHp,
+						...(playerCondition
+							? { campaignStatus: playerCondition.status, campaignSleepTurns: playerCondition.sleepTurns }
+							: {}),
+					},
 				});
 				if (player.count !== 1) {
 					return false;
@@ -402,17 +419,23 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					}
 
 					// An evolved Pokémon keeps the base level, so its form decides the HP gain.
-					const form = pokemon.campaignForm ?? pokemon.pokemon;
 					const experience = pokemon.experience + award.experience;
 					const level = calculateLevelFromExperience(experience);
-					const oldMaxHp = calculateMaxHp(form.stats, pokemon.level);
-					const newMaxHp = calculateMaxHp(form.stats, level);
+					// The points of the levels already reached are fixed; the new levels bring points to choose.
+					const statPoints = readStatPoints(pokemon.statPoints, readBaseStats(pokemon.pokemon.stats), pokemon.level);
+					const oldMaxHp = trainerPokemonStats(pokemon, pokemon.pokemon.stats, pokemon.campaignForm?.stats).hp;
+					const newMaxHp = trainerPokemonStats(
+						{ level, statPoints },
+						pokemon.pokemon.stats,
+						pokemon.campaignForm?.stats,
+					).hp;
 					const currentPokemonHp = pokemon.currentHp ?? oldMaxHp;
 					await transaction.userPokemon.update({
 						where: { id: pokemon.id },
 						data: {
 							experience,
 							level,
+							...(level > pokemon.level ? { statPoints } : {}),
 							currentHp: Math.min(
 								newMaxHp,
 								Math.max(0, currentPokemonHp + newMaxHp - oldMaxHp),
@@ -531,16 +554,11 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				return { status: 'FAILED' };
 			}
 
-			const existingPokemon = await transaction.userPokemon.findFirst({
+			// Trainers may hold several Pokémon of one species: a capture always adds a new one.
+			const sameSpecies = await transaction.userPokemon.findFirst({
 				where: { userId, pokemonId },
+				select: { id: true },
 			});
-			if (existingPokemon) {
-				return {
-					status: 'CAPTURED',
-					pokemon: existingPokemon,
-					alreadyOwned: true,
-				};
-			}
 
 			const species = await transaction.pokemon.findUniqueOrThrow({
 				where: { id: pokemonId },
@@ -561,7 +579,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				where: { userId },
 				data: { capturedPokemonIds: { push: pokemon.id } },
 			});
-			return { status: 'CAPTURED', pokemon, alreadyOwned: false };
+			return { status: 'CAPTURED', pokemon, alreadyOwned: sameSpecies !== null };
 		});
 	}
 
@@ -687,7 +705,9 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				where: { id: pokemon.id },
 				data: {
 					campaignFormId: null,
-					currentHp: calculateMaxHp(pokemon.pokemon.stats, pokemon.level),
+					campaignStatus: null,
+					campaignSleepTurns: null,
+					currentHp: trainerPokemonStats(pokemon, pokemon.pokemon.stats).hp,
 				},
 			});
 		}

@@ -20,7 +20,7 @@ import {
 	LastBasePokemonError,
 	MarketEntryUnavailableError,
 	PokemonAlreadyOfferedError,
-	SpeciesAlreadyOwnedError,
+	TradePokemonUnavailableError,
 } from '../src/modules/market/domain/errors/market.errors';
 import { MarketRepository } from '../src/modules/market/domain/repositories/market.repository';
 import { PrismaMarketRepository } from '../src/modules/market/infrastructure/repositories/prisma-market.repository';
@@ -91,8 +91,23 @@ function createListing(overrides: Record<string, unknown> = {}) {
 	};
 }
 
+async function createRepository(transaction: Record<string, unknown>) {
+	const moduleRef = await Test.createTestingModule({
+		providers: [
+			PrismaMarketRepository,
+			{
+				provide: PrismaService,
+				useValue: {
+					$transaction: (callback: (tx: typeof transaction) => unknown) => callback(transaction),
+				},
+			},
+		],
+	}).compile();
+	return { repository: moduleRef.get(PrismaMarketRepository), close: () => moduleRef.close() };
+}
+
 describe('sales market', () => {
-	it('lists other trainers Pokémon for sale and whether the user can buy each one', async () => {
+	it('lists other trainers Pokémon for sale and whether the user can afford each one', async () => {
 		const { useCase, close } = await createUseCase(ListSaleListingsUseCase, {
 			findCoins: jest.fn().mockResolvedValue(200),
 			findOpenSaleListings: jest.fn().mockResolvedValue([
@@ -103,16 +118,16 @@ describe('sales market', () => {
 					pokemon: { ...createListing().pokemon, pokemonId: 1, pokemon: { ...createListing().pokemon.pokemon, id: 1 } },
 				}),
 			]),
-			findCollection: jest.fn().mockResolvedValue([{ id: 'ash-bulbasaur', pokemonId: 1, inParty: true }]),
 		});
 
 		const result = await useCase.execute('ash');
 
+		// Owning the species (listing-3) does not matter: trainers may hold duplicates.
 		expect(result.coins).toBe(200);
 		expect(result.listings.map(({ id, canBuy }) => ({ id, canBuy }))).toEqual([
 			{ id: 'listing-1', canBuy: true },
 			{ id: 'listing-2', canBuy: false },
-			{ id: 'listing-3', canBuy: false },
+			{ id: 'listing-3', canBuy: true },
 		]);
 		expect(result.listings[0]).toMatchObject({
 			price: 150,
@@ -147,21 +162,6 @@ describe('sales market', () => {
 		expect(cancelSaleListing).toHaveBeenCalledWith('listing-1', 'misty');
 		await close();
 	});
-
-	async function createRepository(transaction: Record<string, unknown>) {
-		const moduleRef = await Test.createTestingModule({
-			providers: [
-				PrismaMarketRepository,
-				{
-					provide: PrismaService,
-					useValue: {
-						$transaction: (callback: (tx: typeof transaction) => unknown) => callback(transaction),
-					},
-				},
-			],
-		}).compile();
-		return { repository: moduleRef.get(PrismaMarketRepository), close: () => moduleRef.close() };
-	}
 
 	it('does not let a trainer put their last Pokémon up for sale', async () => {
 		const transaction = {
@@ -276,7 +276,11 @@ describe('trade market', () => {
 				createOffer(),
 				createOffer({ id: 'offer-2', requestedPokemonId: 4 }),
 			]),
-			findCollection: jest.fn().mockResolvedValue([{ id: 'ash-pikachu', pokemonId: 25, inParty: false }]),
+			// Ash already has a Staryu, the offered species, and can still accept.
+			findCollection: jest.fn().mockResolvedValue([
+				{ id: 'ash-pikachu', pokemonId: 25, inParty: false, onMarket: false },
+				{ id: 'ash-staryu', pokemonId: 120, inParty: false, onMarket: false },
+			]),
 		});
 
 		const { offers } = await useCase.execute('ash');
@@ -293,13 +297,52 @@ describe('trade market', () => {
 		await close();
 	});
 
-	it('does not count a party member as available to trade', async () => {
+	it('does not count a party member or a Pokémon on the market as available to trade', async () => {
 		const { useCase, close } = await createUseCase(ListTradeOffersUseCase, {
 			findOpenTradeOffers: jest.fn().mockResolvedValue([createOffer()]),
-			findCollection: jest.fn().mockResolvedValue([{ id: 'ash-pikachu', pokemonId: 25, inParty: true }]),
+			findCollection: jest.fn().mockResolvedValue([
+				{ id: 'ash-pikachu', pokemonId: 25, inParty: true, onMarket: false },
+				{ id: 'ash-pikachu-2', pokemonId: 25, inParty: false, onMarket: true },
+			]),
 		});
 
 		await expect(useCase.execute('ash')).resolves.toMatchObject({ offers: [{ canAccept: false }] });
+		await close();
+	});
+
+	it('gives away only a Pokémon of the requested species that is outside the party and the market', async () => {
+		const offered = { id: 'misty-staryu', userId: 'misty', pokemonId: 120, inParty: false };
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([{ id: 'offer-1', coins: 0 }]),
+			tradeOffer: {
+				findUniqueOrThrow: jest.fn().mockResolvedValue({
+					id: 'offer-1',
+					ownerId: 'misty',
+					offeredUserPokemonId: 'misty-staryu',
+					requestedPokemonId: 25,
+					status: 'OPEN',
+				}),
+			},
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue(offered),
+				findFirst: jest.fn().mockResolvedValue(null),
+			},
+		};
+		const { repository, close } = await createRepository(transaction);
+
+		await expect(repository.acceptTradeOffer('offer-1', 'ash', 'ash-pikachu-2'))
+			.rejects.toBeInstanceOf(TradePokemonUnavailableError);
+		expect(transaction.userPokemon.findFirst).toHaveBeenCalledWith({
+			where: {
+				userId: 'ash',
+				pokemonId: 25,
+				inParty: false,
+				saleListings: { none: { status: 'OPEN' } },
+				offeredInTrades: { none: { status: 'OPEN' } },
+				id: 'ash-pikachu-2',
+			},
+			orderBy: [{ level: 'desc' }, { createdAt: 'asc' }],
+		});
 		await close();
 	});
 

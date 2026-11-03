@@ -1,4 +1,7 @@
+import { BattleEvent, SideConditions, VolatileState } from '../../../battles/domain/battle-engine';
 import { BattleMove } from '../../../battles/domain/battle-rules';
+import { StatPoints, StatTable } from '../../../battles/domain/battle-stats';
+import { MajorStatus } from '../../../battles/domain/move-effects';
 
 export type OnlineBattleStatus = 'SELECTING' | 'ACTIVE' | 'FINISHED';
 
@@ -18,10 +21,14 @@ export interface OnlineBattlePokemon {
 	level: number;
 	maxHp: number;
 	currentHp: number;
-	stats: unknown;
+	// Battle attributes at its level and points (matches saved before them held the species' base stats).
+	stats: StatTable | unknown;
+	statPoints?: StatPoints;
 	types: unknown;
 	moves: BattleMove[];
 	movePp: Record<string, number>;
+	status?: MajorStatus | null;
+	sleepTurns?: number;
 	// Next stages the trainer owns, checked again when evolving.
 	evolutionOptions?: OnlineEvolutionOption[];
 }
@@ -31,6 +38,9 @@ export interface OnlineBattlePlayer {
 	activeUserPokemonId: string | null;
 	pendingMoveId: number | null;
 	lastEvolutionTurn?: number;
+	// Stat changes, confusion... of the active Pokémon (reset on switching) and the side's screens.
+	volatile?: VolatileState;
+	side?: SideConditions;
 	team: OnlineBattlePokemon[];
 }
 
@@ -42,10 +52,14 @@ export interface OnlineBattleAction {
 	targetCurrentHp: number;
 }
 
+// A battle engine event, with the side named by the trainer it happened to.
+export type OnlineBattleEvent = Omit<BattleEvent, 'side'> & { userId: string };
+
 export interface OnlineBattleTurnLog {
 	turn: number;
 	firstUserId: string;
 	actions: OnlineBattleAction[];
+	events?: OnlineBattleEvent[];
 }
 
 export interface OnlineBattleEvolution {

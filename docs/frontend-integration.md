@@ -43,6 +43,7 @@ do not need a body.
 | `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
 | `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
 | `PATCH` | `/users/me/party/{userPokemonId}/slot` | Bearer | Move a party member to another slot (swapping with whoever is there) |
+| `POST` | `/users/me/pokemon/{userPokemonId}/stat-points` | Bearer | Distribute attribute points earned by leveling up (final) |
 | `GET` | `/game/map/gyms` | Bearer | List the 8 gyms with unlock state and badges |
 | `POST` | `/game/map` | Bearer | Start a gym campaign (body `{ "gym": 1 }`) |
 | `GET` | `/game/map` | Bearer | Retrieve the user's saved map |
@@ -263,6 +264,11 @@ Collection item shape:
   "level": 1,
   "currentHp": 11,
   "campaignFormId": null,
+  "campaignStatus": null,
+  "campaignSleepTurns": null,
+  "battleStats": { "hp": 11, "attack": 6, "defense": 5, "special-attack": 6, "special-defense": 6, "speed": 6 },
+  "statPoints": { "hp": 0, "attack": 0, "defense": 0, "special-attack": 0, "special-defense": 0, "speed": 0 },
+  "availableStatPoints": 0,
   "pokemon": {
     "id": 25,
     "name": "pikachu",
@@ -283,6 +289,48 @@ Collection item shape:
   campaign, or `null`. It goes back to `null` when the campaign ends. During a
   campaign, `currentHp` refers to that form, so its maximum can be above the
   base species' maximum.
+- `battleStats` are the Pokémon's attributes in battle at its level, points
+  and current form; **`battleStats.hp` is its maximum HP**. Use it instead of
+  computing HP from `pokemon.stats`, which are the species' base values (the
+  same for every Pokémon of that species).
+- `statPoints` / `availableStatPoints`: see Attribute points.
+- `campaignStatus` is a status condition (`SLEEP`, `POISON`, `TOXIC`, `BURN`,
+  `PARALYSIS`, `FREEZE`) carried between campaign battles, or `null`. A `HEAL`
+  node and the end of the campaign cure it.
+
+### Attribute points
+
+Attributes grow with the level as in the games, but the growth comes as points
+the trainer distributes:
+
+- Each attribute starts at the games' level-1 value (`floor(2 × base / 100) + 5`;
+  HP `floor(2 × base / 100) + 11`) plus the points applied to it. HP also gains
+  1 per level on its own.
+- Each level earns about 2% of the species' base stat total in points
+  (`floor(2 × total × (level − 1) / 100)` in all). Charmander earns about 6 per
+  level, Dragonite about 12. All six attributes, HP included, can receive them.
+- Pokémon that never chose points (the current collection, captures at higher
+  levels, purchases) already have them spread as the games would. New levels
+  bring free points (`availableStatPoints`).
+- Applied points are **final**. During an active campaign battle the party
+  cannot distribute (`400`); between nodes it can.
+- In a campaign evolution the form uses its own level-1 values, the same
+  applied points and the extra points its larger stat total would have earned,
+  spread automatically.
+
+```http
+POST /api/users/me/pokemon/{userPokemonId}/stat-points
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{ "points": { "attack": 4, "speed": 2 } }
+```
+
+Keys are `hp`, `attack`, `defense`, `special-attack`, `special-defense` and
+`speed`, each a non-negative integer. The response `200` is the updated
+collection entry. HP points also raise the current HP (a fainted Pokémon stays
+fainted). Errors: `400` with no points, more points than available, or during a
+campaign battle; `404` for a Pokémon that is not yours.
 
 Pokémon cannot be added to the collection from the Pokédex. Capture is only
 available after winning a campaign battle, as described in the battle flow.
@@ -657,11 +705,13 @@ Content-Type: application/json
 { "moveId": 84 }
 ```
 
-The move must belong to the active Pokémon and have PP remaining. The server
-chooses the opponent's move and calculates turn order, accuracy, damage, HP,
-and outcome. Damage uses the move category's attack/defense stats, same-type
-attack bonus, and a small random variation; type effectiveness and critical
-hits are not implemented.
+The move must belong to the active Pokémon and have PP remaining (with no PP on
+any move, send Struggle, `moveId: 165`, which the state lists as the only
+option). When `player.lockedMoveId` is set (second turn of Fly, Dig, Solar
+Beam...; Petal Dance and Outrage rampages) or `player.mustRecharge` is `true`
+(after Hyper Beam), the server plays the forced action whatever move is sent.
+The server chooses the wild Pokémon's move and resolves the turn with the
+rules in Battle rules.
 
 On `VICTORY`, each participating Pokémon still standing receives an equal
 share of `floor(baseExperience × defeatedLevel × multiplier ÷ (7 × standingParticipants))`.
@@ -683,18 +733,137 @@ Turn response:
   "captureAvailable": false,
   "capturePokemonId": null,
   "turn": 1,
+  "firstSide": "PLAYER",
+  "events": [
+    { "type": "MOVE", "side": "PLAYER", "moveId": 84, "moveName": "thunder-shock" },
+    { "type": "DAMAGE", "side": "ENEMY", "amount": 12, "currentHp": 49, "source": "MOVE", "effectiveness": 2 },
+    { "type": "STATUS", "side": "ENEMY", "status": "PARALYSIS" },
+    { "type": "CANT_MOVE", "side": "ENEMY", "reason": "PARALYSIS" }
+  ],
   "player": {
     "userPokemonId": "<user-pokemon-uuid>",
     "currentHp": 50,
     "maxHp": 61,
-    "damage": 12
+    "damage": 0,
+    "status": null
   },
-  "enemy": { "id": 25, "currentHp": 49, "maxHp": 61, "damage": 12 },
+  "enemy": { "id": 25, "currentHp": 49, "maxHp": 61, "damage": 12, "status": "PARALYSIS" },
   "playerMove": { "id": 84, "name": "thunder-shock" },
-  "enemyMove": { "id": 33, "name": "tackle" },
+  "enemyMove": null,
   "nextTurn": 2
 }
 ```
+
+`events` tells the whole turn in order (see Battle events); `side` is `PLAYER`
+or `ENEMY`. `player.damage` / `enemy.damage` are the HP each one lost to
+attacks. `playerMove` / `enemyMove` are the moves actually used, `null` when
+that Pokémon could not move. The battle state (`battle/start`, `GET battle`)
+also has `matchup` (see Battle rules) and, for both sides, `stats` (battle
+attributes), `status`, `stages` (stat stages, e.g. `{ "attack": 2 }`) and
+`confused`; each player move has `effectiveness` against the wild Pokémon
+(`null` for moves that deal no damage), plus `player.lockedMoveId` and
+`player.mustRecharge`.
+
+A status condition outlasts the battle: a poisoned Pokémon is still poisoned in
+the next battle (its HP keeps dropping each turn) until a `HEAL` node or the end
+of the campaign. Stat stages, confusion, Leech Seed and binding end when the
+battle ends or the Pokémon is switched out.
+
+### Battle rules
+
+Campaign and online battles follow the games (modern type chart, with Fairy,
+Steel and Dark):
+
+- **Damage**: `floor(floor(floor(2 × level / 5 + 2) × power × attack / defense) / 50) + 2`,
+  using attack/defense or special attack/special defense by the move's class,
+  × 1.5 same-type bonus, × type effectiveness, × 0.5 if the attacker is burned
+  (physical moves), × 0.5 behind Reflect (physical) or Light Screen (special),
+  × a random 85–100%. No critical hits.
+- **Type effectiveness**: 0, ¼, ½, 1, 2 or 4 by the defender's types. A move
+  with effectiveness 0 does nothing (`NO_EFFECT`).
+- **Turn order**: priority first (Quick Attack), then speed with its stage
+  (paralysis halves it); ties are random.
+- **Stat stages** from −6 to +6 multiply attack, defense, special attack,
+  special defense and speed by `(2 + stage) / 2` (or `2 / (2 − stage)`), and
+  accuracy/evasion by `(3 + stage) / 3` (or `3 / (3 − stage)`).
+- **`matchup`**: `ADVANTAGE` when the best hit of your Pokémon's own types on
+  the opponent is stronger than the opponent's best on yours, `DISADVANTAGE`
+  when it is weaker, `NEUTRAL` otherwise.
+
+Status conditions:
+
+| Status | Effect | Immune types |
+|---|---|---|
+| `SLEEP` | Cannot move for 1–3 turns (Rest: exactly 2) | — |
+| `PARALYSIS` | 25% chance to lose the turn; speed halved | Electric (and Ground against Thunder Wave) |
+| `POISON` | Loses 1/8 of max HP each turn | Poison, Steel |
+| `TOXIC` | Loses n/16 each turn, n growing every turn (resets when the battle ends) | Poison, Steel |
+| `BURN` | Loses 1/16 each turn; physical damage halved | Fire |
+| `FREEZE` | Cannot move; 20% chance to thaw each turn, or when hit by a Fire move | Ice |
+
+Confusion lasts 2–5 turns, with a 33% chance each turn to hit itself (40
+power) instead of moving. Grass types are immune to powders (Stun Spore,
+Sleep Powder) and Leech Seed. A Pokémon holds one status at a time; fainting
+clears it.
+
+Move effects (the 34 moves without power now work too):
+
+- Sleep: Sing, Hypnosis, Sleep Powder, Lovely Kiss. Paralysis: Thunder Wave,
+  Stun Spore, Glare. Bad poison: Toxic. Confusion: Confuse Ray.
+- Stat changes: Swords Dance (+2 attack), Agility (+2 speed), Harden and
+  Withdraw (+1 defense), Barrier (+2 defense), Amnesia (+2 special defense),
+  Screech (−2 defense), String Shot (−2 speed).
+- Healing: Recover and Soft-Boiled (half of max HP), Rest (full HP and sleep).
+- Leech Seed (1/8 per turn to the user), Reflect and Light Screen (5 turns).
+- Fixed damage: Seismic Toss and Night Shade (the user's level), Dragon Rage
+  (40), Psywave (50–150% of the level). One-hit KO: Guillotine and Fissure
+  (fail against a higher level; accuracy 30 + level difference).
+- Metronome (random move), Transform (copies types, stats, stat stages and
+  moves with 5 PP), Splash and Teleport (nothing happens).
+- Side effects of attacks: burn (Ember, Flamethrower, Fire Punch, Fire Blast
+  10%), freeze (Ice Beam, Ice Punch, Blizzard 10%), paralysis (Thunder Shock,
+  Thunderbolt, Thunder Punch 10%; Thunder, Body Slam, Lick 30%), poison
+  (Poison Sting 30%, Twineedle 20%, Smog 40%, Sludge 30%), Tri Attack (20%
+  burn, freeze or paralysis), confusion (Confusion, Psybeam 10%; Dizzy Punch
+  20%), flinch (Bite, Headbutt, Stomp, Rock Slide, Low Kick, Sky Attack 30%;
+  Bone Club 10%), stat drops (Acid, Psychic −1 special defense; Bubble, Bubble
+  Beam −1 speed; Aurora Beam −1 attack, all 10%).
+- Multi-hit: Double Kick, Twineedle, Bonemerang (2); Fury Attack, Pin Missile
+  (2–5). Drain half the damage: Absorb, Mega Drain, Leech Life, Dream Eater
+  (only on a sleeping target). Recoil: Take Down and Submission (¼), Double-Edge
+  (⅓). Explosion knocks the user out.
+- Two-turn: Solar Beam, Skull Bash (+1 defense on the first turn), Sky Attack;
+  Fly and Dig also dodge attacks on the first turn. Hyper Beam needs a recharge
+  turn unless it knocked the target out. Petal Dance and Outrage repeat for 2–3
+  turns and then confuse the user. Bind, Wrap and Fire Spin trap for 4–5
+  turns, 1/8 of max HP each. High Jump Kick hurts the user (half its HP) when
+  it misses. Struggle: 50 power, typeless, the user loses ¼ of its max HP.
+
+### Battle events
+
+Each event has `type` and `side` (campaign: `PLAYER`/`ENEMY`; online: `userId`
+of the trainer it happened to):
+
+| `type` | Extra fields | Meaning |
+|---|---|---|
+| `MOVE` | `moveId`, `moveName` | The Pokémon used a move. |
+| `METRONOME` | `moveId`, `moveName` | Metronome called this move. |
+| `DAMAGE` | `amount`, `currentHp`, `source`, `effectiveness?`, `hits?` | HP lost. `source`: `MOVE`, `RECOIL`, `CONFUSION`, `POISON`, `BURN`, `LEECH_SEED`, `TRAP`, `CRASH`. |
+| `HEAL` | `amount`, `currentHp` | HP recovered (Recover, Rest, drain, Leech Seed). |
+| `MISS` | — | The move missed. |
+| `NO_EFFECT` | — | The target is immune (`side` is the target). |
+| `FAILED` | — | The move failed (already has a status, full HP, already active...). |
+| `CANT_MOVE` | `reason` | `SLEEP`, `FREEZE`, `PARALYSIS`, `FLINCH`, `RECHARGE` or `CONFUSION` (hit itself). |
+| `STATUS` | `status` | A status condition started. |
+| `STATUS_CURED` | `status` | Woke up or thawed. |
+| `CONFUSED` / `CONFUSION_ENDED` | — | Became (or is still) confused / snapped out of it. |
+| `STAT_CHANGE` | `stat`, `change`, `stage` | `change` 0 means it could not go further. |
+| `CHARGING` | `moveId`, `moveName` | First turn of a two-turn move. |
+| `LEECH_SEED`, `TRAPPED` | — | Seeded / trapped by a binding move. |
+| `SCREEN` | `screen` | `REFLECT` or `LIGHT_SCREEN` went up. |
+| `TRANSFORM` | `into` | Transformed into the target. |
+| `NOTHING_HAPPENED` | — | Splash, Teleport. |
+| `FAINT` | — | Fainted. |
 
 `outcome` can be `ACTIVE`, `PLAYER_FAINTED`, `VICTORY`, or `DEFEAT`. When all
 party Pokémon faint, the encounter ends in defeat. Victory clears the encounter
@@ -723,7 +892,11 @@ tracked inventory, and resolves only once:
 }
 ```
 
-`outcome` is `CAPTURED` or `FAILED` (then `pokemon` is `null`). A successful capture adds the Pokémon to the collection, not the party.
+`outcome` is `CAPTURED` or `FAILED` (then `pokemon` is `null`). A successful
+capture always adds a new Pokémon to the collection, not the party, even when
+the trainer already has that species: trainers may hold several Pokémon of the
+same species. `alreadyOwned` is `true` when the trainer already had one, so the
+frontend can say "another one" joined the collection.
 The player may decline by proceeding to a next map node; doing so clears the
 pending capture. A failed attempt marks the species as seen; a species not
 previously caught remains uncaught.
@@ -974,12 +1147,14 @@ plus `UNAUTHORIZED` and `VALIDATION_ERROR`.
 ### Online battles
 
 Once both players are in the room (`IN_PROGRESS`), they battle over the same
-`rooms` socket. Battles use the campaign rules: six moves per Pokémon, PP,
-speed-based turn order (random on ties), accuracy, the same damage formula with
-same-type bonus and small random variation, no type effectiveness or critical
-hits, and a fainted Pokémon is replaced by another party member that can still
-battle. The faster Pokémon attacks first; if it knocks out the opponent, the
-slower one does not act but its chosen move still spends PP.
+`rooms` socket. Battles use the campaign rules (see Battle rules): six moves per
+Pokémon, PP, priority and speed, type effectiveness, status conditions, stat
+stages and move effects, and a fainted Pokémon is replaced by another party
+member that can still battle. The faster Pokémon acts first; if it knocks out
+the opponent, the slower one does not act but its chosen move still spends PP.
+Each Pokémon enters with its battle attributes (level and attribute points).
+If both last Pokémon faint in the same turn, the one that fainted first loses
+(Explosion's user faints first).
 
 Differences from the campaign: each player's current party is copied when the
 battle starts and every Pokémon starts at full HP; online damage never changes
@@ -1082,8 +1257,18 @@ left, choosing before both Pokémon are in, or an evolution that is not
 allowed), `NOT_FOUND` (room you are not in,
 Pokémon not in your party), `CONFLICT`, or `INTERNAL_ERROR`, plus a `message`.
 
-There is no turn timer. A player whose active Pokémon has no PP left on any
-move cannot act and can only give up or leave.
+There is no turn timer. With no PP left on any move, the only move listed is
+Struggle (`moveId: 165`). When `you.active.lockedMoveId` is set or
+`you.active.mustRecharge` is `true`, any `battle:move` plays the forced action.
+
+Besides the fields above, the battle view has `you.matchup` (see Battle rules;
+`null` while a Pokémon is missing); `status` on every Pokémon in `you.team`,
+`you.active` and `opponent.active`; `stages` and `confused` on both active
+Pokémon; `you.active.stats` (battle attributes), `lockedMoveId`,
+`mustRecharge`; and `effectiveness` on each of your moves against the
+opponent's active Pokémon. `lastTurn.events` lists the turn's events (see
+Battle events) with `userId` naming the trainer each one happened to;
+`lastTurn.actions` keeps only the attacks that dealt damage, for animations.
 
 ## Market
 
@@ -1095,8 +1280,8 @@ All routes require the Bearer token.
 
 Shared rules:
 
-- A trainer never holds two Pokémon of the same species: buying or receiving a
-  species you already own is refused.
+- A trainer may hold several Pokémon of the same species; buying or receiving a
+  species you already own is allowed.
 - A Pokémon can be on the market once at a time (one open sale listing or one
   open trade offer), must be outside the party to be announced, and cannot
   join the party while announced (`400`; cancel the announcement first).
@@ -1148,16 +1333,16 @@ Rules:
   at least one Pokémon that is not an evolution and is not on the market (sale
   or trade), so the party can always be rebuilt; otherwise `400`. Evolutions
   can always be sold.
-- **Buying**: you need at least `price` coins, cannot buy your own listing, and
-  must not own the species. `canBuy` in `GET /market/sales` already checks the
-  coins and the species, so the frontend can disable the button.
+- **Buying**: you need at least `price` coins and cannot buy your own listing.
+  `canBuy` in `GET /market/sales` already checks the coins, so the frontend
+  can disable the button.
 - **Cancelling**: only the seller can cancel, and only while `OPEN`.
 
 Errors:
 
 - `400`: invalid body or price, a Pokémon in the party or already on the
-  market, the seller's last Pokémon, not enough coins, a species you already
-  own, or buying your own listing.
+  market, the seller's last Pokémon, not enough coins, or buying your own
+  listing.
 - `404`: unknown listing, or a Pokémon that is not yours (cancelling someone
   else's listing also returns `404`).
 - `409`: the listing is no longer available (already sold or cancelled, or the
@@ -1212,27 +1397,29 @@ Offer object:
 Rules:
 
 - **Announcing**: the Pokémon must be yours, outside the party, and not already
-  on the market. You cannot ask for a species you already own (this also rules
-  out asking for the same species you offer).
-- **Accepting**: you need the requested species outside your party and must not
-  own the offered species. `canAccept` in `GET /market/trades` already checks
-  this, so the frontend can disable the button. Without a body, the server
-  gives your Pokémon of the requested species that is not in the party (the
-  highest level one); send `userPokemonId` to choose it.
+  on the market. Any species can be requested, including one you already own.
+- **Accepting**: you need a Pokémon of the requested species outside your
+  party and not announced on the market (owning the offered species does not
+  matter). `canAccept` in `GET /market/trades` already checks this, so the
+  frontend can disable the button. Since you may have several of the requested
+  species, send `userPokemonId` (body `{ "userPokemonId": "<uuid>" }`) to choose
+  which one to give. Without it, the server gives the highest-level one that is
+  outside the party and the market. A chosen Pokémon in the party or on the
+  market returns `400`.
 - **Cancelling**: only the owner can cancel, and only while `OPEN`.
 
 Errors:
 
-- `400`: invalid body, a Pokémon in the party or already on the market, a
-  species you already own, accepting your own offer, not having the
-  requested species outside the party, or a trade that would give away your
+- `400`: invalid body, a Pokémon in the party or already on the market,
+  accepting your own offer, not having the requested species outside the
+  party and the market, or a trade that would give away your
   last base Pokémon (one that is not an evolution and is not on the market)
   for an evolution.
 - `404`: unknown offer or species, or a Pokémon that is not yours (cancelling
   someone else's offer also returns `404`).
 - `409`: the offer is no longer available (already accepted or cancelled, the
-  offered Pokémon left the market, its owner now has the requested species, or
-  the trade would leave its owner without a base Pokémon for the party).
+  offered Pokémon left the market, or the trade would leave its owner without
+  a base Pokémon for the party).
   Refresh the list.
 
 ## Errors and client handling
@@ -1258,5 +1445,5 @@ These features do not have routes yet and cannot be integrated by the frontend
 against the current backend:
 
 - effects for event and shop nodes;
-- trainer/trade/item/EV bonuses and type effectiveness;
+- trainer/trade/item/EV bonuses and critical hits;
 - turn timers for online battles.

@@ -2,8 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
+	availableStatPoints,
+	readBaseStats,
+	readStatPoints,
+	STAT_NAMES,
+	StatPoints,
+	trainerPokemonStats,
+} from '../../../battles/domain/battle-stats';
+import {
 	CampaignInProgressError,
 	EvolvedPokemonPartyError,
+	InsufficientStatPointsError,
+	PokemonInBattleError,
 	InvalidPartySlotError,
 	PartyFullError,
 	PokemonAlreadyInPartyError,
@@ -55,6 +65,28 @@ function mapPokemonWithEvolutions(
 		...species,
 		isEvolution: evolutionsTo.length > 0,
 		evolutions: evolutionsFrom.map(({ toPokemon }) => toPokemon),
+	};
+}
+
+const collectionInclude = {
+	pokemon: pokemonWithEvolutions,
+	campaignForm: { select: { stats: true } },
+} as const;
+
+// Adds the battle attributes (in the campaign form, when evolved) and the attribute points.
+function mapCollectionEntry({
+	pokemon,
+	campaignForm,
+	...entry
+}: Prisma.UserPokemonGetPayload<{ include: typeof collectionInclude }>) {
+	const base = readBaseStats(pokemon.stats);
+	const statPoints = readStatPoints(entry.statPoints, base, entry.level);
+	return {
+		...entry,
+		pokemon: mapPokemonWithEvolutions(pokemon),
+		battleStats: trainerPokemonStats(entry, pokemon.stats, campaignForm?.stats),
+		statPoints,
+		availableStatPoints: availableStatPoints(base, entry.level, statPoints),
 	};
 }
 
@@ -223,23 +255,59 @@ export class PrismaUsersRepository implements UsersRepository {
 	findPokemon(userId: string) {
 		return this.prisma.userPokemon.findMany({
 			where: { userId },
-			include: { pokemon: pokemonWithEvolutions },
+			include: collectionInclude,
 			orderBy: [{ inParty: 'desc' }, { partySlot: 'asc' }, { createdAt: 'asc' }],
-		}).then((entries) => entries.map(({ pokemon, ...entry }) => ({
-			...entry,
-			pokemon: mapPokemonWithEvolutions(pokemon),
-		})));
+		}).then((entries) => entries.map(mapCollectionEntry));
 	}
 
 	findParty(userId: string) {
 		return this.prisma.userPokemon.findMany({
 			where: { userId, inParty: true },
-			include: { pokemon: pokemonWithEvolutions },
+			include: collectionInclude,
 			orderBy: { partySlot: 'asc' },
-		}).then((entries) => entries.map(({ pokemon, ...entry }) => ({
-			...entry,
-			pokemon: mapPokemonWithEvolutions(pokemon),
-		})));
+		}).then((entries) => entries.map(mapCollectionEntry));
+	}
+
+	// Points go on top of what the Pokémon has; HP points also raise the current HP (a fainted
+	// Pokémon stays fainted).
+	addStatPoints(userId: string, userPokemonId: string, points: StatPoints): Promise<void> {
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			const pokemon = await transaction.userPokemon.findUnique({
+				where: { id: userPokemonId },
+				include: { pokemon: { select: { stats: true } } },
+			});
+			if (!pokemon || pokemon.userId !== userId) {
+				throw new PokemonNotOwnedError();
+			}
+			const progress = await transaction.userMapProgress.findUnique({
+				where: { userId },
+				select: { activeBattleData: true, expiresAt: true },
+			});
+			if (pokemon.inParty && progress && progress.expiresAt > new Date() && progress.activeBattleData !== null) {
+				throw new PokemonInBattleError();
+			}
+
+			const base = readBaseStats(pokemon.pokemon.stats);
+			const current = readStatPoints(pokemon.statPoints, base, pokemon.level);
+			const added = STAT_NAMES.reduce((total, name) => total + (points[name] ?? 0), 0);
+			if (added > availableStatPoints(base, pokemon.level, current)) {
+				throw new InsufficientStatPointsError();
+			}
+			const next: StatPoints = {};
+			for (const name of STAT_NAMES) {
+				next[name] = (current[name] ?? 0) + (points[name] ?? 0);
+			}
+			await transaction.userPokemon.update({
+				where: { id: pokemon.id },
+				data: {
+					statPoints: next,
+					...(pokemon.currentHp !== null && pokemon.currentHp > 0 && (points.hp ?? 0) > 0
+						? { currentHp: pokemon.currentHp + (points.hp ?? 0) }
+						: {}),
+				},
+			});
+		});
 	}
 
 	async findPokedex(userId: string) {

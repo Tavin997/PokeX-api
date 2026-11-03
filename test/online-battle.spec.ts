@@ -182,7 +182,10 @@ function createPokemonRepository(owned: Record<string, number[]> = {}) {
 				? [{ id: 26, name: 'raichu', frontSpriteUrl: null, backSpriteUrl: null, types: [], stats: [] }]
 				: [],
 		),
-		findBattleEncounterById: jest.fn(async (id: number) => (id === 26 ? evolved : null)),
+		findBattleEncounterById: jest.fn(async (id: number) =>
+			id === 26 ? evolved : id === 25 ? createPartyPokemon('base', 10, 1).pokemon : null,
+		),
+		findMoveCatalog: jest.fn(async () => []),
 	};
 }
 
@@ -472,6 +475,39 @@ describe('online battles', () => {
 		await expect(useCase.evolve('123456', 'ash', 26)).rejects.toThrow(
 			'O Pokémon só pode evoluir um estágio por turno',
 		);
+	});
+
+	it('applies status moves, reports the turn events and shows the type matchup', async () => {
+		const pikachu = createPartyPokemon('ash-1', 200, 1);
+		pikachu.pokemon.moves[0].move = {
+			id: 86,
+			name: 'thunder-wave',
+			power: null as unknown as number,
+			accuracy: 100,
+			pp: 20,
+			type: 'electric',
+			damageClass: 'status',
+		};
+		const staryu = createPartyPokemon('misty-1', 10, 1);
+		staryu.pokemon.types = ['water'];
+		const { useCase } = createUseCase({ ash: [pikachu], misty: [staryu] });
+		await useCase.selectPokemon('123456', 'ash', 'ash-1');
+		const ready = await useCase.selectPokemon('123456', 'misty', 'misty-1');
+		const ashView = toOnlineBattleView(ready, 'ash');
+		expect(ashView.you.matchup).toBe('ADVANTAGE');
+		expect(toOnlineBattleView(ready, 'misty').you.matchup).toBe('DISADVANTAGE');
+		expect(ashView.you.active?.moves.find(({ id }) => id === 86)?.effectiveness).toBeNull();
+		expect(ashView.you.active?.moves.find(({ id }) => id === 2)?.effectiveness).toBe(1);
+
+		await useCase.chooseMove('123456', 'ash', 86);
+		const turn = await useCase.chooseMove('123456', 'misty', 1);
+
+		const mistyView = toOnlineBattleView(turn, 'misty');
+		const paralyzed = mistyView.you.active?.status;
+		expect(paralyzed).toBe('PARALYSIS');
+		expect(toOnlineBattleView(turn, 'ash').opponent.active?.status).toBe('PARALYSIS');
+		expect(turn.battle.lastTurn?.events).toContainEqual({ type: 'STATUS', userId: 'misty', status: 'PARALYSIS' });
+		expect(turn.battle.lastTurn?.events?.[0]).toMatchObject({ type: 'MOVE', userId: 'ash', moveName: 'thunder-wave' });
 	});
 
 	it('does not reveal the opponent moves or bench', async () => {

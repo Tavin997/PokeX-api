@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { BattleMove } from '../../../battles/domain/battle-rules';
 import { EncounterCandidate } from '../../../rooms/domain/entities/encounter-rules';
 
 export const STARTER_POKEMON_IDS = [1, 4, 7] as const;
@@ -34,6 +35,9 @@ export abstract class PokemonRepository {
 	abstract findEncounterCandidates(): Promise<EncounterCandidate[]>;
 
 	abstract findBattleEncounterById(id: number): Promise<PokemonBattleEncounter | null>;
+
+	// Every move known by some species: what Metronome can call.
+	abstract findMoveCatalog(): Promise<BattleMove[]>;
 
 	// Next stages of the species that the trainer has in the collection right now.
 	abstract findOwnedEvolutions(userId: string, pokemonId: number): Promise<PokemonEvolutionPokemon[]>;

@@ -7,18 +7,37 @@ import {
 } from '@nestjs/common';
 import { OnlineMatchEndReason, Prisma, RoomStatus } from '@prisma/client';
 import {
+	activeMoves,
+	canChooseMove,
+	Combatant,
+	createCombatant,
+	lockedMoveId,
+	moveEffectiveness,
+	mustRecharge,
+	resolveBattleTurn,
+	SideKey,
+	STRUGGLE,
+} from '../../../battles/domain/battle-engine';
+import {
 	BATTLE_MOVE_COUNT,
 	BattleMove,
 	initialPp,
-	resolveTurn,
 	toBattleMoves,
 } from '../../../battles/domain/battle-rules';
+import {
+	calculateWildStats,
+	readBaseStats,
+	readStatPoints,
+	StatTable,
+	trainerPokemonStats,
+} from '../../../battles/domain/battle-stats';
+import { MajorStatus, StageStat } from '../../../battles/domain/move-effects';
+import { Matchup, readTypes, typeMatchup } from '../../../battles/domain/type-chart';
 import {
 	PokemonBattleEncounter,
 	PokemonEvolutionPokemon,
 	PokemonRepository,
 } from '../../../pokemon/domain/repositories/pokemon.repository';
-import { calculateMaxHp } from '../../../users/domain/entities/pokemon-health';
 import {
 	canEvolve,
 	findActivePokemon,
@@ -72,6 +91,12 @@ interface BattlePokemonView {
 	level: number;
 	currentHp: number;
 	maxHp: number;
+	status: MajorStatus | null;
+}
+
+interface CombatStateView {
+	stages: Partial<Record<StageStat, number>>;
+	confused: boolean;
 }
 
 export interface OnlineBattleView {
@@ -85,10 +110,16 @@ export interface OnlineBattleView {
 		needsPokemonSelection: boolean;
 		moveSubmitted: boolean;
 		canEvolve: boolean;
-		active: (BattlePokemonView & {
+		// Your active Pokémon's types against the opponent's active one (null while one is missing).
+		matchup: Matchup | null;
+		active: (BattlePokemonView & CombatStateView & {
 			types: unknown;
-			stats: unknown;
-			moves: Array<BattleMove & { ppRemaining: number }>;
+			stats: StatTable;
+			// Forced next move (two-turn moves, rampages) or a recharge turn: any move id is accepted.
+			lockedMoveId: number | null;
+			mustRecharge: boolean;
+			// `effectiveness` against the opponent's active Pokémon (null for moves without damage).
+			moves: Array<BattleMove & { ppRemaining: number; effectiveness: number | null }>;
 			evolutionOptions: OnlineEvolutionOption[];
 		}) | null;
 		team: BattlePokemonView[];
@@ -97,7 +128,7 @@ export interface OnlineBattleView {
 		userId: string;
 		needsPokemonSelection: boolean;
 		moveSubmitted: boolean;
-		active: (BattlePokemonView & { types: unknown }) | null;
+		active: (BattlePokemonView & CombatStateView & { types: unknown }) | null;
 		pokemonAbleToBattle: number;
 		teamSize: number;
 	};
@@ -135,10 +166,13 @@ export class OnlineBattleUseCase {
 			}
 			player.activeUserPokemonId = userPokemonId;
 			player.pendingMoveId = null;
+			// Stat changes, confusion and Leech Seed stay with the Pokémon that left; screens stay with the side.
+			player.volatile = {};
 		});
 	}
 
-	chooseMove(code: string, userId: string, moveId: number): Promise<OnlineBattleUpdate> {
+	async chooseMove(code: string, userId: string, moveId: number): Promise<OnlineBattleUpdate> {
+		const moveCatalog = await this.pokemonRepository.findMoveCatalog();
 		return this.mutate(code, userId, (battle) => {
 			if (battle.players.some(needsPokemonSelection)) {
 				throw new BadRequestException('Aguarde os dois jogadores escolherem seus Pokémon');
@@ -147,17 +181,16 @@ export class OnlineBattleUseCase {
 			if (player.pendingMoveId !== null) {
 				throw new BadRequestException('Você já escolheu o movimento deste turno');
 			}
-			const active = this.requireActive(player);
-			if (!active.moves.some((move) => move.id === moveId)) {
-				throw new BadRequestException('Esse movimento não pertence ao Pokémon ativo');
-			}
-			if ((active.movePp[String(moveId)] ?? 0) <= 0) {
-				throw new BadRequestException('Esse movimento não possui PP restante');
+			const combatant = toCombatant(player, this.requireActive(player));
+			if (!canChooseMove(combatant, moveId)) {
+				throw new BadRequestException(activeMoves(combatant).some(({ id }) => id === moveId)
+					? 'Esse movimento não possui PP restante'
+					: 'Esse movimento não pertence ao Pokémon ativo');
 			}
 			player.pendingMoveId = moveId;
 
 			if (battle.players.every((member) => member.pendingMoveId !== null)) {
-				this.resolvePendingTurn(battle);
+				this.resolvePendingTurn(battle, moveCatalog);
 			}
 		});
 	}
@@ -171,6 +204,7 @@ export class OnlineBattleUseCase {
 		}
 		const current = this.requireActive(this.getPlayer(this.parseBattle(room.battleData), userId));
 		const fromPokemonId = current.pokemonId;
+		const baseSpecies = await this.pokemonRepository.findBattleEncounterById(current.basePokemonId ?? fromPokemonId);
 		const owned = await this.pokemonRepository.findOwnedEvolutions(userId, fromPokemonId);
 		if (!owned.some(({ id }) => id === targetPokemonId)) {
 			throw new BadRequestException(
@@ -178,7 +212,7 @@ export class OnlineBattleUseCase {
 			);
 		}
 		const species = await this.pokemonRepository.findBattleEncounterById(targetPokemonId);
-		if (!species) {
+		if (!species || !baseSpecies) {
 			throw new InternalServerErrorException('Os dados da evolução não foram encontrados');
 		}
 		this.requireSixMoves(species);
@@ -201,14 +235,19 @@ export class OnlineBattleUseCase {
 			}
 
 			const moves = toBattleMoves(species);
-			const maxHp = calculateMaxHp(species.stats, active.level);
+			const stats = trainerPokemonStats(
+				{ level: active.level, statPoints: active.statPoints ?? null },
+				baseSpecies.stats,
+				species.stats,
+			);
+			const maxHp = stats.hp;
 			Object.assign(active, {
 				basePokemonId: active.basePokemonId ?? active.pokemonId,
 				pokemonId: species.id,
 				name: species.name,
 				frontSpriteUrl: species.frontSpriteUrl,
 				backSpriteUrl: species.backSpriteUrl,
-				stats: species.stats,
+				stats,
 				types: species.types,
 				moves,
 				movePp: initialPp(moves),
@@ -274,53 +313,44 @@ export class OnlineBattleUseCase {
 		throw new ConflictException('A batalha foi atualizada em outra requisição');
 	}
 
-	private resolvePendingTurn(battle: OnlineBattle): void {
+	private resolvePendingTurn(battle: OnlineBattle, moveCatalog: BattleMove[]): void {
 		const [playerA, playerB] = battle.players;
 		const activeA = this.requireActive(playerA);
 		const activeB = this.requireActive(playerB);
-		const moveA = this.requireMove(activeA, playerA.pendingMoveId);
-		const moveB = this.requireMove(activeB, playerB.pendingMoveId);
-
-		const resolution = resolveTurn(
-			{ combatant: activeA, currentHp: activeA.currentHp, move: moveA },
-			{ combatant: activeB, currentHp: activeB.currentHp, move: moveB },
+		const result = resolveBattleTurn(
+			{ combatant: toCombatant(playerA, activeA), moveId: playerA.pendingMoveId },
+			{ combatant: toCombatant(playerB, activeB), moveId: playerB.pendingMoveId },
+			{ moveCatalog },
 		);
-		activeA.currentHp = resolution.sideA.currentHp;
-		activeB.currentHp = resolution.sideB.currentHp;
-		activeA.movePp[String(moveA.id)] -= 1;
-		activeB.movePp[String(moveB.id)] -= 1;
+		applyCombatant(playerA, activeA, result.A);
+		applyCombatant(playerB, activeB, result.B);
 
-		const actionA = {
-			userId: playerA.userId,
-			userPokemonId: activeA.userPokemonId,
-			move: { id: moveA.id, name: moveA.name },
-			damage: resolution.sideA.damageDealt,
-			targetCurrentHp: activeB.currentHp,
-		};
-		const actionB = {
-			userId: playerB.userId,
-			userPokemonId: activeB.userPokemonId,
-			move: { id: moveB.id, name: moveB.name },
-			damage: resolution.sideB.damageDealt,
-			targetCurrentHp: activeA.currentHp,
-		};
-		// A Pokémon knocked out by the first attack never acts, but its PP is spent as in the campaign.
-		const [first, second] = resolution.firstSide === 'A'
-			? [actionA, actionB]
-			: [actionB, actionA];
-		const secondActorHp = resolution.firstSide === 'A' ? activeB.currentHp : activeA.currentHp;
+		const players: Record<SideKey, OnlineBattlePlayer> = { A: playerA, B: playerB };
+		const actives: Record<SideKey, OnlineBattlePokemon> = { A: activeA, B: activeB };
 		battle.lastTurn = {
 			turn: battle.turn,
-			firstUserId: first.userId,
-			actions: secondActorHp > 0 ? [first, second] : [first],
+			firstUserId: players[result.firstSide].userId,
+			actions: result.actions.map((action) => ({
+				userId: players[action.side].userId,
+				userPokemonId: actives[action.side].userPokemonId,
+				move: { id: action.moveId, name: action.moveName },
+				damage: action.damage,
+				targetCurrentHp: actives[action.side === 'A' ? 'B' : 'A'].currentHp,
+			})),
+			events: result.events.map(({ side, ...event }) => ({ ...event, userId: players[side].userId })),
 		};
 		battle.turn += 1;
 		playerA.pendingMoveId = null;
 		playerB.pendingMoveId = null;
 
-		if (!hasPokemonAbleToBattle(playerA)) {
+		const outA = !hasPokemonAbleToBattle(playerA);
+		const outB = !hasPokemonAbleToBattle(playerB);
+		if (outA && outB) {
+			// Both ran out in the same turn: whoever fainted first loses (Explosion's user faints first).
+			battle.winnerUserId = result.faintOrder[0] === 'A' ? playerB.userId : playerA.userId;
+		} else if (outA) {
 			battle.winnerUserId = playerB.userId;
-		} else if (!hasPokemonAbleToBattle(playerB)) {
+		} else if (outB) {
 			battle.winnerUserId = playerA.userId;
 		}
 	}
@@ -425,7 +455,9 @@ export class OnlineBattleUseCase {
 	): OnlineBattlePokemon {
 		this.requireSixMoves(member.pokemon);
 		const moves = toBattleMoves(member.pokemon);
-		const maxHp = calculateMaxHp(member.pokemon.stats, member.level);
+		// The trainer's attribute points count; the copy keeps them for a later evolution.
+		const stats = trainerPokemonStats(member, member.pokemon.stats);
+		const maxHp = stats.hp;
 		return {
 			userPokemonId: member.id,
 			pokemonId: member.pokemonId,
@@ -436,10 +468,13 @@ export class OnlineBattleUseCase {
 			level: member.level,
 			maxHp,
 			currentHp: maxHp,
-			stats: member.pokemon.stats,
+			stats,
+			statPoints: readStatPoints(member.statPoints, readBaseStats(member.pokemon.stats), member.level),
 			types: member.pokemon.types,
 			moves,
 			movePp: initialPp(moves),
+			status: null,
+			sleepTurns: 0,
 			evolutionOptions: this.toEvolutionOptions(evolutions),
 		};
 	}
@@ -468,6 +503,14 @@ export class OnlineBattleUseCase {
 		if (!isOnlineBattle(value)) {
 			throw new InternalServerErrorException('O estado salvo da batalha online é inválido');
 		}
+		// Matches saved before attribute points held the species' base stats: use the games' formula.
+		for (const player of value.players) {
+			for (const pokemon of player.team) {
+				if (Array.isArray(pokemon.stats)) {
+					pokemon.stats = calculateWildStats(readBaseStats(pokemon.stats), pokemon.level);
+				}
+			}
+		}
 		return value;
 	}
 
@@ -485,14 +528,6 @@ export class OnlineBattleUseCase {
 			throw new BadRequestException('Escolha um Pokémon antes de lutar');
 		}
 		return active;
-	}
-
-	private requireMove(pokemon: OnlineBattlePokemon, moveId: number | null): BattleMove {
-		const move = pokemon.moves.find(({ id }) => id === moveId);
-		if (!move) {
-			throw new InternalServerErrorException('O movimento escolhido não pertence ao Pokémon ativo');
-		}
-		return move;
 	}
 
 	private toUpdate(room: RoomWithMembers, battle: OnlineBattle): OnlineBattleUpdate {
@@ -513,6 +548,16 @@ export function toOnlineBattleView(update: OnlineBattleUpdate, userId: string): 
 	}
 	const yourActive = findActivePokemon(you);
 	const opponentActive = findActivePokemon(opponent);
+	const yourCombatant = yourActive ? toCombatant(you, yourActive) : null;
+	const opponentCombatant = opponentActive ? toCombatant(opponent, opponentActive) : null;
+	const opponentTypes = opponentCombatant ? combatantTypes(opponentCombatant) : [];
+	const yourMoves = yourCombatant
+		? activeMoves(yourCombatant).map((move) => ({
+			...move,
+			ppRemaining: (yourCombatant.volatile.transform?.pp ?? yourCombatant.pp)[String(move.id)] ?? 0,
+			effectiveness: opponentCombatant ? moveEffectiveness(move, opponentTypes) : null,
+		}))
+		: [];
 
 	return {
 		roomCode: update.roomCode,
@@ -525,15 +570,21 @@ export function toOnlineBattleView(update: OnlineBattleUpdate, userId: string): 
 			needsPokemonSelection: needsPokemonSelection(you),
 			moveSubmitted: you.pendingMoveId !== null,
 			canEvolve: canEvolve(battle, you),
-			active: yourActive
+			matchup: yourCombatant && opponentCombatant
+				? typeMatchup(combatantTypes(yourCombatant), opponentTypes)
+				: null,
+			active: yourActive && yourCombatant
 				? {
 					...toPokemonView(yourActive),
-					types: yourActive.types,
-					stats: yourActive.stats,
-					moves: yourActive.moves.map((move) => ({
-						...move,
-						ppRemaining: yourActive.movePp[String(move.id)] ?? 0,
-					})),
+					...toCombatStateView(yourCombatant),
+					types: yourCombatant.volatile.transform?.types ?? yourActive.types,
+					stats: yourCombatant.stats,
+					lockedMoveId: lockedMoveId(yourCombatant),
+					mustRecharge: mustRecharge(yourCombatant),
+					// With no PP left anywhere, Struggle is the only option.
+					moves: yourMoves.length > 0 && yourMoves.every(({ ppRemaining }) => ppRemaining <= 0)
+						? [...yourMoves, { ...STRUGGLE, ppRemaining: 1, effectiveness: 1 }]
+						: yourMoves,
 					evolutionOptions: yourActive.evolutionOptions ?? [],
 				}
 				: null,
@@ -543,8 +594,8 @@ export function toOnlineBattleView(update: OnlineBattleUpdate, userId: string): 
 			userId: opponent.userId,
 			needsPokemonSelection: needsPokemonSelection(opponent),
 			moveSubmitted: opponent.pendingMoveId !== null,
-			active: opponentActive
-				? { ...toPokemonView(opponentActive), types: opponentActive.types }
+			active: opponentActive && opponentCombatant
+				? { ...toPokemonView(opponentActive), ...toCombatStateView(opponentCombatant), types: opponentTypes }
 				: null,
 			pokemonAbleToBattle: opponent.team.filter(({ currentHp }) => currentHp > 0).length,
 			teamSize: opponent.team.length,
@@ -565,5 +616,44 @@ function toPokemonView(pokemon: OnlineBattlePokemon): BattlePokemonView {
 		level: pokemon.level,
 		currentHp: pokemon.currentHp,
 		maxHp: pokemon.maxHp,
+		status: pokemon.status ?? null,
 	};
+}
+
+function toCombatStateView(combatant: Combatant): CombatStateView {
+	return {
+		stages: combatant.volatile.stages ?? {},
+		confused: (combatant.volatile.confusionTurns ?? 0) > 0,
+	};
+}
+
+function combatantTypes(combatant: Combatant): string[] {
+	return combatant.volatile.transform?.types ?? combatant.types;
+}
+
+function toCombatant(player: OnlineBattlePlayer, pokemon: OnlineBattlePokemon): Combatant {
+	return createCombatant({
+		name: pokemon.name,
+		level: pokemon.level,
+		types: readTypes(pokemon.types),
+		stats: pokemon.stats as StatTable,
+		currentHp: pokemon.currentHp,
+		moves: pokemon.moves,
+		pp: { ...pokemon.movePp },
+		status: pokemon.status ?? null,
+		sleepTurns: pokemon.sleepTurns ?? 0,
+		volatile: player.volatile ?? {},
+		side: player.side ?? {},
+	});
+}
+
+// A fainted Pokémon loses its status, and its stat changes leave with it.
+function applyCombatant(player: OnlineBattlePlayer, pokemon: OnlineBattlePokemon, combatant: Combatant): void {
+	const fainted = combatant.currentHp <= 0;
+	pokemon.currentHp = combatant.currentHp;
+	pokemon.movePp = combatant.pp;
+	pokemon.status = fainted ? null : combatant.status;
+	pokemon.sleepTurns = fainted ? 0 : combatant.sleepTurns;
+	player.volatile = fainted ? {} : combatant.volatile;
+	player.side = combatant.side;
 }

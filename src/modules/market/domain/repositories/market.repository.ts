@@ -34,6 +34,8 @@ export interface CollectionEntry {
 	id: string;
 	pokemonId: number;
 	inParty: boolean;
+	// Announced in an open sale or trade.
+	onMarket: boolean;
 }
 
 export interface TradeCompletion {

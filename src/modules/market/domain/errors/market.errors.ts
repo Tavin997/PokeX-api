@@ -2,8 +2,6 @@ export class MarketUserNotFoundError extends Error {}
 
 export class InsufficientCoinsError extends Error {}
 
-export class SpeciesAlreadyOwnedError extends Error {}
-
 export class MarketPokemonNotOwnedError extends Error {}
 
 export class MarketPokemonInPartyError extends Error {}

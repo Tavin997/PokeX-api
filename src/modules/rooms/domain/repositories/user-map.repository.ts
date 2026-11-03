@@ -1,4 +1,13 @@
-import { CampaignHistory, CampaignResult, Pokemon, Prisma, UserMapProgress, UserPokemon } from '@prisma/client';
+import {
+	CampaignHistory,
+	CampaignResult,
+	Pokemon,
+	PokemonCondition,
+	Prisma,
+	UserMapProgress,
+	UserPokemon,
+} from '@prisma/client';
+import { StatTable } from '../../../battles/domain/battle-stats';
 import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
 
 export type CampaignFinishResult =
@@ -11,11 +20,13 @@ export type BattleExperienceAward = {
 	experience: number;
 };
 // `pokemon` is the form used in the campaign (the evolution, when the Pokémon evolved).
-export type CampaignPartyPokemon = UserPokemonWithPokemon & { basePokemon: Pokemon };
+// `battleStats` are its attributes in that form (`hp` is the maximum HP).
+export type CampaignPartyPokemon = UserPokemonWithPokemon & { basePokemon: Pokemon; battleStats: StatTable };
 export type CampaignEvolutionResult = 'EVOLVED' | 'NOT_OWNED' | 'CONFLICT';
 export type BattleCaptureResolution =
 	| { status: 'NOT_AVAILABLE' }
 	| { status: 'FAILED' }
+	// `alreadyOwned`: the trainer already had this species; the capture still adds a new Pokémon.
 	| { status: 'CAPTURED'; pokemon: UserPokemon; alreadyOwned: boolean };
 
 export abstract class UserMapRepository {
@@ -77,6 +88,8 @@ export abstract class UserMapRepository {
 		experienceAwards?: BattleExperienceAward[],
 		pendingCapture?: { pokemonId: number; level: number } | null,
 		coinsAwarded?: number,
+		// Sleep, poison... of the Pokémon that fought, kept until a HEAL node or the end of the campaign.
+		playerCondition?: { status: PokemonCondition | null; sleepTurns: number | null },
 	): Promise<boolean>;
 
 	// Evolves the active Pokémon until the campaign ends, restoring its HP to the new maximum.

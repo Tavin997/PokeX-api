@@ -11,10 +11,9 @@ export class ListSaleListingsUseCase {
 		coins: number;
 		listings: Array<SaleListingView & { canBuy: boolean }>;
 	}> {
-		const [coins, listings, collection] = await Promise.all([
+		const [coins, listings] = await Promise.all([
 			this.marketRepository.findCoins(userId),
 			this.marketRepository.findOpenSaleListings(userId, MARKET_LIST_LIMIT),
-			this.marketRepository.findCollection(userId),
 		]);
 		if (coins === null) {
 			throw new NotFoundException('Usuário não encontrado');
@@ -23,7 +22,7 @@ export class ListSaleListingsUseCase {
 			coins,
 			listings: listings.map((listing) => ({
 				...toSaleListingView(listing),
-				canBuy: canBuySaleListing(listing, coins, collection),
+				canBuy: canBuySaleListing(listing, coins),
 			})),
 		};
 	}

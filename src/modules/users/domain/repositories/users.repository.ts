@@ -1,4 +1,5 @@
 import { OnlineMatchEndReason, Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
+import { StatPoints, StatTable } from '../../../battles/domain/battle-stats';
 
 type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
 	include: {
@@ -31,8 +32,12 @@ type PokemonWithEvolutions = Omit<PokemonWithEvolutionRelations, 'evolutionsFrom
 export type UserPokemonWithPokemon = Prisma.UserPokemonGetPayload<{
 	include: { pokemon: true };
 }>;
-export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon'> & {
+export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon' | 'statPoints'> & {
 	pokemon: PokemonWithEvolutions;
+	// Battle attributes at the current level and form (HP is the maximum HP).
+	battleStats: StatTable;
+	statPoints: StatPoints;
+	availableStatPoints: number;
 };
 export type PokemonHealth = UserPokemonWithPokemon;
 
@@ -95,4 +100,6 @@ export abstract class UsersRepository {
 	abstract addPokemonToParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract removePokemonFromParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract movePartyPokemon(userId: string, userPokemonId: string, slot: number): Promise<void>;
+	// Adds points the Pokémon earned by leveling up; applied points are final.
+	abstract addStatPoints(userId: string, userPokemonId: string, points: StatPoints): Promise<void>;
 }

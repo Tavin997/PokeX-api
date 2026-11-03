@@ -15,7 +15,6 @@ import {
 	PokemonAlreadyListedError,
 	PokemonAlreadyOfferedError,
 	SaleListingNotFoundError,
-	SpeciesAlreadyOwnedError,
 	TradeOfferNotFoundError,
 	TradePokemonUnavailableError,
 } from '../domain/errors/market.errors';
@@ -101,24 +100,15 @@ export function toSaleListingView(listing: SaleListingWithDetails): SaleListingV
 	};
 }
 
-// The trainer can accept when they hold the requested species outside the party
-// and do not already own the offered species.
+// The trainer can accept when they hold the requested species outside the party and the market.
 export function canAcceptTradeOffer(offer: TradeOfferWithDetails, collection: CollectionEntry[]): boolean {
-	return (
-		collection.some(({ pokemonId, inParty }) => pokemonId === offer.requestedPokemonId && !inParty) &&
-		!collection.some(({ pokemonId }) => pokemonId === offer.offeredPokemon.pokemonId)
+	return collection.some(({ pokemonId, inParty, onMarket }) =>
+		pokemonId === offer.requestedPokemonId && !inParty && !onMarket,
 	);
 }
 
-export function canBuySaleListing(
-	listing: SaleListingWithDetails,
-	coins: number,
-	collection: CollectionEntry[],
-): boolean {
-	return (
-		coins >= listing.price &&
-		!collection.some(({ pokemonId }) => pokemonId === listing.pokemon.pokemonId)
-	);
+export function canBuySaleListing(listing: SaleListingWithDetails, coins: number): boolean {
+	return coins >= listing.price;
 }
 
 export function toMarketHttpException(error: unknown): unknown {
@@ -130,9 +120,6 @@ export function toMarketHttpException(error: unknown): unknown {
 	}
 	if (error instanceof InsufficientCoinsError) {
 		return new BadRequestException('Moedas insuficientes para esta compra');
-	}
-	if (error instanceof SpeciesAlreadyOwnedError) {
-		return new BadRequestException('Você já possui um Pokémon dessa espécie');
 	}
 	if (error instanceof MarketPokemonNotOwnedError) {
 		return new NotFoundException('Pokémon capturado pelo usuário não encontrado');

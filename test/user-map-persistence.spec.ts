@@ -41,7 +41,8 @@ describe('persisted map node effects', () => {
 		).resolves.toBe(true);
 		expect(transaction.userPokemon.update).toHaveBeenCalledWith({
 			where: { id: 'party-pokemon-1' },
-			data: { currentHp: 11 },
+			// A HEAL node also cures sleep, poison and the other conditions.
+			data: { currentHp: 11, campaignStatus: null, campaignSleepTurns: null },
 		});
 		await moduleRef.close();
 	});
@@ -224,6 +225,51 @@ describe('pending battle capture persistence', () => {
 				level: 3,
 				currentHp: 16,
 			},
+		});
+		await moduleRef.close();
+	});
+
+	it('adds another Pokémon when the trainer already has the captured species', async () => {
+		const createdPokemon = { id: 'second-pikachu', userId: 'user-1', pokemonId: 25, level: 3 };
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue({
+					pendingCapturePokemonId: 25,
+					pendingCaptureLevel: 3,
+					activeBattleData: null,
+					activeEncounterPokemonId: null,
+					expiresAt: new Date(Date.now() + 60_000),
+				}),
+				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+				update: jest.fn().mockResolvedValue({}),
+			},
+			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
+			userPokemon: {
+				findFirst: jest.fn().mockResolvedValue({ id: 'first-pikachu' }),
+				create: jest.fn().mockResolvedValue(createdPokemon),
+			},
+			pokemon: {
+				findUniqueOrThrow: jest.fn().mockResolvedValue({ stats: [{ name: 'hp', baseStat: 50 }] }),
+			},
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: { $transaction: (callback: (tx: typeof transaction) => unknown) => callback(transaction) },
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true, 25),
+		).resolves.toEqual({ status: 'CAPTURED', pokemon: createdPokemon, alreadyOwned: true });
+		expect(transaction.userPokemon.create).toHaveBeenCalled();
+		expect(transaction.userMapProgress.update).toHaveBeenCalledWith({
+			where: { userId: 'user-1' },
+			data: { capturedPokemonIds: { push: 'second-pikachu' } },
 		});
 		await moduleRef.close();
 	});

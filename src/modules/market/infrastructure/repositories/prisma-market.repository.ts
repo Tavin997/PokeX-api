@@ -12,7 +12,6 @@ import {
 	PokemonAlreadyListedError,
 	PokemonAlreadyOfferedError,
 	SaleListingNotFoundError,
-	SpeciesAlreadyOwnedError,
 	TradeOfferNotFoundError,
 	TradePokemonUnavailableError,
 } from '../../domain/errors/market.errors';
@@ -47,11 +46,21 @@ export class PrismaMarketRepository implements MarketRepository {
 		});
 	}
 
-	findCollection(userId: string): Promise<CollectionEntry[]> {
-		return this.prisma.userPokemon.findMany({
+	async findCollection(userId: string): Promise<CollectionEntry[]> {
+		const collection = await this.prisma.userPokemon.findMany({
 			where: { userId },
-			select: { id: true, pokemonId: true, inParty: true },
+			select: {
+				id: true,
+				pokemonId: true,
+				inParty: true,
+				saleListings: { where: { status: SaleListingStatus.OPEN }, select: { id: true } },
+				offeredInTrades: { where: { status: TradeOfferStatus.OPEN }, select: { id: true } },
+			},
 		});
+		return collection.map(({ saleListings, offeredInTrades, ...entry }) => ({
+			...entry,
+			onMarket: saleListings.length > 0 || offeredInTrades.length > 0,
+		}));
 	}
 
 	findOpenSaleListings(excludingUserId: string, limit: number): Promise<SaleListingWithDetails[]> {
@@ -113,9 +122,6 @@ export class PrismaMarketRepository implements MarketRepository {
 			const pokemon = await transaction.userPokemon.findUnique({ where: { id: listing.userPokemonId } });
 			if (!pokemon || pokemon.userId !== listing.sellerId || pokemon.inParty) {
 				throw new MarketEntryUnavailableError('O Pokémon anunciado não está mais disponível');
-			}
-			if (await this.ownsSpecies(transaction, buyerId, pokemon.pokemonId)) {
-				throw new SpeciesAlreadyOwnedError();
 			}
 			if ((lockedUsers.get(buyerId) ?? 0) < listing.price) {
 				throw new InsufficientCoinsError();
@@ -188,9 +194,6 @@ export class PrismaMarketRepository implements MarketRepository {
 		return this.prisma.$transaction(async (transaction) => {
 			await this.lockUser(transaction, userId);
 			const offered = await this.requireTradablePokemon(transaction, userId, userPokemonId);
-			if (await this.ownsSpecies(transaction, userId, requestedPokemonId)) {
-				throw new SpeciesAlreadyOwnedError();
-			}
 			if (await this.losesLastBasePokemon(transaction, userId, offered.id, offered.pokemonId, requestedPokemonId)) {
 				throw new LastBasePokemonError();
 			}
@@ -229,18 +232,16 @@ export class PrismaMarketRepository implements MarketRepository {
 			if (!offeredPokemon || offeredPokemon.userId !== offer.ownerId || offeredPokemon.inParty) {
 				throw new MarketEntryUnavailableError('O Pokémon anunciado não está mais disponível');
 			}
-			if (await this.ownsSpecies(transaction, offer.ownerId, offer.requestedPokemonId)) {
-				throw new MarketEntryUnavailableError('O dono do anúncio já possui a espécie pedida');
-			}
-			if (await this.ownsSpecies(transaction, userId, offeredPokemon.pokemonId)) {
-				throw new SpeciesAlreadyOwnedError();
-			}
 
+			// With duplicates the accepter picks which one to give (`userPokemonId`); a Pokémon
+			// announced elsewhere on the market is never given away by accident.
 			const givenPokemon = await transaction.userPokemon.findFirst({
 				where: {
 					userId,
 					pokemonId: offer.requestedPokemonId,
 					inParty: false,
+					saleListings: { none: { status: SaleListingStatus.OPEN } },
+					offeredInTrades: { none: { status: TradeOfferStatus.OPEN } },
 					...(userPokemonId === null ? {} : { id: userPokemonId }),
 				},
 				orderBy: [{ level: 'desc' }, { createdAt: 'asc' }],
@@ -386,18 +387,6 @@ export class PrismaMarketRepository implements MarketRepository {
 			coins.set(id, await this.lockUser(transaction, id));
 		}
 		return coins;
-	}
-
-	private async ownsSpecies(
-		transaction: Prisma.TransactionClient,
-		userId: string,
-		pokemonId: number,
-	): Promise<boolean> {
-		const owned = await transaction.userPokemon.findFirst({
-			where: { userId, pokemonId },
-			select: { id: true },
-		});
-		return owned !== null;
 	}
 
 	// The party only takes base Pokémon (not evolutions), so one must stay outside the market.

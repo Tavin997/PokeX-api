@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { PokemonRepository } from '../src/modules/pokemon/domain/repositories/pokemon.repository';
 import { GenerateRoguelikeMapUseCase } from '../src/modules/rooms/application/use-cases/generate-roguelike-map.use-case';
 import { RoguelikeBattleUseCase } from '../src/modules/rooms/application/use-cases/roguelike-battle.use-case';
+import { trainerPokemonStats } from '../src/modules/battles/domain/battle-stats';
 import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user-map.repository';
 import {
 	calculateBattleExperience,
@@ -53,7 +54,11 @@ function createPlayer(currentHp = 12) {
 		level: 1,
 		experience: 0,
 		currentHp,
+		statPoints: null,
+		campaignStatus: null,
+		campaignSleepTurns: null,
 		pokemon: { id: 1, name: 'bulbasaur', types: ['grass'], stats },
+		battleStats: trainerPokemonStats({ level: 1, statPoints: null }, stats),
 	};
 }
 
@@ -143,6 +148,7 @@ describe('roguelike server-authoritative battles', () => {
 			updatePokemonHealth: jest.fn(),
 		};
 		const pokemonRepository = {
+			findMoveCatalog: jest.fn().mockResolvedValue([]),
 			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
 				Promise.resolve(id === 1 ? createBattlePokemon(1, 101) : createBattlePokemon(25, 201)),
 			),
@@ -204,6 +210,7 @@ describe('roguelike server-authoritative battles', () => {
 			updateBattle: jest.fn().mockResolvedValue(true),
 		};
 		const pokemonRepository = {
+			findMoveCatalog: jest.fn().mockResolvedValue([]),
 			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
 				Promise.resolve(id === 1 ? createBattlePokemon(1, 101, 500) : createBattlePokemon(25, 201)),
 			),
@@ -234,8 +241,11 @@ describe('roguelike server-authoritative battles', () => {
 			[{ userPokemonId: player.id, experience: 7 }],
 			{ pokemonId: 25, level: 1 },
 			10,
+			{ status: null, sleepTurns: null },
 		);
 		expect(userMapRepository.updateBattle.mock.calls[0][4]).toBe(response.player.currentHp);
+		expect(response.events).toContainEqual(expect.objectContaining({ type: 'MOVE', side: 'PLAYER', moveId: 101 }));
+		expect(response.events).toContainEqual({ type: 'FAINT', side: 'ENEMY' });
 		expect(response.player.currentHp).toBeGreaterThan(0);
 		expect(response.player.currentHp).toBeLessThanOrEqual(player.currentHp);
 		await moduleRef.close();
@@ -264,8 +274,13 @@ describe('roguelike server-authoritative battles', () => {
 			updateBattle: jest.fn().mockResolvedValue(true),
 		};
 		const pokemonRepository = {
+			findMoveCatalog: jest.fn().mockResolvedValue([]),
 			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
-				Promise.resolve(id === 1 ? createBattlePokemon(1, 101, 500) : createBattlePokemon(25, 201)),
+				// A slower boss: on a speed tie it could knock the player out before the finishing blow.
+				Promise.resolve(id === 1 ? createBattlePokemon(1, 101, 500) : {
+					...createBattlePokemon(25, 201),
+					stats: stats.map((stat) => (stat.name === 'speed' ? { ...stat, baseStat: 1 } : stat)),
+				}),
 			),
 		};
 		const moduleRef = await Test.createTestingModule({
@@ -321,6 +336,7 @@ describe('roguelike server-authoritative battles', () => {
 			updateBattle: jest.fn().mockResolvedValue(true),
 		};
 		const pokemonRepository = {
+			findMoveCatalog: jest.fn().mockResolvedValue([]),
 			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
 				Promise.resolve(id === 1 ? createBattlePokemon(1, 101, 500) : createBattlePokemon(25, 201)),
 			),
@@ -368,6 +384,7 @@ describe('roguelike server-authoritative battles', () => {
 			findPartyPokemon: jest.fn().mockResolvedValue(player),
 		};
 		const pokemonRepository = {
+			findMoveCatalog: jest.fn().mockResolvedValue([]),
 			findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
 				Promise.resolve(id === 1 ? createBattlePokemon(1, 101) : createBattlePokemon(25, 201)),
 			),
@@ -432,6 +449,7 @@ describe('Pokémon experience progression', () => {
 				evolveBattlePokemon: jest.fn().mockResolvedValue('EVOLVED'),
 			};
 			const pokemonRepository = {
+				findMoveCatalog: jest.fn().mockResolvedValue([]),
 				findBattleEncounterById: jest.fn().mockImplementation((id: number) =>
 					Promise.resolve(id === 2
 						? { ...createBattlePokemon(2, 301), name: 'ivysaur', stats: evolvedStats }

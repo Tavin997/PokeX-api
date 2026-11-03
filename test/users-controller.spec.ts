@@ -1,6 +1,7 @@
 import { ExecutionContext, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { AddStatPointsUseCase } from '../src/modules/users/application/use-cases/add-stat-points.use-case';
 import { AddPokemonToPartyUseCase } from '../src/modules/users/application/use-cases/add-pokemon-to-party.use-case';
 import { AssignStarterPokemonUseCase } from '../src/modules/users/application/use-cases/assign-starter-pokemon.use-case';
 import { GetUserPartyUseCase } from '../src/modules/users/application/use-cases/get-user-party.use-case';
@@ -36,6 +37,7 @@ describe('UsersController party routes', () => {
 				{ provide: AddPokemonToPartyUseCase, useValue: {} },
 				{ provide: RemovePokemonFromPartyUseCase, useValue: { execute } },
 				{ provide: MovePartyPokemonUseCase, useValue: {} },
+				{ provide: AddStatPointsUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -89,6 +91,7 @@ describe('UsersController party routes', () => {
 				{ provide: AddPokemonToPartyUseCase, useValue: {} },
 				{ provide: RemovePokemonFromPartyUseCase, useValue: {} },
 				{ provide: MovePartyPokemonUseCase, useValue: { execute } },
+				{ provide: AddStatPointsUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)

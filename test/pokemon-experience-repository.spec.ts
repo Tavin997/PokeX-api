@@ -53,7 +53,14 @@ describe('battle experience persistence', () => {
 
 		expect(updatePokemon).toHaveBeenCalledWith({
 			where: { id: 'active-pokemon' },
-			data: { experience: 8, level: 2, currentHp: 10 },
+			// Leveling up only adds 1 HP by itself: the level's other points are left for the trainer to choose,
+			// and the points of the levels already reached are fixed.
+			data: {
+				experience: 8,
+				level: 2,
+				statPoints: { hp: 0, attack: 0, defense: 0, 'special-attack': 0, 'special-defense': 0, speed: 0 },
+				currentHp: 9,
+			},
 		});
 		await moduleRef.close();
 	});
