@@ -262,8 +262,6 @@ Collection item shape:
   "experience": 0,
   "level": 1,
   "currentHp": 11,
-  "firstEvolutionLevel": 19,
-  "secondEvolutionLevel": 37,
   "campaignStatus": null,
   "campaignSleepTurns": null,
   "battleStats": { "hp": 11, "attack": 6, "defense": 5, "special-attack": 6, "special-defense": 6, "speed": 6 },
@@ -283,8 +281,6 @@ Collection item shape:
 - `pokemon.isEvolution` is `true` for species reached by evolving (Ivysaur,
   Charizard, Raichu, Vaporeon...). It is informational: any species can join
   the party.
-- `firstEvolutionLevel` / `secondEvolutionLevel` are the levels drawn for this
-  Pokémon at which it evolves (see Evolutions).
 - `battleStats` are the Pokémon's attributes in battle at its level; **`battleStats.hp`
   is its maximum HP**. Use it instead of computing HP from `pokemon.stats`,
   which are the species' base values (the same for every Pokémon of that
@@ -893,7 +889,8 @@ campaign gives Pokémon experience and coins.
 ### Evolutions
 
 Pokémon do not evolve during battles. Each Pokémon draws two levels when it is
-created (starter, capture): its **first evolution** happens at a level from
+created (starter, capture), kept on the server and never sent to the client, so
+evolving is a surprise: its **first evolution** happens at a level from
 15 to 25, its **second** at a level from 26 to 50. Reaching the drawn level is
 mandatory, and only the next stage is reached in each window: a base Pokémon
 becomes its first form in 15–25 and its second form in 26–50. Species with a
@@ -1260,10 +1257,12 @@ Sale listing object:
 
 Rules:
 
-- **Selling**: `price` is an integer from `1` to `100000`. The seller must keep
-  at least one Pokémon that is not on the market (sale or trade), so the party
-  can always be rebuilt; otherwise `400`. Offering a Pokémon for trade follows
-  the same rule.
+- **Selling**: `price` is an integer from `1` to `100000`. A trainer may sell or
+  trade as many Pokémon as they want, of any species; the only refusal is the
+  only Pokémon they own (`400`). This is checked again when someone buys or
+  accepts a trade: if the seller or the offer's owner has only that Pokémon left,
+  the response is `409`, and the accepter cannot give away their only Pokémon
+  (`400`).
 - **Buying**: you need at least `price` coins and cannot buy your own listing.
   `canBuy` in `GET /market/sales` already checks the coins, so the frontend
   can disable the button.
@@ -1343,11 +1342,11 @@ Errors:
 
 - `400`: invalid body, a Pokémon in the party or already on the market,
   accepting your own offer, not having the requested species outside the
-  party and the market, or offering your last Pokémon outside the market.
+  party and the market, or selling or offering the only Pokémon you own.
 - `404`: unknown offer or species, or a Pokémon that is not yours (cancelling
   someone else's offer also returns `404`).
 - `409`: the offer is no longer available (already accepted or cancelled, the
-  offered Pokémon left the market).
+  offered Pokémon left the market, or it is now the only Pokémon of its owner).
   Refresh the list.
 
 ## Errors and client handling

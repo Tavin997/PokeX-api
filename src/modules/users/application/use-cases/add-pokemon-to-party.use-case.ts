@@ -7,6 +7,7 @@ import {
 	PokemonNotOwnedError,
 	PokemonOnMarketError,
 } from '../../domain/errors/user-pokemon.errors';
+import { hideEvolutionLevels } from '../../domain/entities/hidden-evolution-levels';
 import { UsersRepository } from '../../domain/repositories/users.repository';
 import { UserPokemonDto } from '../../presentation/dto/user-pokemon.dto';
 
@@ -33,7 +34,7 @@ export class AddPokemonToPartyUseCase {
 			}
 
 			const updatedPokemon = await this.usersRepository.addPokemonToParty(userId, userPokemonId);
-			return Object.assign(new UserPokemonDto(), updatedPokemon);
+			return Object.assign(new UserPokemonDto(), hideEvolutionLevels(updatedPokemon));
 		} catch (error) {
 			if (error instanceof PokemonNotOwnedError) {
 				throw new NotFoundException('Pokémon capturado pelo usuário não encontrado');

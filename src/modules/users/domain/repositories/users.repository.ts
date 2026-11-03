@@ -32,7 +32,7 @@ type PokemonWithEvolutions = Omit<PokemonWithEvolutionRelations, 'evolutionsFrom
 export type UserPokemonWithPokemon = Prisma.UserPokemonGetPayload<{
 	include: { pokemon: true };
 }>;
-export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon'> & {
+export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon' | 'firstEvolutionLevel' | 'secondEvolutionLevel'> & {
 	pokemon: PokemonWithEvolutions;
 	// Battle attributes at the current level (HP is the maximum HP).
 	battleStats: StatTable;

@@ -90,8 +90,7 @@ export class PrismaMarketRepository implements MarketRepository {
 			await this.lockUser(transaction, userId);
 			await this.requireTradablePokemon(transaction, userId, userPokemonId);
 
-			// Selling the whole collection would let the trainer pick a new starter and sell it again.
-			if (!(await this.keepsPokemon(transaction, userId, userPokemonId))) {
+			if (!(await this.ownsAnotherPokemon(transaction, userId, userPokemonId))) {
 				throw new LastPokemonError();
 			}
 
@@ -122,6 +121,10 @@ export class PrismaMarketRepository implements MarketRepository {
 			const pokemon = await transaction.userPokemon.findUnique({ where: { id: listing.userPokemonId } });
 			if (!pokemon || pokemon.userId !== listing.sellerId || pokemon.inParty) {
 				throw new MarketEntryUnavailableError('O Pokémon anunciado não está mais disponível');
+			}
+			// The seller may have sold the rest of the collection since announcing it.
+			if (!(await this.ownsAnotherPokemon(transaction, listing.sellerId, pokemon.id))) {
+				throw new MarketEntryUnavailableError('O vendedor não pode vender o único Pokémon que tem');
 			}
 			if ((lockedUsers.get(buyerId) ?? 0) < listing.price) {
 				throw new InsufficientCoinsError();
@@ -194,7 +197,7 @@ export class PrismaMarketRepository implements MarketRepository {
 		return this.prisma.$transaction(async (transaction) => {
 			await this.lockUser(transaction, userId);
 			await this.requireTradablePokemon(transaction, userId, userPokemonId);
-			if (!(await this.keepsPokemon(transaction, userId, userPokemonId))) {
+			if (!(await this.ownsAnotherPokemon(transaction, userId, userPokemonId))) {
 				throw new LastPokemonError();
 			}
 
@@ -248,6 +251,12 @@ export class PrismaMarketRepository implements MarketRepository {
 			});
 			if (!givenPokemon) {
 				throw new TradePokemonUnavailableError();
+			}
+			if (!(await this.ownsAnotherPokemon(transaction, offer.ownerId, offeredPokemon.id))) {
+				throw new MarketEntryUnavailableError('O dono do anúncio não pode trocar o único Pokémon que tem');
+			}
+			if (!(await this.ownsAnotherPokemon(transaction, userId, givenPokemon.id))) {
+				throw new LastPokemonError();
 			}
 
 			const receivedPokemon = await this.transferPokemon(transaction, offeredPokemon, userId);
@@ -371,20 +380,16 @@ export class PrismaMarketRepository implements MarketRepository {
 		return coins;
 	}
 
-	// Pokémon listed in the market cannot join the party, so one must stay outside it.
-	private async keepsPokemon(
+	// The only rule on what can go to the market: a trainer never sells or trades the only Pokémon they own
+	// (with none left they could pick a new starter).
+	private async ownsAnotherPokemon(
 		transaction: Prisma.TransactionClient,
 		userId: string,
 		excludingUserPokemonId: string,
 	): Promise<boolean> {
-		const remaining = await transaction.userPokemon.count({
-			where: {
-				userId,
-				id: { not: excludingUserPokemonId },
-				saleListings: { none: { status: SaleListingStatus.OPEN } },
-				offeredInTrades: { none: { status: TradeOfferStatus.OPEN } },
-			},
+		const others = await transaction.userPokemon.count({
+			where: { userId, id: { not: excludingUserPokemonId } },
 		});
-		return remaining > 0;
+		return others > 0;
 	}
 }

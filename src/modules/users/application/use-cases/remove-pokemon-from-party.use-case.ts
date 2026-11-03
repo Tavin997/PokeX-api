@@ -4,6 +4,7 @@ import {
 	PokemonNotInPartyError,
 	PokemonNotOwnedError,
 } from '../../domain/errors/user-pokemon.errors';
+import { hideEvolutionLevels } from '../../domain/entities/hidden-evolution-levels';
 import { UsersRepository } from '../../domain/repositories/users.repository';
 import { UserPokemonDto } from '../../presentation/dto/user-pokemon.dto';
 
@@ -17,7 +18,7 @@ export class RemovePokemonFromPartyUseCase {
 				userId,
 				userPokemonId,
 			);
-			return Object.assign(new UserPokemonDto(), pokemon);
+			return Object.assign(new UserPokemonDto(), hideEvolutionLevels(pokemon));
 		} catch (error) {
 			if (error instanceof PokemonNotOwnedError) {
 				throw new NotFoundException('Pokémon capturado pelo usuário não encontrado');

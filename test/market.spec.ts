@@ -147,7 +147,7 @@ describe('sales market', () => {
 		const buy = await createUseCase(BuySaleListingUseCase, repository);
 
 		await expect(create.useCase.execute('ash', 'ash-pikachu', 100))
-			.rejects.toThrow('Você precisa manter ao menos um Pokémon fora do mercado');
+			.rejects.toThrow('Você não pode vender nem trocar o único Pokémon que tem');
 		await expect(buy.useCase.execute('ash', 'listing-1')).rejects.toBeInstanceOf(BadRequestException);
 		await expect(buy.useCase.execute('ash', 'listing-1')).rejects.toBeInstanceOf(ConflictException);
 		await create.close();
@@ -181,7 +181,42 @@ describe('sales market', () => {
 
 		await expect(repository.createSaleListing('ash', 'ash-pikachu', 100))
 			.rejects.toBeInstanceOf(LastPokemonError);
+		// Any other Pokémon counts, even one that is also on the market.
+		expect(transaction.userPokemon.count).toHaveBeenCalledWith({
+			where: { userId: 'ash', id: { not: 'ash-pikachu' } },
+		});
 		expect(transaction.saleListing.create).not.toHaveBeenCalled();
+		await close();
+	});
+
+	it('refuses a purchase that would take the seller\'s only Pokémon', async () => {
+		const transaction = {
+			$queryRaw: jest.fn()
+				.mockResolvedValueOnce([{ id: 'listing-1' }])
+				.mockResolvedValueOnce([{ id: 'ash', coins: 500 }])
+				.mockResolvedValueOnce([{ id: 'misty', coins: 10 }]),
+			saleListing: {
+				findUniqueOrThrow: jest.fn().mockResolvedValue({
+					id: 'listing-1',
+					sellerId: 'misty',
+					userPokemonId: 'misty-staryu',
+					price: 150,
+					status: 'OPEN',
+				}),
+				update: jest.fn(),
+			},
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue({ id: 'misty-staryu', userId: 'misty', pokemonId: 120, inParty: false }),
+				count: jest.fn().mockResolvedValue(0),
+				update: jest.fn(),
+			},
+			user: { update: jest.fn() },
+		};
+		const { repository, close } = await createRepository(transaction);
+
+		await expect(repository.buySaleListing('listing-1', 'ash')).rejects.toBeInstanceOf(MarketEntryUnavailableError);
+		expect(transaction.user.update).not.toHaveBeenCalled();
+		expect(transaction.userPokemon.update).not.toHaveBeenCalled();
 		await close();
 	});
 
@@ -207,6 +242,7 @@ describe('sales market', () => {
 			userPokemon: {
 				findUnique: jest.fn().mockResolvedValue(pokemon),
 				findFirst: jest.fn().mockResolvedValue(null),
+				count: jest.fn().mockResolvedValue(2),
 				update: jest.fn().mockResolvedValue({ ...pokemon, userId: 'ash' }),
 			},
 			user: { update: jest.fn().mockResolvedValue({ coins: 50 }) },
@@ -256,6 +292,7 @@ describe('sales market', () => {
 			userPokemon: {
 				findUnique: jest.fn().mockResolvedValue({ id: 'misty-staryu', userId: 'misty', pokemonId: 120, inParty: false }),
 				findFirst: jest.fn().mockResolvedValue(null),
+				count: jest.fn().mockResolvedValue(2),
 				update: jest.fn(),
 			},
 			user: { update: jest.fn() },
@@ -344,6 +381,45 @@ describe('trade market', () => {
 			orderBy: [{ level: 'desc' }, { createdAt: 'asc' }],
 		});
 		await close();
+	});
+
+	it('does not let either trainer trade away the only Pokémon they own', async () => {
+		const offered = { id: 'misty-staryu', userId: 'misty', pokemonId: 120, inParty: false };
+		const given = { id: 'ash-pikachu', userId: 'ash', pokemonId: 25, inParty: false };
+		const createTransaction = (ownerOthers: number, accepterOthers: number) => ({
+			$queryRaw: jest.fn().mockResolvedValue([{ id: 'offer-1', coins: 0 }]),
+			tradeOffer: {
+				findUniqueOrThrow: jest.fn().mockResolvedValue({
+					id: 'offer-1',
+					ownerId: 'misty',
+					offeredUserPokemonId: 'misty-staryu',
+					requestedPokemonId: 25,
+					status: 'OPEN',
+				}),
+				update: jest.fn(),
+			},
+			userPokemon: {
+				findUnique: jest.fn().mockResolvedValue(offered),
+				findFirst: jest.fn().mockResolvedValue(given),
+				count: jest.fn(({ where }: { where: { userId: string } }) =>
+					Promise.resolve(where.userId === 'misty' ? ownerOthers : accepterOthers)),
+				update: jest.fn(),
+			},
+		});
+
+		const ownerAlone = createTransaction(0, 3);
+		const owner = await createRepository(ownerAlone);
+		await expect(owner.repository.acceptTradeOffer('offer-1', 'ash', null))
+			.rejects.toBeInstanceOf(MarketEntryUnavailableError);
+		expect(ownerAlone.userPokemon.update).not.toHaveBeenCalled();
+		await owner.close();
+
+		const accepterAlone = createTransaction(3, 0);
+		const accepter = await createRepository(accepterAlone);
+		await expect(accepter.repository.acceptTradeOffer('offer-1', 'ash', null))
+			.rejects.toBeInstanceOf(LastPokemonError);
+		expect(accepterAlone.userPokemon.update).not.toHaveBeenCalled();
+		await accepter.close();
 	});
 
 	it('validates the requested species and maps offer rule violations', async () => {

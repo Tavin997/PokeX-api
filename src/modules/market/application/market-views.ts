@@ -135,7 +135,7 @@ export function toMarketHttpException(error: unknown): unknown {
 	}
 	if (error instanceof LastPokemonError) {
 		return new BadRequestException(
-			'Você precisa manter ao menos um Pokémon fora do mercado para montar a party',
+			'Você não pode vender nem trocar o único Pokémon que tem',
 		);
 	}
 	if (error instanceof TradeOfferNotFoundError) {

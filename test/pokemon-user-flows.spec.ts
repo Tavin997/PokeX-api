@@ -101,6 +101,8 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 			experience: 0,
 			level: 1,
 			currentHp: 10,
+			firstEvolutionLevel: 18,
+			secondEvolutionLevel: 33,
 			createdAt: new Date(),
 			updatedAt: new Date(),
 			pokemon: {
@@ -139,6 +141,10 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await expect(repository.findParty('user-1')).resolves.toMatchObject([
 			{ pokemon: { evolutions: [{ id: 2, name: 'ivysaur' }] } },
 		]);
+		// The drawn evolution levels never reach the client.
+		const [entry] = await repository.findPokemon('user-1');
+		expect(entry).not.toHaveProperty('firstEvolutionLevel');
+		expect(entry).not.toHaveProperty('secondEvolutionLevel');
 		await moduleRef.close();
 	});
 

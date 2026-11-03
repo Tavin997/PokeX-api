@@ -3,6 +3,7 @@ import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import { pokemonStats } from '../../../battles/domain/battle-stats';
 import { rollEvolutionLevels } from '../../../pokemon/domain/entities/pokemon-evolution';
+import { hideEvolutionLevels } from '../../domain/entities/hidden-evolution-levels';
 import {
 	CampaignInProgressError,
 	InvalidPartySlotError,
@@ -61,13 +62,13 @@ function mapPokemonWithEvolutions(
 
 const collectionInclude = { pokemon: pokemonWithEvolutions } as const;
 
-// Adds the battle attributes, which follow the level.
+// Adds the battle attributes, which follow the level, and keeps the drawn evolution levels hidden.
 function mapCollectionEntry({
 	pokemon,
 	...entry
 }: Prisma.UserPokemonGetPayload<{ include: typeof collectionInclude }>) {
 	return {
-		...entry,
+		...hideEvolutionLevels(entry),
 		pokemon: mapPokemonWithEvolutions(pokemon),
 		battleStats: pokemonStats(pokemon.stats, entry.level),
 	};
