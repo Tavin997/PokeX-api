@@ -169,6 +169,7 @@ describe('pending battle capture persistence', () => {
 			userMapProgress: {
 				findUnique: jest.fn().mockResolvedValue(progress),
 				updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+				update: jest.fn().mockResolvedValue({}),
 			},
 			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
 			userPokemon: {
@@ -205,6 +206,10 @@ describe('pending battle capture persistence', () => {
 				data: { pendingCapturePokemonId: null, pendingCaptureLevel: null },
 			}),
 		);
+		expect(transaction.userMapProgress.update).toHaveBeenCalledWith({
+			where: { userId: 'user-1' },
+			data: { capturedPokemonIds: { push: 'captured-pokemon' } },
+		});
 		expect(transaction.pokedexEntry.upsert).toHaveBeenCalledWith({
 			where: { userId_pokemonId: { userId: 'user-1', pokemonId: 25 } },
 			create: { userId: 'user-1', pokemonId: 25, seen: true, caught: true },

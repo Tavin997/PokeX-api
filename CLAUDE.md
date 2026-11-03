@@ -68,6 +68,7 @@ Autenticação HTTP: `@UseGuards(JwtAuthGuard)` (`src/shared/guards/jwt-auth.gua
 ## Regras de jogo importantes
 
 - Campanha: um `UserMapProgress` por usuário, expira em 24h (`CAMPAIGN_TTL_MS`). Ao terminar vira `CampaignHistory` com `VICTORY`, `ABANDONED`, `DEFEAT` ou `EXPIRED`; a party é curada em todos os casos.
+- Resumo da campanha (`campaign-summary.entity.ts`): o progresso acumula `coinsEarned`, `battlesWon`, `experienceData` (XP por `userPokemonId`) em `updateBattle` (só vitórias dão moedas) e `capturedPokemonIds` em `resolvePendingCapture` (só capturas novas). `recordHistory` monta o `summary` (moedas + bônus de vitória, insígnia, níveis antes/depois pela foto `partyData`, capturas) **antes** de `healParty`, e o grava em `CampaignHistory.summary`. `/complete`, `/abandon` e `/defeat` respondem `200` com a entrada do histórico.
 - Expiração: `UserMapProgressCleanupService` chama `finishExpired` a cada 60s, que grava `EXPIRED` no histórico, cura a party e apaga o progresso. `createFresh` também registra `EXPIRED` se substituir uma campanha vencida.
 - Iniciar campanha exige party não vazia. Enquanto houver campanha ativa, a party fica travada: adicionar/remover responde 400 (`CampaignInProgressError`).
 - Derrota é garantida pelo servidor: sem Pokémon com HP na party (`isAbleToBattle`, `currentHp` nulo = HP cheio), entrar em nova casa responde 400, e `/defeat` só é aceito nessa situação (`NOT_DEFEATED` caso contrário).

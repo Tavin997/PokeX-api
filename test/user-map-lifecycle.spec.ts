@@ -11,6 +11,28 @@ import { ListGymsUseCase } from '../src/modules/rooms/application/use-cases/list
 import { PrismaUserMapRepository } from '../src/modules/rooms/infrastructure/repositories/prisma-user-map.repository';
 import { UserMapRepository } from '../src/modules/rooms/domain/repositories/user-map.repository';
 
+const historyRow = {
+	id: 'history-1',
+	userId: 'user-1',
+	mapId: 'map-1',
+	gym: 1,
+	result: 'VICTORY',
+	partyData: [],
+	summary: { coins: 110, battlesWon: 1, badge: 'Boulder', party: [], captures: [] },
+	startedAt: new Date('2026-11-01T10:00:00Z'),
+	finishedAt: new Date('2026-11-01T11:00:00Z'),
+};
+const historyEntry = {
+	id: 'history-1',
+	mapId: 'map-1',
+	gym: 1,
+	result: 'VICTORY',
+	party: [],
+	summary: historyRow.summary,
+	startedAt: historyRow.startedAt,
+	finishedAt: historyRow.finishedAt,
+};
+
 describe('campaign map lifecycle', () => {
 	it('generates and stores a fresh map with a 24-hour expiration on every start', async () => {
 		const map = new GenerateRoguelikeMapUseCase().execute();
@@ -46,7 +68,7 @@ describe('campaign map lifecycle', () => {
 	});
 
 	it('marks the active campaign as a victory when completed', async () => {
-		const finishCampaign = jest.fn().mockResolvedValue('FINISHED');
+		const finishCampaign = jest.fn().mockResolvedValue({ status: 'FINISHED', history: historyRow });
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				CompleteUserMapUseCase,
@@ -56,13 +78,13 @@ describe('campaign map lifecycle', () => {
 
 		await expect(
 			moduleRef.get(CompleteUserMapUseCase).execute('user-1'),
-		).resolves.toBeUndefined();
+		).resolves.toEqual(historyEntry);
 		expect(finishCampaign).toHaveBeenCalledWith('user-1', 'VICTORY', expect.any(Date));
 		await moduleRef.close();
 	});
 
 	it('rejects victory while the final boss is not defeated', async () => {
-		const finishCampaign = jest.fn().mockResolvedValue('NOT_COMPLETE');
+		const finishCampaign = jest.fn().mockResolvedValue({ status: 'NOT_COMPLETE' });
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				CompleteUserMapUseCase,
@@ -77,7 +99,7 @@ describe('campaign map lifecycle', () => {
 	});
 
 	it('marks the active campaign as abandoned when abandoned', async () => {
-		const finishCampaign = jest.fn().mockResolvedValue('FINISHED');
+		const finishCampaign = jest.fn().mockResolvedValue({ status: 'FINISHED', history: historyRow });
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				AbandonUserMapUseCase,
@@ -87,13 +109,13 @@ describe('campaign map lifecycle', () => {
 
 		await expect(
 			moduleRef.get(AbandonUserMapUseCase).execute('user-1'),
-		).resolves.toBeUndefined();
+		).resolves.toEqual(historyEntry);
 		expect(finishCampaign).toHaveBeenCalledWith('user-1', 'ABANDONED', expect.any(Date));
 		await moduleRef.close();
 	});
 
 	it('marks the active campaign as a defeat when the party is defeated', async () => {
-		const finishCampaign = jest.fn().mockResolvedValue('FINISHED');
+		const finishCampaign = jest.fn().mockResolvedValue({ status: 'FINISHED', history: historyRow });
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				DefeatUserMapUseCase,
@@ -103,13 +125,13 @@ describe('campaign map lifecycle', () => {
 
 		await expect(
 			moduleRef.get(DefeatUserMapUseCase).execute('user-1'),
-		).resolves.toBeUndefined();
+		).resolves.toEqual(historyEntry);
 		expect(finishCampaign).toHaveBeenCalledWith('user-1', 'DEFEAT', expect.any(Date));
 		await moduleRef.close();
 	});
 
 	it('rejects a defeat while the party still has Pokémon able to battle', async () => {
-		const finishCampaign = jest.fn().mockResolvedValue('NOT_DEFEATED');
+		const finishCampaign = jest.fn().mockResolvedValue({ status: 'NOT_DEFEATED' });
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				DefeatUserMapUseCase,
@@ -408,6 +430,7 @@ describe('campaign map lifecycle', () => {
 				gym: 1,
 				result: 'EXPIRED',
 				partyData: expired.partyData,
+				summary: { coins: 0, battlesWon: 0, badge: null, party: [], captures: [] },
 				startedAt: expired.createdAt,
 				finishedAt: expiresAt,
 			},
@@ -517,7 +540,7 @@ describe('campaign map lifecycle', () => {
 
 		await expect(
 			moduleRef.get(PrismaUserMapRepository).finishCampaign('user-1', 'DEFEAT', new Date()),
-		).resolves.toBe(expected);
+		).resolves.toMatchObject({ status: expected });
 		const finished = expected === 'FINISHED';
 		expect(createHistory).toHaveBeenCalledTimes(finished ? 1 : 0);
 		expect(deleteProgress).toHaveBeenCalledTimes(finished ? 1 : 0);
@@ -583,17 +606,21 @@ describe('campaign map lifecycle', () => {
 				{ index: 1, nodes: [{ id: 'boss', type: 'BOSS', x: 50, nextNodeIds: [] }] },
 			],
 		};
-		const party = [{ id: 'party-pokemon-1' }];
+		const party = [{ id: 'party-pokemon-1', level: 3 }];
 		const progress = {
 			mapData: map,
 			partyData: party,
+			coinsEarned: 60,
+			battlesWon: 4,
+			experienceData: { 'party-pokemon-1': 250 },
+			capturedPokemonIds: ['captured-1'],
 			currentNodeId: 'boss',
 			activeEncounterPokemonId: null,
 			activeBattleData: null,
 			createdAt: new Date(Date.now() - 60_000),
 			expiresAt: new Date(Date.now() + 60_000),
 		};
-		const create = jest.fn().mockResolvedValue({});
+		const create = jest.fn().mockResolvedValue({ id: 'history-1' });
 		const deleteProgress = jest.fn().mockResolvedValue({});
 		const updatePokemon = jest.fn().mockResolvedValue({});
 		const transaction = {
@@ -606,13 +633,13 @@ describe('campaign map lifecycle', () => {
 			user: { update: jest.fn().mockResolvedValue({}) },
 			gymBadge: { upsert: jest.fn().mockResolvedValue({}) },
 			userPokemon: {
-				findMany: jest.fn().mockResolvedValue([
-					{
-						id: 'party-pokemon-1',
-						level: 1,
-						pokemon: { stats: [{ name: 'hp', baseStat: 45 }] },
-					},
-				]),
+				// The summary reads the party and the captures by id; healing reads the party.
+				findMany: jest.fn().mockImplementation(({ where }) => Promise.resolve(where.id
+					? [
+						{ id: 'party-pokemon-1', pokemonId: 74, level: 5, pokemon: { name: 'geodude', frontSpriteUrl: 'geodude.png' } },
+						{ id: 'captured-1', pokemonId: 95, level: 8, pokemon: { name: 'onix', frontSpriteUrl: 'onix.png' } },
+					]
+					: [{ id: 'party-pokemon-1', level: 1, pokemon: { stats: [{ name: 'hp', baseStat: 45 }] } }])),
 				update: updatePokemon,
 			},
 		};
@@ -634,7 +661,7 @@ describe('campaign map lifecycle', () => {
 				'VICTORY',
 				new Date(),
 			),
-		).resolves.toBe('FINISHED');
+		).resolves.toEqual({ status: 'FINISHED', history: { id: 'history-1' } });
 		expect(create).toHaveBeenCalledWith({
 			data: {
 				userId: 'user-1',
@@ -642,6 +669,27 @@ describe('campaign map lifecycle', () => {
 				gym: 1,
 				result: 'VICTORY',
 				partyData: party,
+				summary: {
+					coins: 160,
+					battlesWon: 4,
+					badge: 'Boulder',
+					party: [{
+						userPokemonId: 'party-pokemon-1',
+						pokemonId: 74,
+						name: 'geodude',
+						frontSpriteUrl: 'geodude.png',
+						levelBefore: 3,
+						levelAfter: 5,
+						experience: 250,
+					}],
+					captures: [{
+						userPokemonId: 'captured-1',
+						pokemonId: 95,
+						name: 'onix',
+						frontSpriteUrl: 'onix.png',
+						level: 8,
+					}],
+				},
 				startedAt: expect.any(Date),
 				finishedAt: expect.any(Date),
 			},
@@ -710,7 +758,7 @@ describe('campaign map lifecycle', () => {
 				'VICTORY',
 				new Date(),
 			),
-		).resolves.toBe('NOT_COMPLETE');
+		).resolves.toEqual({ status: 'NOT_COMPLETE' });
 		expect(create).not.toHaveBeenCalled();
 		expect(deleteProgress).not.toHaveBeenCalled();
 		await moduleRef.close();

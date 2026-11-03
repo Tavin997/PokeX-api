@@ -445,9 +445,9 @@ Campaign lifecycle routes (all require the authenticated user's token):
 
 | Method | Route | Response |
 |---|---|---|
-| `POST` | `/api/game/map/complete` | `204`; records a victory after the final boss is defeated |
-| `POST` | `/api/game/map/abandon` | `204`; records an abandonment |
-| `POST` | `/api/game/map/defeat` | `204`; records a defeat when the party has no Pokémon able to battle |
+| `POST` | `/api/game/map/complete` | `200`; records a victory after the final boss is defeated and returns its history entry with the summary |
+| `POST` | `/api/game/map/abandon` | `200`; records an abandonment and returns its history entry with the summary |
+| `POST` | `/api/game/map/defeat` | `200`; records a defeat when the party has no Pokémon able to battle and returns its history entry with the summary |
 | `GET` | `/api/game/map/history` | `200`; returns the user's campaign history |
 | `GET` | `/api/game/map/pending` | `200`; indicates whether the user has an active campaign |
 
@@ -466,11 +466,11 @@ Campaign lifecycle routes (all require the authenticated user's token):
 5. `GET /game/map` and `/game/map/progress` can restore the active run after a
    reload, but only until it expires 24 hours after creation.
 6. When the party has no Pokémon able to battle, call `POST /game/map/defeat` to
-  finish the campaign as a defeat; it returns `204 No Content`. While the party
+  finish the campaign as a defeat; it returns the history entry (see below). While the party
   has no Pokémon able to battle, entering a new node returns `400`. Calling
   `defeat` while any party Pokémon still has HP also returns `400`. After the user
   defeats the final boss, call `POST /game/map/complete`. It also returns
-  `204 No Content` and deletes the map, node progress, and active encounter or
+  the history entry and deletes the map, node progress, and active encounter or
   battle state. Starting a new map also replaces the old campaign.
 
 Expired campaigns are unavailable and are removed from storage automatically.
@@ -488,14 +488,16 @@ defeat, abandonment, or expiration.
 the authenticated user's history, and awards the gym's badge (which unlocks the
 next gym). `POST /game/map/abandon` marks it as
 `ABANDONED`. `POST /game/map/defeat` marks it as `DEFEAT`. These routes return
-`204 No Content`; if there is no active unexpired campaign, they return `404`.
+`200` with the new history entry (same shape as an item of
+`GET /game/map/history`, including `summary`), so the end-of-campaign screen can
+show what was earned; if there is no active unexpired campaign, they return `404`.
 All three restore the current party to maximum HP. Starting a new map also
 restores the party and records any still-active campaign as abandoned.
 
 `GET /game/map/history` returns the authenticated user's campaigns, newest
 first. `result` is `VICTORY`, `ABANDONED`, `DEFEAT`, or `EXPIRED`. Each item
 includes its result, the party snapshot taken when the map
-started, and the finish date:
+started, the campaign `summary`, and the finish date:
 
 ```json
 [
@@ -513,11 +515,51 @@ started, and the finish date:
         "pokemon": { "id": 1, "name": "bulbasaur" }
       }
     ],
+    "summary": {
+      "coins": 160,
+      "battlesWon": 4,
+      "badge": "Boulder",
+      "party": [
+        {
+          "userPokemonId": "<user-pokemon-uuid>",
+          "pokemonId": 1,
+          "name": "bulbasaur",
+          "frontSpriteUrl": "https://...",
+          "levelBefore": 1,
+          "levelAfter": 5,
+          "experience": 250
+        }
+      ],
+      "captures": [
+        {
+          "userPokemonId": "<user-pokemon-uuid>",
+          "pokemonId": 74,
+          "name": "geodude",
+          "frontSpriteUrl": "https://...",
+          "level": 4
+        }
+      ]
+    },
     "startedAt": "<ISO date>",
     "finishedAt": "<ISO date>"
   }
 ]
 ```
+
+`summary` is what the campaign earned, built when it finishes (any result,
+including `EXPIRED`):
+
+- `coins`: coins won in its battles, plus the `100` completion bonus on a victory.
+- `battlesWon`: battles won (battle, event and boss nodes).
+- `badge`: the gym badge earned on a victory; `null` otherwise.
+- `party`: each Pokémon of the starting party snapshot, with its level when the
+  campaign started (`levelBefore`), when it ended (`levelAfter`), and the
+  `experience` it earned. Names and sprites are the base species.
+- `captures`: Pokémon caught in this campaign that were new to the collection,
+  with their capture level.
+
+Campaigns finished before summaries existed have `summary: null`; a campaign
+that was already running when they were added only counts what happened after.
 
 The map has a `gym` field and these floors, from top to bottom:
 

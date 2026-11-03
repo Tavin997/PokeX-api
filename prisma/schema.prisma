@@ -149,6 +149,12 @@ model UserMapProgress {
   pendingCaptureLevel      Int?     @map("pending_capture_level")
   activeBattleData         Json?    @map("active_battle_data")
   partyData                Json     @default("[]") @map("party_data")
+  // Running totals for the end-of-campaign summary.
+  coinsEarned              Int      @default(0) @map("coins_earned")
+  battlesWon               Int      @default(0) @map("battles_won")
+  // userPokemonId -> experience earned in this campaign.
+  experienceData           Json     @default("{}") @map("experience_data")
+  capturedPokemonIds       String[] @default([]) @map("captured_pokemon_ids")
   expiresAt                DateTime @map("expires_at")
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeEncounterPokemon   Pokemon? @relation("ActiveEncounterPokemon", fields: [activeEncounterPokemonId], references: [id], onDelete: SetNull)
@@ -168,6 +174,8 @@ model CampaignHistory {
   gym        Int            @default(1)
   result     CampaignResult
   partyData  Json           @map("party_data")
+  // What the campaign earned (coins, battles, experience, captures); null for campaigns finished before it existed.
+  summary    Json?
   startedAt  DateTime       @map("started_at")
   finishedAt DateTime       @map("finished_at")
   user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -70,21 +70,21 @@ export class GameMapController {
 	}
 
 	@Post('complete')
-	@HttpCode(HttpStatus.NO_CONTENT)
-	async completeMap(@Req() request: { user: AuthenticatedUser }): Promise<void> {
-		await this.completeUserMapUseCase.execute(request.user.sub);
+	@HttpCode(HttpStatus.OK)
+	completeMap(@Req() request: { user: AuthenticatedUser }): Promise<CampaignHistoryEntry> {
+		return this.completeUserMapUseCase.execute(request.user.sub);
 	}
 
 	@Post('abandon')
-	@HttpCode(HttpStatus.NO_CONTENT)
-	async abandonMap(@Req() request: { user: AuthenticatedUser }): Promise<void> {
-		await this.abandonUserMapUseCase.execute(request.user.sub);
+	@HttpCode(HttpStatus.OK)
+	abandonMap(@Req() request: { user: AuthenticatedUser }): Promise<CampaignHistoryEntry> {
+		return this.abandonUserMapUseCase.execute(request.user.sub);
 	}
 
 	@Post('defeat')
-	@HttpCode(HttpStatus.NO_CONTENT)
-	async defeatMap(@Req() request: { user: AuthenticatedUser }): Promise<void> {
-		await this.defeatUserMapUseCase.execute(request.user.sub);
+	@HttpCode(HttpStatus.OK)
+	defeatMap(@Req() request: { user: AuthenticatedUser }): Promise<CampaignHistoryEntry> {
+		return this.defeatUserMapUseCase.execute(request.user.sub);
 	}
 
 	@Get('history')

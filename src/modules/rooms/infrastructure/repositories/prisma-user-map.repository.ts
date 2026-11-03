@@ -6,6 +6,12 @@ import { calculateLevelFromExperience } from '../../../users/domain/entities/pok
 import { CAMPAIGN_VICTORY_COINS } from '../../domain/entities/match-rewards';
 import { getMapGym, isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
+	addCampaignExperience,
+	CampaignSummary,
+	readCampaignExperience,
+	readStartingParty,
+} from '../../domain/entities/campaign-summary.entity';
+import {
 	BattleCaptureResolution,
 	CampaignEvolutionResult,
 	CampaignFinishResult,
@@ -81,7 +87,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			await transaction.$queryRaw`SELECT id FROM user_map_progress WHERE user_id = ${userId} FOR UPDATE`;
 			const progress = await transaction.userMapProgress.findUnique({ where: { userId } });
 			if (!progress || progress.expiresAt <= new Date()) {
-				return 'NOT_FOUND';
+				return { status: 'NOT_FOUND' };
 			}
 			if (!isRoguelikeMap(progress.mapData)) {
 				throw new Error('O mapa salvo para esta campanha é inválido');
@@ -98,7 +104,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					progress.activeEncounterPokemonId !== null ||
 					progress.activeBattleData !== null)
 			) {
-				return 'NOT_COMPLETE';
+				return { status: 'NOT_COMPLETE' };
 			}
 			if (result === 'DEFEAT') {
 				const party = await transaction.userPokemon.findMany({
@@ -106,11 +112,11 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					select: { currentHp: true },
 				});
 				if (party.some(isAbleToBattle)) {
-					return 'NOT_DEFEATED';
+					return { status: 'NOT_DEFEATED' };
 				}
 			}
 
-			await this.recordHistory(transaction, userId, progress, result, finishedAt);
+			const history = await this.recordHistory(transaction, userId, progress, result, finishedAt);
 			if (result === 'VICTORY') {
 				await transaction.user.update({
 					where: { id: userId },
@@ -125,7 +131,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			}
 			await this.healParty(transaction, userId);
 			await transaction.userMapProgress.delete({ where: { userId } });
-			return 'FINISHED';
+			return { status: 'FINISHED', history };
 		});
 	}
 
@@ -335,6 +341,8 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				if (player.count !== 1) {
 					return false;
 				}
+				// Only a won battle awards coins, so they also count the victory for the campaign summary.
+				const wonBattle = coinsAwarded > 0;
 				const updated = await transaction.userMapProgress.updateMany({
 					where: { userId, expiresAt: { gt: new Date() } },
 					data: {
@@ -345,6 +353,15 @@ export class PrismaUserMapRepository implements UserMapRepository {
 								pendingCapturePokemonId: pendingCapture?.pokemonId ?? null,
 								pendingCaptureLevel: pendingCapture?.level ?? null,
 							}
+							: {}),
+						...(wonBattle
+							? {
+								coinsEarned: { increment: coinsAwarded },
+								battlesWon: { increment: 1 },
+							}
+							: {}),
+						...(experienceAwards.length > 0
+							? { experienceData: addCampaignExperience(progress.experienceData, experienceAwards) }
 							: {}),
 					},
 				});
@@ -540,6 +557,10 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					currentHp: calculateMaxHp(species.stats, level),
 				},
 			});
+			await transaction.userMapProgress.update({
+				where: { userId },
+				data: { capturedPokemonIds: { push: pokemon.id } },
+			});
 			return { status: 'CAPTURED', pokemon, alreadyOwned: false };
 		});
 	}
@@ -550,18 +571,72 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		progress: UserMapProgress,
 		result: CampaignResult,
 		finishedAt: Date,
-	): Promise<void> {
-		await transaction.campaignHistory.create({
+	): Promise<CampaignHistory> {
+		const summary = await this.buildSummary(transaction, progress, result);
+		return transaction.campaignHistory.create({
 			data: {
 				userId,
 				mapId: this.getMapId(progress.mapData),
 				gym: this.getStoredGym(progress.mapData),
 				result,
 				partyData: this.toInputJson(progress.partyData),
+				summary: JSON.parse(JSON.stringify(summary)) as Prisma.InputJsonValue,
 				startedAt: progress.createdAt,
 				finishedAt,
 			},
 		});
+	}
+
+	// Must run before the party is healed: levels are read from the Pokémon as the campaign left them.
+	private async buildSummary(
+		transaction: Prisma.TransactionClient,
+		progress: UserMapProgress,
+		result: CampaignResult,
+	): Promise<CampaignSummary> {
+		const startingParty = readStartingParty(progress.partyData);
+		const capturedIds = progress.capturedPokemonIds ?? [];
+		const ids = [...startingParty.map(({ id }) => id), ...capturedIds];
+		const pokemon = ids.length > 0
+			? await transaction.userPokemon.findMany({
+				where: { id: { in: ids } },
+				include: { pokemon: { select: { name: true, frontSpriteUrl: true } } },
+			})
+			: [];
+		const byId = new Map(pokemon.map((entry) => [entry.id, entry]));
+		const experience = readCampaignExperience(progress.experienceData);
+		const victory = result === 'VICTORY';
+
+		return {
+			coins: (progress.coinsEarned ?? 0) + (victory ? CAMPAIGN_VICTORY_COINS : 0),
+			battlesWon: progress.battlesWon ?? 0,
+			badge: victory && isRoguelikeMap(progress.mapData) ? getMapGym(progress.mapData).badge : null,
+			party: startingParty.flatMap(({ id, level }) => {
+				const member = byId.get(id);
+				return member
+					? [{
+						userPokemonId: id,
+						pokemonId: member.pokemonId,
+						name: member.pokemon.name,
+						frontSpriteUrl: member.pokemon.frontSpriteUrl,
+						levelBefore: level,
+						levelAfter: member.level,
+						experience: experience[id] ?? 0,
+					}]
+					: [];
+			}),
+			captures: capturedIds.flatMap((id) => {
+				const captured = byId.get(id);
+				return captured
+					? [{
+						userPokemonId: id,
+						pokemonId: captured.pokemonId,
+						name: captured.pokemon.name,
+						frontSpriteUrl: captured.pokemon.frontSpriteUrl,
+						level: captured.level,
+					}]
+					: [];
+			}),
+		};
 	}
 
 	// Maps saved before gyms existed play as gym 1.

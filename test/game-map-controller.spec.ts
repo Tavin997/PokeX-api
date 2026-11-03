@@ -16,8 +16,8 @@ import { ListGymsUseCase } from '../src/modules/rooms/application/use-cases/list
 import { JwtAuthGuard } from '../src/shared/guards/jwt-auth.guard';
 
 describe('GameMapController campaign completion', () => {
-	it('deletes the authenticated campaign and returns no content', async () => {
-		const execute = jest.fn().mockResolvedValue(undefined);
+	it('deletes the authenticated campaign and returns its summary', async () => {
+		const execute = jest.fn().mockResolvedValue({ id: 'history-1', result: 'VICTORY', summary: { coins: 110 } });
 		const moduleRef = await Test.createTestingModule({
 			controllers: [GameMapController],
 			providers: [
@@ -53,7 +53,8 @@ describe('GameMapController campaign completion', () => {
 				url: '/game/map/complete',
 			});
 
-			expect(response.statusCode).toBe(204);
+			expect(response.statusCode).toBe(200);
+			expect(response.json()).toEqual({ id: 'history-1', result: 'VICTORY', summary: { coins: 110 } });
 			expect(execute).toHaveBeenCalledWith('user-1');
 		} finally {
 			await app.close();
@@ -61,7 +62,7 @@ describe('GameMapController campaign completion', () => {
 	});
 
 	it('exposes an authenticated abandon endpoint', async () => {
-		const execute = jest.fn().mockResolvedValue(undefined);
+		const execute = jest.fn().mockResolvedValue({ id: 'history-1', result: 'VICTORY', summary: { coins: 110 } });
 		const moduleRef = await Test.createTestingModule({
 			controllers: [GameMapController],
 			providers: [
@@ -97,7 +98,8 @@ describe('GameMapController campaign completion', () => {
 				url: '/game/map/abandon',
 			});
 
-			expect(response.statusCode).toBe(204);
+			expect(response.statusCode).toBe(200);
+			expect(response.json()).toEqual({ id: 'history-1', result: 'VICTORY', summary: { coins: 110 } });
 			expect(execute).toHaveBeenCalledWith('user-1');
 		} finally {
 			await app.close();
@@ -105,7 +107,7 @@ describe('GameMapController campaign completion', () => {
 	});
 
 	it('exposes an authenticated defeat endpoint', async () => {
-		const execute = jest.fn().mockResolvedValue(undefined);
+		const execute = jest.fn().mockResolvedValue({ id: 'history-1', result: 'VICTORY', summary: { coins: 110 } });
 		const moduleRef = await Test.createTestingModule({
 			controllers: [GameMapController],
 			providers: [
@@ -141,7 +143,8 @@ describe('GameMapController campaign completion', () => {
 				url: '/game/map/defeat',
 			});
 
-			expect(response.statusCode).toBe(204);
+			expect(response.statusCode).toBe(200);
+			expect(response.json()).toEqual({ id: 'history-1', result: 'VICTORY', summary: { coins: 110 } });
 			expect(execute).toHaveBeenCalledWith('user-1');
 		} finally {
 			await app.close();

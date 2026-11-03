@@ -1,7 +1,11 @@
 import { CampaignHistory, CampaignResult, Pokemon, Prisma, UserMapProgress, UserPokemon } from '@prisma/client';
 import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
 
-export type CampaignFinishResult = 'FINISHED' | 'NOT_FOUND' | 'NOT_COMPLETE' | 'NOT_DEFEATED';
+export type CampaignFinishResult =
+	| { status: 'FINISHED'; history: CampaignHistory }
+	| { status: 'NOT_FOUND' }
+	| { status: 'NOT_COMPLETE' }
+	| { status: 'NOT_DEFEATED' };
 export type BattleExperienceAward = {
 	userPokemonId: string;
 	experience: number;
