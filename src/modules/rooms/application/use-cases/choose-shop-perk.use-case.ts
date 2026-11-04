@@ -7,15 +7,18 @@ import {
 import { CampaignPerks, readCampaignPerks, ShopPerk } from '../../domain/entities/campaign-perks.entity';
 import {
 	BallCounts,
+	LearnedMoveEvent,
 	PokemonEvolutionEvent,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
 
-// What the campaign has after the choice; `evolutions` comes from a Rare Candy.
+// What the campaign has after the choice (balls: campaign + bag); `evolutions` and `learnedMoves`
+// come from a Rare Candy.
 export interface ShopPerkChoiceResponse extends BallCounts {
 	perk: ShopPerk;
 	perks: CampaignPerks;
 	evolutions: PokemonEvolutionEvent[];
+	learnedMoves: LearnedMoveEvent[];
 }
 
 @Injectable()
@@ -32,11 +35,10 @@ export class ChooseShopPerkUseCase {
 			case 'APPLIED':
 				return {
 					perk,
-					pokeBalls: result.progress.pokeBalls,
-					greatBalls: result.progress.greatBalls,
-					masterBalls: result.progress.masterBalls,
+					...await this.userMapRepository.findBallCounts(userId),
 					perks: readCampaignPerks(result.progress.perks),
 					evolutions: result.evolutions,
+					learnedMoves: result.learnedMoves,
 				};
 			case 'UNAVAILABLE':
 				throw new BadRequestException('Não há loja aberta na casa atual');

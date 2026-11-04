@@ -11,6 +11,7 @@ import {
 	activeMoves,
 	BattleEvent,
 	canChooseMove,
+	choiceLockedMoveId,
 	chooseAiMove,
 	Combatant,
 	createCombatant,
@@ -20,15 +21,28 @@ import {
 	resolveBattleTurn,
 	SideKey,
 	STRUGGLE,
+	TurnResult,
 } from '../../../battles/domain/battle-engine';
-import { BATTLE_MOVE_COUNT, BattleMove, initialPp, toBattleMoves } from '../../../battles/domain/battle-rules';
+import { BattleMove, initialPp } from '../../../battles/domain/battle-rules';
 import { pokemonStats, StatTable } from '../../../battles/domain/battle-stats';
 import { MajorStatus, StageStat } from '../../../battles/domain/move-effects';
 import { Matchup, readTypes, typeMatchup } from '../../../battles/domain/type-chart';
 import {
+	levelUpMoves,
 	PokemonBattleEncounter,
 	PokemonRepository,
+	wildMoves,
 } from '../../../pokemon/domain/repositories/pokemon.repository';
+import { battleMoveIds } from '../../../pokemon/domain/entities/pokemon-moves';
+import {
+	applyBattleItem,
+	applyMedicine,
+	isBattleOnly,
+	isMedicine,
+	ItemEffect,
+	readItemEffect,
+	toHeldItem,
+} from '../../../items/domain/entities/item-effect';
 import { calculateBattleExperience, MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
 import { drawCaptureChance } from '../../../pokemon/domain/entities/pokemon-rarity';
 import {
@@ -40,16 +54,18 @@ import { BATTLE_VICTORY_COINS, BOSS_VICTORY_COINS } from '../../domain/entities/
 import {
 	AMULET_COIN_MULTIPLIER,
 	CampaignPerks,
-	GREAT_BALL_BONUS,
 	LUCKY_EGG_MULTIPLIER,
 	readCampaignPerks,
 } from '../../domain/entities/campaign-perks.entity';
+import { BALL_BONUS, BALL_NAMES } from '../../domain/entities/capture-balls';
 import { isRoguelikeMap, MapNodeType } from '../../domain/entities/roguelike-map.entity';
 import {
 	BallCounts,
 	BattleCaptureResolution,
+	BattleItemUse,
 	CampaignPartyPokemon,
 	CaptureBall,
+	LearnedMoveEvent,
 	PokemonEvolutionEvent,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
@@ -57,8 +73,9 @@ import {
 const ENCOUNTER_NODE_TYPES: MapNodeType[] = ['BATTLE', 'EVENT', 'BOSS'];
 
 export type CampaignBattleSide = 'PLAYER' | 'ENEMY';
-// Engine events with the side named from the player's point of view.
-export type CampaignBattleEvent = Omit<BattleEvent, 'side'> & { side: CampaignBattleSide };
+// Engine events with the side named from the player's point of view (weather and Haze have no side).
+type WithPlayerSide<E> = E extends { side: SideKey } ? Omit<E, 'side'> & { side: CampaignBattleSide } : E;
+export type CampaignBattleEvent = WithPlayerSide<BattleEvent>;
 
 type MoveView = BattleMove & { ppRemaining: number; effectiveness: number | null };
 
@@ -114,7 +131,9 @@ export interface BattleTurnResponse {
 	coinsAwarded: number;
 	// Pokémon that reached their drawn level with this victory's XP and evolved.
 	evolutions: PokemonEvolutionEvent[];
-	// A victory offers a capture only while the campaign has Poké Balls.
+	// Moves learned with this victory's XP (`equipped` false: all four slots were taken).
+	learnedMoves: LearnedMoveEvent[];
+	// A victory offers a capture only while the trainer has balls (campaign or bag).
 	captureAvailable: boolean;
 	capturePokemonId: number | null;
 	turn: number;
@@ -142,7 +161,7 @@ export interface BattleTurnResponse {
 	nextTurn: number | null;
 }
 
-// `pokeBalls`, `greatBalls`, `masterBalls`: the balls left in the campaign after this attempt.
+// `pokeBalls`, `greatBalls`, `ultraBalls`, `masterBalls`: the balls left (campaign + bag) after this attempt.
 export interface BattleCaptureResponse extends BallCounts {
 	outcome: 'CAPTURED' | 'FAILED';
 	// The ball thrown.
@@ -155,11 +174,10 @@ export interface BattleCaptureResponse extends BallCounts {
 	evolutions: PokemonEvolutionEvent[];
 }
 
-const BALL_NAMES: Record<CaptureBall, string> = {
-	POKE_BALL: 'Poké Bolas',
-	GREAT_BALL: 'Grandes Bolas',
-	MASTER_BALL: 'Bolas Mestras',
-};
+// What the trainer does in a turn: a move, or an item from the bag on a party Pokémon.
+type TurnAction =
+	| { kind: 'MOVE'; moveId: number }
+	| { kind: 'ITEM'; itemId: number; targetUserPokemonId: string | null; moveId: number | null };
 
 // Leftovers, Focus Band and Protein from the shop, applied to the player's Pokémon in every battle.
 function playerBattlePerks(perks: CampaignPerks) {
@@ -200,7 +218,7 @@ export class RoguelikeBattleUseCase {
 
 		const player = await this.getPartyPokemon(userId, userPokemonId);
 		const playerData = await this.getSpecies(player.pokemon.id);
-		this.requireSixMoves(playerData);
+		const playerMoves = await this.playerMoves(player, playerData);
 
 		const savedBattle = progress.activeBattleData;
 		let existingBattle: ActiveBattle | null = null;
@@ -223,7 +241,7 @@ export class RoguelikeBattleUseCase {
 					throw new ConflictException('Já existe uma batalha ativa com outro Pokémon');
 				}
 				const enemyData = await this.getSpecies(existingBattle.enemyPokemonId);
-				return this.toBattleResponse(existingBattle, player, playerData, enemyData);
+				return this.toBattleResponse(existingBattle, player, playerMoves, enemyData);
 			}
 
 			// A new Pokémon comes in: the fainted one's stat changes and confusion leave with it
@@ -232,7 +250,7 @@ export class RoguelikeBattleUseCase {
 				...existingBattle,
 				status: 'ACTIVE',
 				playerUserPokemonId: userPokemonId,
-				playerMovePp: this.initialPp(playerData),
+				playerMovePp: initialPp(playerMoves),
 				playerVolatile: battlePerks.volatile,
 				participatingPokemonIds: [...new Set([
 					...(existingBattle.participatingPokemonIds ?? [existingBattle.playerUserPokemonId]),
@@ -252,11 +270,11 @@ export class RoguelikeBattleUseCase {
 			}
 		} else {
 			const enemyData = await this.getSpecies(progress.activeEncounterPokemonId);
-			this.requireSixMoves(enemyData);
 			const floor = progress.mapData.floors.find((item) =>
 				item.nodes.some(({ id }) => id === node.id),
 			);
-			const enemyLevel = Math.min(MAX_POKEMON_LEVEL, floor?.index ?? 1);
+			const enemyLevel = Math.min(MAX_POKEMON_LEVEL, Math.max(1, floor?.index ?? 1));
+			const enemyMoves = this.requireMoves(enemyData.name, wildMoves(enemyData, enemyLevel));
 			const enemyMaxHp = pokemonStats(enemyData.stats, enemyLevel).hp;
 			battle = {
 				status: 'ACTIVE',
@@ -266,8 +284,8 @@ export class RoguelikeBattleUseCase {
 				enemyLevel,
 				enemyCurrentHp: enemyMaxHp,
 				enemyMaxHp,
-				playerMovePp: this.initialPp(playerData),
-				enemyMovePp: this.initialPp(enemyData),
+				playerMovePp: initialPp(playerMoves),
+				enemyMovePp: initialPp(enemyMoves),
 				participatingPokemonIds: [userPokemonId],
 				experienceMultiplier: node.type === 'BOSS' ? 1.5 : 1,
 				enemyStatus: null,
@@ -289,7 +307,7 @@ export class RoguelikeBattleUseCase {
 		}
 
 		const enemyData = await this.getSpecies(battle.enemyPokemonId);
-		return this.toBattleResponse(battle, player, playerData, enemyData);
+		return this.toBattleResponse(battle, player, playerMoves, enemyData);
 	}
 
 	async get(userId: string): Promise<BattleStateResponse> {
@@ -299,10 +317,25 @@ export class RoguelikeBattleUseCase {
 			this.getSpecies(player.pokemon.id),
 			this.getSpecies(battle.enemyPokemonId),
 		]);
-		return this.toBattleResponse(battle, player, playerData, enemyData);
+		return this.toBattleResponse(battle, player, await this.playerMoves(player, playerData), enemyData);
 	}
 
 	async turn(userId: string, moveId: number): Promise<BattleTurnResponse> {
+		return this.playTurn(userId, { kind: 'MOVE', moveId });
+	}
+
+	// An item from the bag instead of a move: on the Pokémon fighting (remédios, PP, X items) or on
+	// another party Pokémon (remédios, Revive). The wild Pokémon still attacks.
+	async useItem(
+		userId: string,
+		itemId: number,
+		targetUserPokemonId: string | null,
+		moveId: number | null,
+	): Promise<BattleTurnResponse> {
+		return this.playTurn(userId, { kind: 'ITEM', itemId, targetUserPokemonId, moveId });
+	}
+
+	private async playTurn(userId: string, action: TurnAction): Promise<BattleTurnResponse> {
 		const { battle, isBoss, balls, perks } = await this.findActiveBattle(userId);
 		if (battle.status !== 'ACTIVE') {
 			throw new BadRequestException('Escolha outro Pokémon saudável para continuar a batalha');
@@ -314,27 +347,139 @@ export class RoguelikeBattleUseCase {
 			this.getSpecies(battle.enemyPokemonId),
 			this.pokemonRepository.findMoveCatalog(),
 		]);
-		this.requireSixMoves(playerData);
-		this.requireSixMoves(enemyData);
-
-		const playerCombatant = this.toPlayerCombatant(battle, player, playerData);
+		const playerMoves = await this.playerMoves(player, playerData);
+		let playerCombatant = this.toPlayerCombatant(battle, player, playerMoves);
 		const enemyCombatant = this.toEnemyCombatant(battle, enemyData);
-		if (!canChooseMove(playerCombatant, moveId)) {
-			const known = activeMoves(playerCombatant).some(({ id }) => id === moveId);
-			throw new BadRequestException(known
-				? 'Esse movimento não possui PP restante'
-				: 'Esse movimento não pertence ao Pokémon ativo');
+		let party: CampaignPartyPokemon[];
+		let itemUse: BattleItemUse | null = null;
+		let itemEvents: BattleEvent[] = [];
+
+		if (action.kind === 'MOVE') {
+			if (!canChooseMove(playerCombatant, action.moveId)) {
+				const known = activeMoves(playerCombatant).some(({ id }) => id === action.moveId);
+				throw new BadRequestException(known
+					? choiceLockedMoveId(playerCombatant) !== null
+						? 'A Faixa de Escolha prende o Pokémon ao primeiro golpe usado'
+						: 'Esse movimento não possui PP restante'
+					: 'Esse movimento não pertence ao Pokémon ativo');
+			}
+			party = await this.userMapRepository.findParty(userId);
+		} else {
+			const used = await this.prepareItem(
+				userId,
+				action,
+				battle.playerUserPokemonId,
+				playerCombatant,
+				await this.userMapRepository.findParty(userId),
+			);
+			playerCombatant = used.combatant;
+			party = used.party;
+			itemUse = used.itemUse;
+			itemEvents = used.events;
 		}
 
 		const result = resolveBattleTurn(
-			{ combatant: playerCombatant, moveId },
+			{ combatant: playerCombatant, moveId: action.kind === 'MOVE' ? action.moveId : null, skip: action.kind === 'ITEM' },
 			{ combatant: enemyCombatant, moveId: chooseAiMove(enemyCombatant, playerCombatant) },
 			{ moveCatalog },
 		);
+		result.events.unshift(...itemEvents);
+		return this.finishTurn(userId, battle, isBoss, balls, perks, player, playerCombatant, enemyData, party, result, itemUse);
+	}
+
+	// Checks the item and applies it before the turn; the item is only spent when the turn is saved.
+	private async prepareItem(
+		userId: string,
+		action: Extract<TurnAction, { kind: 'ITEM' }>,
+		activeUserPokemonId: string,
+		combatant: Combatant,
+		party: CampaignPartyPokemon[],
+	): Promise<{ combatant: Combatant; party: CampaignPartyPokemon[]; itemUse: BattleItemUse; events: BattleEvent[] }> {
+		const stack = await this.userMapRepository.findBagItem(userId, action.itemId);
+		if (!stack) {
+			throw new BadRequestException('Você não tem esse item');
+		}
+		const effect = readItemEffect(stack.item.effect);
+		if (!effect || (!isMedicine(effect) && !isBattleOnly(effect))) {
+			throw new BadRequestException(effect?.kind === 'BALL'
+				? 'As Poké Bolas são lançadas depois de vencer a batalha'
+				: 'Esse item não pode ser usado na batalha');
+		}
+		if (lockedMoveId(combatant) !== null || mustRecharge(combatant)) {
+			throw new BadRequestException('O Pokémon está preso ao golpe deste turno e não pode receber itens');
+		}
+		const itemEvent = (targetName: string): BattleEvent => ({
+			type: 'ITEM',
+			side: 'A',
+			itemName: stack.item.name,
+			displayName: stack.item.displayName,
+			targetName,
+		});
+
+		const targetId = action.targetUserPokemonId ?? activeUserPokemonId;
+		const target = party.find(({ id }) => id === targetId);
+		if (!target) {
+			throw new BadRequestException('O Pokémon escolhido não está na equipe');
+		}
+		if (target.id === activeUserPokemonId) {
+			const applied = applyBattleItem(combatant, 'A', effect, action.moveId ?? undefined);
+			if (!applied) {
+				throw new BadRequestException('Esse item não teria efeito agora');
+			}
+			return {
+				combatant: applied.combatant,
+				party,
+				itemUse: { itemId: stack.item.id },
+				events: [itemEvent(combatant.name), ...applied.events],
+			};
+		}
+
+		// Another party Pokémon (Revive brings a fainted one back): only remédios.
+		const care = isMedicine(effect)
+			? applyMedicine(this.careOf(target), effect)
+			: null;
+		if (!care) {
+			throw new BadRequestException(isBattleOnly(effect)
+				? 'Esse item só vale para o Pokémon que está lutando'
+				: 'Esse item não teria efeito nesse Pokémon');
+		}
+		return {
+			combatant,
+			party: party.map((member) => member.id === target.id
+				? { ...member, currentHp: care.currentHp, campaignStatus: care.status }
+				: member),
+			itemUse: {
+				itemId: stack.item.id,
+				target: { userPokemonId: target.id, currentHp: care.currentHp, status: care.status },
+			},
+			events: [itemEvent(target.pokemon.name)],
+		};
+	}
+
+	private careOf(member: CampaignPartyPokemon) {
+		return {
+			currentHp: Math.min(member.currentHp ?? member.battleStats.hp, member.battleStats.hp),
+			maxHp: member.battleStats.hp,
+			status: member.campaignStatus,
+		};
+	}
+
+	private async finishTurn(
+		userId: string,
+		battle: ActiveBattle,
+		isBoss: boolean,
+		balls: BallCounts,
+		perks: CampaignPerks,
+		player: CampaignPartyPokemon,
+		playerCombatant: Combatant,
+		enemyData: PokemonBattleEncounter,
+		party: CampaignPartyPokemon[],
+		result: TurnResult,
+		itemUse: BattleItemUse | null,
+	): Promise<BattleTurnResponse> {
 		const playerHp = result.A.currentHp;
 		const enemyHp = result.B.currentHp;
 
-		const party = await this.userMapRepository.findParty(userId);
 		const anotherHealthyPokemonExists = party.some((member) =>
 			member.id !== player.id && (member.currentHp ?? member.battleStats.hp) > 0,
 		);
@@ -364,7 +509,7 @@ export class RoguelikeBattleUseCase {
 				participatingPokemonIds: battle.participatingPokemonIds ?? [battle.playerUserPokemonId],
 			};
 		const captureAvailable = outcome === 'VICTORY'
-			&& balls.pokeBalls + balls.greatBalls + balls.masterBalls > 0;
+			&& balls.pokeBalls + balls.greatBalls + balls.ultraBalls + balls.masterBalls > 0;
 		const experienceAwarded = outcome === 'VICTORY'
 			? this.calculateExperienceAwards(
 				party,
@@ -376,8 +521,12 @@ export class RoguelikeBattleUseCase {
 				(battle.experienceMultiplier ?? 1) * (perks.luckyEgg ? LUCKY_EGG_MULTIPLIER : 1),
 			)
 			: [];
+		// The shop's Amulet Coin, or one held by a Pokémon that fought, doubles the coins (not both).
+		const participants = battle.participatingPokemonIds ?? [battle.playerUserPokemonId];
+		const amuletCoin = perks.amuletCoin || party.some((member) =>
+			participants.includes(member.id) && this.heldItemOf(member)?.held === 'AMULET_COIN');
 		const coinsAwarded = outcome === 'VICTORY'
-			? (isBoss ? BOSS_VICTORY_COINS : BATTLE_VICTORY_COINS) * (perks.amuletCoin ? AMULET_COIN_MULTIPLIER : 1)
+			? (isBoss ? BOSS_VICTORY_COINS : BATTLE_VICTORY_COINS) * (amuletCoin ? AMULET_COIN_MULTIPLIER : 1)
 			: 0;
 		// A fainted Pokémon loses its status, as in the games.
 		const playerStatus = playerHp === 0 ? null : result.A.status;
@@ -396,12 +545,14 @@ export class RoguelikeBattleUseCase {
 				: null,
 			coinsAwarded,
 			{ status: playerStatus, sleepTurns: playerStatus === 'SLEEP' ? result.A.sleepTurns : null },
+			itemUse,
 		);
 		if (!saved) {
 			throw new ConflictException('A batalha foi atualizada em outra requisição');
 		}
 
-		const events = result.events.map((event) => ({ ...event, side: SIDE_NAMES[event.side] }));
+		const events = result.events.map((event) =>
+			('side' in event ? { ...event, side: SIDE_NAMES[event.side] } : event) as CampaignBattleEvent);
 		const usedMove = (side: SideKey) => {
 			const used = result.events.find((event) => event.type === 'MOVE' && event.side === side);
 			return used && used.type === 'MOVE' ? { id: used.moveId, name: used.moveName } : null;
@@ -414,6 +565,7 @@ export class RoguelikeBattleUseCase {
 			experienceAwarded,
 			coinsAwarded,
 			evolutions: saved.evolutions,
+			learnedMoves: saved.learnedMoves,
 			captureAvailable,
 			capturePokemonId: captureAvailable ? enemyData.id : null,
 			turn: battle.turn,
@@ -440,7 +592,7 @@ export class RoguelikeBattleUseCase {
 	}
 
 	// The chance is drawn inside the species' rarity window on every attempt.
-	// The Great Ball adds GREAT_BALL_BONUS points; the Master Ball never fails, but does not work on
+	// Great and Ultra Balls add BALL_BONUS points; the Master Ball never fails, but does not work on
 	// mythical and legendary Pokémon.
 	async captureAfterVictory(userId: string, ball: CaptureBall = 'POKE_BALL'): Promise<BattleCaptureResponse> {
 		const progress = await this.userMapRepository.findByUserId(userId);
@@ -453,11 +605,7 @@ export class RoguelikeBattleUseCase {
 			throw new BadRequestException('A Bola Mestra não funciona em Pokémon míticos e lendários');
 		}
 		const drawn = drawCaptureChance(species.rarity);
-		const chance = ball === 'MASTER_BALL'
-			? 100
-			: ball === 'GREAT_BALL'
-				? Math.min(100, drawn + GREAT_BALL_BONUS)
-				: drawn;
+		const chance = ball === 'MASTER_BALL' ? 100 : Math.min(100, drawn + BALL_BONUS[ball]);
 		const resolution = await this.userMapRepository.resolvePendingCapture(
 			userId,
 			randomInt(100) < chance,
@@ -537,18 +685,25 @@ export class RoguelikeBattleUseCase {
 			multiplier,
 		);
 		const sharedAmount = Math.floor(amount / 2);
+		// A held Lucky Egg gives its holder 50% more.
+		const withEgg = (member: CampaignPartyPokemon, value: number) =>
+			this.heldItemOf(member)?.held === 'LUCKY_EGG' ? Math.floor(value * LUCKY_EGG_MULTIPLIER) : value;
 		return [
-			...participants.map(({ id }) => ({ userPokemonId: id, amount, shared: false })),
+			...participants.map((member) => ({ userPokemonId: member.id, amount: withEgg(member, amount), shared: false })),
 			...standing
 				.filter(({ id }) => !participatingPokemonIds.includes(id) && sharedAmount > 0)
-				.map(({ id }) => ({ userPokemonId: id, amount: sharedAmount, shared: true })),
+				.map((member) => ({ userPokemonId: member.id, amount: withEgg(member, sharedAmount), shared: true })),
 		];
+	}
+
+	private heldItemOf(member: CampaignPartyPokemon) {
+		return toHeldItem(member.heldItem ? readItemEffect(member.heldItem.effect) : null);
 	}
 
 	private toPlayerCombatant(
 		battle: ActiveBattle,
 		player: CampaignPartyPokemon,
-		playerData: PokemonBattleEncounter,
+		moves: BattleMove[],
 	): Combatant {
 		return createCombatant({
 			name: player.pokemon.name,
@@ -556,7 +711,8 @@ export class RoguelikeBattleUseCase {
 			types: readTypes(player.pokemon.types),
 			stats: player.battleStats,
 			currentHp: Math.min(player.currentHp ?? player.battleStats.hp, player.battleStats.hp),
-			moves: this.toMoves(playerData),
+			heldItem: this.heldItemOf(player),
+			moves,
 			pp: { ...battle.playerMovePp },
 			status: player.campaignStatus,
 			sleepTurns: player.campaignSleepTurns ?? 0,
@@ -572,7 +728,7 @@ export class RoguelikeBattleUseCase {
 			types: readTypes(enemyData.types),
 			stats: { ...pokemonStats(enemyData.stats, battle.enemyLevel), hp: battle.enemyMaxHp },
 			currentHp: battle.enemyCurrentHp,
-			moves: this.toMoves(enemyData),
+			moves: this.enemyMoves(battle, enemyData),
 			pp: { ...battle.enemyMovePp },
 			status: battle.enemyStatus ?? null,
 			sleepTurns: battle.enemySleepTurns ?? 0,
@@ -605,11 +761,7 @@ export class RoguelikeBattleUseCase {
 
 		return {
 			isBoss: node.type === 'BOSS',
-			balls: {
-				pokeBalls: progress.pokeBalls ?? 0,
-				greatBalls: progress.greatBalls ?? 0,
-				masterBalls: progress.masterBalls ?? 0,
-			},
+			balls: await this.userMapRepository.findBallCounts(userId),
 			perks: readCampaignPerks(progress.perks),
 			battle: {
 				...battle,
@@ -637,29 +789,31 @@ export class RoguelikeBattleUseCase {
 		return pokemon;
 	}
 
-	private requireSixMoves(pokemon: PokemonBattleEncounter): void {
-		if (pokemon.moves.length !== BATTLE_MOVE_COUNT) {
-			throw new InternalServerErrorException(
-				`Pokémon ${pokemon.name} não possui os seis movimentos necessários para a batalha`,
-			);
+	private requireMoves(name: string, moves: BattleMove[]): BattleMove[] {
+		if (moves.length === 0) {
+			throw new InternalServerErrorException(`Pokémon ${name} não possui golpes para a batalha`);
 		}
+		return moves;
 	}
 
-	private toMoves(pokemon: PokemonBattleEncounter): BattleMove[] {
-		return toBattleMoves(pokemon);
+	// The moves the trainer chose for this Pokémon (the default ones when it has none saved yet).
+	private async playerMoves(player: CampaignPartyPokemon, species: PokemonBattleEncounter): Promise<BattleMove[]> {
+		const moves = await this.pokemonRepository.findMoves(battleMoveIds(player, levelUpMoves(species)));
+		return this.requireMoves(player.pokemon.name, moves);
 	}
 
-	private initialPp(pokemon: PokemonBattleEncounter): Record<string, number> {
-		return initialPp(this.toMoves(pokemon));
+	// The wild Pokémon uses the last four moves its species learns up to its level.
+	private enemyMoves(battle: ActiveBattle, enemyData: PokemonBattleEncounter): BattleMove[] {
+		return wildMoves(enemyData, battle.enemyLevel);
 	}
 
 	private toBattleResponse(
 		battle: ActiveBattle,
 		player: CampaignPartyPokemon,
-		playerData: PokemonBattleEncounter,
+		playerMoves: BattleMove[],
 		enemyData: PokemonBattleEncounter,
 	): BattleStateResponse {
-		const playerCombatant = this.toPlayerCombatant(battle, player, playerData);
+		const playerCombatant = this.toPlayerCombatant(battle, player, playerMoves);
 		const enemyCombatant = this.toEnemyCombatant(battle, enemyData);
 		const enemyTypes = activeTypes(enemyCombatant);
 		// A transformed Pokémon shows the copied moves with their own PP.
@@ -683,7 +837,7 @@ export class RoguelikeBattleUseCase {
 				status: playerCombatant.status,
 				stages: playerCombatant.volatile.stages ?? {},
 				confused: (playerCombatant.volatile.confusionTurns ?? 0) > 0,
-				lockedMoveId: lockedMoveId(playerCombatant),
+				lockedMoveId: lockedMoveId(playerCombatant) ?? choiceLockedMoveId(playerCombatant),
 				mustRecharge: mustRecharge(playerCombatant),
 				moves: moves.length > 0 && moves.every(({ ppRemaining }) => ppRemaining <= 0)
 					? [...moves, { ...STRUGGLE, ppRemaining: 1, effectiveness: 1 }]
@@ -707,7 +861,7 @@ export class RoguelikeBattleUseCase {
 					types: enemyData.types,
 					stats: enemyData.stats,
 				},
-				moves: this.toMoves(enemyData).map((move) => ({
+				moves: this.enemyMoves(battle, enemyData).map((move) => ({
 					...move,
 					ppRemaining: battle.enemyMovePp[String(move.id)] ?? 0,
 				})),

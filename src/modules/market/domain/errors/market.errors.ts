@@ -29,3 +29,9 @@ export class OwnMarketEntryError extends Error {
 }
 
 export class TradePokemonUnavailableError extends Error {}
+
+export class ItemNotFoundError extends Error {}
+
+export class ItemNotInBagError extends Error {}
+
+export class ItemListingNotFoundError extends Error {}

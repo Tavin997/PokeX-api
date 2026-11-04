@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { CampaignHistory, CampaignResult, PokemonCondition, Prisma, UserMapProgress, UserPokemon } from '@prisma/client';
+import { CampaignHistory, CampaignResult, Item, PokemonCondition, Prisma, UserMapProgress } from '@prisma/client';
 import { pokemonStats } from '../../../battles/domain/battle-stats';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
+import { takeFromBag } from '../../../items/infrastructure/bag';
 import {
-	EvolutionLink,
-	resolveEvolutions,
-	rollEvolutionLevels,
-} from '../../../pokemon/domain/entities/pokemon-evolution';
+	createTrainerPokemon,
+	findEvolutionLinks,
+	gainExperience,
+} from '../../../pokemon/infrastructure/pokemon-progression';
 import { isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
-import { calculateLevelFromExperience, MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
+import { MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
+import { BALL_ITEM_NAMES, CAPTURE_BALLS } from '../../domain/entities/capture-balls';
 import { CAMPAIGN_VICTORY_COINS, STARTING_POKE_BALLS } from '../../domain/entities/match-rewards';
 import {
 	lastingPerkFlag,
@@ -29,12 +31,13 @@ import {
 import {
 	BallCounts,
 	BattleCaptureResolution,
+	BattleItemUse,
 	BattleUpdateResult,
 	CaptureBall,
 	CampaignFinishResult,
 	CampaignPartyPokemon,
 	BattleExperienceAward,
-	EvolvedSpecies,
+	LearnedMoveEvent,
 	NodeEntryUpdate,
 	PerkChoiceResult,
 	PokemonEvolutionEvent,
@@ -43,24 +46,21 @@ import {
 
 class CampaignUpdateRejectedError extends Error {}
 
-const BALL_COLUMNS: Record<CaptureBall, keyof BallCounts> = {
+// Campaign columns of the balls it gives (Ultra Balls only come from the bag).
+const BALL_COLUMNS: Record<CaptureBall, 'pokeBalls' | 'greatBalls' | 'masterBalls' | null> = {
 	POKE_BALL: 'pokeBalls',
 	GREAT_BALL: 'greatBalls',
+	ULTRA_BALL: null,
+	MASTER_BALL: 'masterBalls',
+};
+const BALL_COUNT_KEYS: Record<CaptureBall, keyof BallCounts> = {
+	POKE_BALL: 'pokeBalls',
+	GREAT_BALL: 'greatBalls',
+	ULTRA_BALL: 'ultraBalls',
 	MASTER_BALL: 'masterBalls',
 };
 
-type PokemonWithSpeciesStats = UserPokemon & { pokemon: { stats: Prisma.JsonValue } };
-
-const campaignPartyInclude = { pokemon: true } as const;
-
-const evolvedSpeciesSelect = {
-	id: true,
-	name: true,
-	frontSpriteUrl: true,
-	backSpriteUrl: true,
-	types: true,
-	stats: true,
-} as const;
+const campaignPartyInclude = { pokemon: true, heldItem: true } as const;
 
 function toCampaignPartyPokemon(
 	member: Prisma.UserPokemonGetPayload<{ include: typeof campaignPartyInclude }>,
@@ -341,6 +341,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		pendingCapture?: { pokemonId: number; level: number } | null,
 		coinsAwarded = 0,
 		playerCondition?: { status: PokemonCondition | null; sleepTurns: number | null },
+		itemUse: BattleItemUse | null = null,
 	): Promise<BattleUpdateResult | null> {
 		if (experienceAwards.length > 0 && battleState !== null) {
 			throw new Error('A recompensa de experiência só pode ser aplicada ao finalizar a batalha');
@@ -379,6 +380,24 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				if (player.count !== 1) {
 					return null;
 				}
+				if (itemUse) {
+					if (!await takeFromBag(transaction, userId, itemUse.itemId)) {
+						throw new CampaignUpdateRejectedError();
+					}
+					if (itemUse.target) {
+						const target = await transaction.userPokemon.updateMany({
+							where: { id: itemUse.target.userPokemonId, userId, inParty: true },
+							data: {
+								currentHp: itemUse.target.currentHp,
+								campaignStatus: itemUse.target.status,
+								...(itemUse.target.status === null ? { campaignSleepTurns: null } : {}),
+							},
+						});
+						if (target.count !== 1) {
+							throw new CampaignUpdateRejectedError();
+						}
+					}
+				}
 				// Only a won battle awards coins, so they also count the victory for the campaign summary.
 				const wonBattle = coinsAwarded > 0;
 				const updated = await transaction.userMapProgress.updateMany({
@@ -413,8 +432,9 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					});
 				}
 
-				const links = experienceAwards.length > 0 ? await this.findEvolutionLinks(transaction) : [];
+				const links = experienceAwards.length > 0 ? await findEvolutionLinks(transaction) : [];
 				const evolutions: PokemonEvolutionEvent[] = [];
+				const learnedMoves: LearnedMoveEvent[] = [];
 				const awardedPokemonIds = new Set<string>();
 				for (const award of experienceAwards) {
 					if (
@@ -438,15 +458,17 @@ export class PrismaUserMapRepository implements UserMapRepository {
 						throw new Error('Um Pokémon participante da batalha não pertence à party do usuário');
 					}
 
-					evolutions.push(...await this.gainExperience(
+					const progress = await gainExperience(
 						transaction,
 						userId,
 						pokemon,
 						pokemon.experience + award.experience,
 						links,
-					));
+					);
+					evolutions.push(...progress.evolutions);
+					learnedMoves.push(...progress.learnedMoves);
 				}
-				return { evolutions };
+				return { evolutions, learnedMoves };
 			});
 		} catch (error) {
 			if (error instanceof CampaignUpdateRejectedError) {
@@ -483,8 +505,13 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			) {
 				throw new Error('O estado salvo da captura após batalha é inválido');
 			}
-			if (progress[column] <= 0) {
-				return { status: 'NO_BALL' };
+			// Every attempt spends the ball thrown, caught or not: the campaign's first, then the bag's.
+			const fromCampaign = column !== null && progress[column] > 0;
+			if (!fromCampaign) {
+				const bagBall = await transaction.item.findUnique({ where: { name: BALL_ITEM_NAMES[ball] }, select: { id: true } });
+				if (!bagBall || !await takeFromBag(transaction, userId, bagBall.id)) {
+					return { status: 'NO_BALL' };
+				}
 			}
 
 			const resolved = await transaction.userMapProgress.updateMany({
@@ -494,18 +521,17 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					pendingCaptureLevel: progress.pendingCaptureLevel,
 					activeBattleData: { equals: Prisma.DbNull },
 					activeEncounterPokemonId: null,
-					[column]: { gt: 0 },
+					...(fromCampaign && column ? { [column]: { gt: 0 } } : {}),
 					expiresAt: { gt: new Date() },
 				},
-				// Every attempt spends the ball thrown, caught or not.
 				data: {
 					pendingCapturePokemonId: null,
 					pendingCaptureLevel: null,
-					[column]: { decrement: 1 },
+					...(fromCampaign && column ? { [column]: { decrement: 1 } } : {}),
 				},
 			});
 			if (resolved.count !== 1) {
-				return { status: 'NOT_AVAILABLE' };
+				throw new Error('A captura pendente mudou durante a tentativa');
 			}
 
 			const pokemonId = progress.pendingCapturePokemonId;
@@ -516,42 +542,22 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					? { seen: true, caught: true }
 					: { seen: true },
 			});
-			const balls: BallCounts = {
+			const balls = await this.countBalls(transaction, userId, {
 				pokeBalls: progress.pokeBalls,
 				greatBalls: progress.greatBalls,
 				masterBalls: progress.masterBalls,
-				[column]: progress[column] - 1,
-			};
+				...(fromCampaign && column ? { [column]: progress[column] - 1 } : {}),
+			});
 			if (!captureSucceeded) {
 				return { status: 'FAILED', balls };
 			}
 
 			// A wild Pokémon past its drawn levels arrives evolved, as if it had leveled up with the trainer.
-			const level = Math.min(progress.pendingCaptureLevel, 100);
-			const evolutionLevels = rollEvolutionLevels();
-			const reached = resolveEvolutions(pokemonId, level, evolutionLevels, await this.findEvolutionLinks(transaction));
-			const evolved = await this.recordEvolutions(transaction, userId, pokemonId, reached);
-			const speciesId = reached.length > 0 ? reached[reached.length - 1] : pokemonId;
-			const speciesStats = evolved.stats ?? (await transaction.pokemon.findUniqueOrThrow({
-				where: { id: pokemonId },
-				select: { stats: true },
-			})).stats;
-
 			// Trainers may hold several Pokémon of one species: a capture always adds a new one.
-			const sameSpecies = await transaction.userPokemon.findFirst({
-				where: { userId, pokemonId: speciesId },
-				select: { id: true },
-			});
-			const pokemon = await transaction.userPokemon.create({
-				data: {
-					userId,
-					pokemonId: speciesId,
-					inParty: false,
-					experience: level === 1 ? 0 : level ** 3,
-					level,
-					...evolutionLevels,
-					currentHp: pokemonStats(speciesStats, level).hp,
-				},
+			const level = Math.min(progress.pendingCaptureLevel, 100);
+			const { pokemon, evolutions } = await createTrainerPokemon(transaction, userId, pokemonId, level);
+			const sameSpecies = await transaction.userPokemon.count({
+				where: { userId, pokemonId: pokemon.pokemonId, id: { not: pokemon.id } },
 			});
 			await transaction.userMapProgress.update({
 				where: { userId },
@@ -560,8 +566,8 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			return {
 				status: 'CAPTURED',
 				pokemon,
-				alreadyOwned: sameSpecies !== null,
-				evolutions: evolved.steps.map((step) => ({ userPokemonId: pokemon.id, level, ...step })),
+				alreadyOwned: sameSpecies > 0,
+				evolutions,
 				balls,
 			};
 		});
@@ -598,6 +604,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			const perks = readCampaignPerks(progress.perks);
 			const data: Prisma.UserMapProgressUpdateInput = { shopOffer: { ...offer, chosen: perk } };
 			let evolutions: PokemonEvolutionEvent[] = [];
+			let learnedMoves: LearnedMoveEvent[] = [];
 			switch (perk) {
 				case 'POKE_BALLS':
 					data.pokeBalls = { increment: POKE_BALL_PACK };
@@ -629,13 +636,13 @@ export class PrismaUserMapRepository implements UserMapRepository {
 						return { status: 'MAX_LEVEL' };
 					}
 					const level = Math.min(MAX_POKEMON_LEVEL, pokemon.level + RARE_CANDY_LEVELS);
-					evolutions = await this.gainExperience(
+					({ evolutions, learnedMoves } = await gainExperience(
 						transaction,
 						userId,
 						pokemon,
 						Math.max(pokemon.experience, level ** 3),
-						await this.findEvolutionLinks(transaction),
-					);
+						await findEvolutionLinks(transaction),
+					));
 					break;
 				}
 				case 'RARE_INCENSE':
@@ -652,35 +659,8 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				}
 			}
 			const updated = await transaction.userMapProgress.update({ where: { userId }, data });
-			return { status: 'APPLIED', progress: updated, evolutions };
+			return { status: 'APPLIED', progress: updated, evolutions, learnedMoves };
 		});
-	}
-
-	// New XP for a party Pokémon: reaching a drawn level evolves it (same level, the new species'
-	// attributes and moves), and the current HP grows by the maximum HP gained. A fainted one stays fainted.
-	private async gainExperience(
-		transaction: Prisma.TransactionClient,
-		userId: string,
-		pokemon: PokemonWithSpeciesStats,
-		experience: number,
-		links: EvolutionLink[],
-	): Promise<PokemonEvolutionEvent[]> {
-		const level = calculateLevelFromExperience(experience);
-		const reached = resolveEvolutions(pokemon.pokemonId, level, pokemon, links);
-		const evolved = await this.recordEvolutions(transaction, userId, pokemon.pokemonId, reached);
-		const oldMaxHp = pokemonStats(pokemon.pokemon.stats, pokemon.level).hp;
-		const newMaxHp = pokemonStats(evolved.stats ?? pokemon.pokemon.stats, level).hp;
-		const currentHp = pokemon.currentHp ?? oldMaxHp;
-		await transaction.userPokemon.update({
-			where: { id: pokemon.id },
-			data: {
-				experience,
-				level,
-				...(reached.length > 0 ? { pokemonId: reached[reached.length - 1] } : {}),
-				currentHp: currentHp <= 0 ? 0 : Math.min(newMaxHp, currentHp + newMaxHp - oldMaxHp),
-			},
-		});
-		return evolved.steps.map((step) => ({ userPokemonId: pokemon.id, level, ...step }));
 	}
 
 	// Revive: fainted party Pokémon come back with half of their maximum HP.
@@ -805,45 +785,41 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		return value === null ? Prisma.JsonNull : value;
 	}
 
-	private findEvolutionLinks(transaction: Prisma.TransactionClient): Promise<EvolutionLink[]> {
-		return transaction.pokemonEvolution.findMany({ select: { fromPokemonId: true, toPokemonId: true } });
+	async findBallCounts(userId: string): Promise<BallCounts> {
+		return this.countBalls(this.prisma, userId);
 	}
 
-	// Registers each reached species as caught and describes the steps; `stats` are the final
-	// species' base stats (null when the Pokémon did not evolve).
-	private async recordEvolutions(
+	async findBagItem(userId: string, itemId: number): Promise<{ item: Item; quantity: number } | null> {
+		const stack = await this.prisma.userItem.findUnique({
+			where: { userId_itemId: { userId, itemId } },
+			include: { item: true },
+		});
+		return stack && stack.quantity > 0 ? { item: stack.item, quantity: stack.quantity } : null;
+	}
+
+	// The campaign's balls plus the bag's (`campaign`: the campaign's counts when already known).
+	private async countBalls(
 		transaction: Prisma.TransactionClient,
 		userId: string,
-		fromPokemonId: number,
-		reached: number[],
-	): Promise<{ steps: Array<{ from: EvolvedSpecies; to: EvolvedSpecies }>; stats: unknown }> {
-		if (reached.length === 0) {
-			return { steps: [], stats: null };
-		}
-		const species = await transaction.pokemon.findMany({
-			where: { id: { in: [fromPokemonId, ...reached] } },
-			select: evolvedSpeciesSelect,
-		});
-		const byId = new Map(species.map(({ stats: _stats, ...entry }) => [entry.id, entry]));
-		for (const pokemonId of reached) {
-			await transaction.pokedexEntry.upsert({
-				where: { userId_pokemonId: { userId, pokemonId } },
-				create: { userId, pokemonId, seen: true, caught: true },
-				update: { seen: true, caught: true },
-			});
-		}
-		const finalId = reached[reached.length - 1];
-		return {
-			steps: reached.map((toId, index) => {
-				const from = byId.get(index === 0 ? fromPokemonId : reached[index - 1]);
-				const to = byId.get(toId);
-				if (!from || !to) {
-					throw new Error('Os dados da evolução não foram encontrados');
-				}
-				return { from, to };
+		campaign?: { pokeBalls: number; greatBalls: number; masterBalls: number },
+	): Promise<BallCounts> {
+		const [progress, bag] = await Promise.all([
+			campaign ?? transaction.userMapProgress.findUnique({
+				where: { userId },
+				select: { pokeBalls: true, greatBalls: true, masterBalls: true },
 			}),
-			stats: species.find(({ id }) => id === finalId)?.stats ?? null,
-		};
+			transaction.userItem.findMany({
+				where: { userId, item: { name: { in: Object.values(BALL_ITEM_NAMES) } } },
+				select: { quantity: true, item: { select: { name: true } } },
+			}),
+		]);
+		const counts: BallCounts = { pokeBalls: 0, greatBalls: 0, ultraBalls: 0, masterBalls: 0 };
+		for (const ball of CAPTURE_BALLS) {
+			const column = BALL_COLUMNS[ball];
+			const inBag = bag.find(({ item }) => item.name === BALL_ITEM_NAMES[ball])?.quantity ?? 0;
+			counts[BALL_COUNT_KEYS[ball]] = (column && progress ? progress[column] : 0) + inBag;
+		}
+		return counts;
 	}
 
 	private async healParty(

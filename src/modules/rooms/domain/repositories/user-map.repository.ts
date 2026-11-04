@@ -1,6 +1,7 @@
 import {
 	CampaignHistory,
 	CampaignResult,
+	Item,
 	PokemonCondition,
 	Prisma,
 	UserMapProgress,
@@ -8,7 +9,18 @@ import {
 } from '@prisma/client';
 import { StatTable } from '../../../battles/domain/battle-stats';
 import { CampaignPerks, ShopOffer, ShopPerk } from '../entities/campaign-perks.entity';
-import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
+import { CaptureBall } from '../entities/capture-balls';
+import {
+	LearnedMoveEvent,
+	PokemonEvolutionEvent,
+} from '../../../pokemon/domain/entities/pokemon-progress';
+
+export type { CaptureBall } from '../entities/capture-balls';
+export type {
+	EvolvedSpecies,
+	LearnedMoveEvent,
+	PokemonEvolutionEvent,
+} from '../../../pokemon/domain/entities/pokemon-progress';
 
 export type CampaignFinishResult =
 	| { status: 'FINISHED'; history: CampaignHistory }
@@ -20,30 +32,26 @@ export type BattleExperienceAward = {
 	experience: number;
 };
 // `battleStats` are the attributes at the Pokémon's level (`hp` is the maximum HP).
-export type CampaignPartyPokemon = UserPokemonWithPokemon & { battleStats: StatTable };
-export interface EvolvedSpecies {
-	id: number;
-	name: string;
-	frontSpriteUrl: string | null;
-	backSpriteUrl: string | null;
-	types: unknown;
-}
-// One evolution step of a Pokémon that reached its drawn level (a big level jump may bring two).
-export interface PokemonEvolutionEvent {
-	userPokemonId: string;
-	level: number;
-	from: EvolvedSpecies;
-	to: EvolvedSpecies;
-}
-// Saved battle update; `evolutions` lists the Pokémon that evolved with the XP of a victory.
+export type CampaignPartyPokemon = Prisma.UserPokemonGetPayload<{
+	include: { pokemon: true; heldItem: true };
+}> & { battleStats: StatTable };
+// Saved battle update: the Pokémon that evolved or learned moves with the XP of a victory.
 export interface BattleUpdateResult {
 	evolutions: PokemonEvolutionEvent[];
+	learnedMoves: LearnedMoveEvent[];
 }
-export type CaptureBall = 'POKE_BALL' | 'GREAT_BALL' | 'MASTER_BALL';
+// Balls the trainer can throw: the campaign's plus the bag's.
 export interface BallCounts {
 	pokeBalls: number;
 	greatBalls: number;
+	ultraBalls: number;
 	masterBalls: number;
+}
+// An item used in battle instead of a move: spent from the bag together with the turn. `target`
+// is set when it went to a party Pokémon other than the one fighting.
+export interface BattleItemUse {
+	itemId: number;
+	target?: { userPokemonId: string; currentHp: number; status: PokemonCondition | null };
 }
 export type BattleCaptureResolution =
 	| { status: 'NOT_AVAILABLE' }
@@ -54,7 +62,7 @@ export type BattleCaptureResolution =
 	// A Pokémon captured past its drawn levels arrives already evolved (`evolutions`).
 	| { status: 'CAPTURED'; pokemon: UserPokemon; alreadyOwned: boolean; evolutions: PokemonEvolutionEvent[]; balls: BallCounts };
 export type PerkChoiceResult =
-	| { status: 'APPLIED'; progress: UserMapProgress; evolutions: PokemonEvolutionEvent[] }
+	| { status: 'APPLIED'; progress: UserMapProgress; evolutions: PokemonEvolutionEvent[]; learnedMoves: LearnedMoveEvent[] }
 	// No open offer at the current node (not a shop, already left, or a battle in progress).
 	| { status: 'UNAVAILABLE' }
 	| { status: 'NOT_OFFERED' }
@@ -132,7 +140,14 @@ export abstract class UserMapRepository {
 		coinsAwarded?: number,
 		// Sleep, poison... of the Pokémon that fought, kept until a HEAL node or the end of the campaign.
 		playerCondition?: { status: PokemonCondition | null; sleepTurns: number | null },
+		itemUse?: BattleItemUse | null,
 	): Promise<BattleUpdateResult | null>;
+
+	// The balls the trainer can throw in this campaign (campaign + bag).
+	abstract findBallCounts(userId: string): Promise<BallCounts>;
+
+	// A stack of the trainer's bag, with the item.
+	abstract findBagItem(userId: string, itemId: number): Promise<{ item: Item; quantity: number } | null>;
 
 	abstract resolvePendingCapture(
 		userId: string,

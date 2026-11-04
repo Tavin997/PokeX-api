@@ -5,7 +5,12 @@ import {
 	InternalServerErrorException,
 	NotFoundException,
 } from '@nestjs/common';
-import { PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
+import {
+	PokemonBattleEncounter,
+	PokemonRepository,
+	wildMoves,
+} from '../../../pokemon/domain/repositories/pokemon.repository';
+import { MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
 import { isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { UserMapRepository } from '../../domain/repositories/user-map.repository';
 import { PokemonRarity } from '@prisma/client';
@@ -95,7 +100,7 @@ export class EnterMapNodeUseCase {
 		if (progress.currentNodeId === node.id) {
 			const encounter = progress.activeEncounterPokemonId === null
 				? null
-				: await this.findEncounter(progress.activeEncounterPokemonId);
+				: await this.findEncounter(progress.activeEncounterPokemonId, this.encounterLevel(map, node.id));
 			const offer = readShopOffer(progress.shopOffer);
 			const shop = offer && offer.nodeId === node.id ? { options: offer.options, chosen: offer.chosen } : null;
 			return { mapId: map.mapId, node, encounter, shop };
@@ -125,7 +130,7 @@ export class EnterMapNodeUseCase {
 		const perks = readCampaignPerks(progress.perks);
 		const incense = this.isEncounterNode(node.type) && (perks.rareIncenseEncounters ?? 0) > 0;
 		const encounter = this.isEncounterNode(node.type)
-			? await this.getRandomEncounter(getMapGym(map), node.type, incense)
+			? await this.getRandomEncounter(getMapGym(map), node.type, incense, this.encounterLevel(map, node.id))
 			: null;
 		const shopOffer: ShopOffer | null = node.type === 'SHOP'
 			? { nodeId: node.id, options: drawShopOffer(perks), chosen: null }
@@ -157,6 +162,12 @@ export class EnterMapNodeUseCase {
 		return left > 0 ? { ...perks, rareIncenseEncounters: left } : perks;
 	}
 
+	// The wild Pokémon's level is the floor index (as the battle uses).
+	private encounterLevel(map: RoguelikeMap, nodeId: string): number {
+		const floor = map.floors.find(({ nodes }) => nodes.some(({ id }) => id === nodeId));
+		return Math.min(MAX_POKEMON_LEVEL, Math.max(1, floor?.index ?? 1));
+	}
+
 	private findNode(map: RoguelikeMap, nodeId: string): MapNode | undefined {
 		return map.floors.flatMap((floor) => floor.nodes).find((node) => node.id === nodeId);
 	}
@@ -169,6 +180,7 @@ export class EnterMapNodeUseCase {
 		gym: Gym,
 		nodeType: EncounterNodeType,
 		incense: boolean,
+		level: number,
 	): Promise<BattlePokemonResponse> {
 		const candidates = await this.pokemonRepository.findEncounterCandidates();
 		const pokemonId = pickEncounterSpecies(candidates, gym, nodeType, incense);
@@ -178,24 +190,22 @@ export class EnterMapNodeUseCase {
 		if (!pokemon) {
 			throw new InternalServerErrorException('Não há Pokémon disponíveis para criar um encontro');
 		}
-		return this.toBattlePokemonResponse(pokemon);
+		return this.toBattlePokemonResponse(pokemon, level);
 	}
 
-	private async findEncounter(pokemonId: number): Promise<BattlePokemonResponse> {
+	private async findEncounter(pokemonId: number, level: number): Promise<BattlePokemonResponse> {
 		const pokemon = await this.pokemonRepository.findBattleEncounterById(pokemonId);
 		if (!pokemon) {
 			throw new InternalServerErrorException('O Pokémon do encontro salvo não existe');
 		}
-		return this.toBattlePokemonResponse(pokemon);
+		return this.toBattlePokemonResponse(pokemon, level);
 	}
 
-	private toBattlePokemonResponse(
-		pokemon: NonNullable<Awaited<ReturnType<PokemonRepository['findBattleEncounterById']>>>,
-	): BattlePokemonResponse {
-		if (pokemon.moves.length !== 6) {
-			throw new InternalServerErrorException(
-				`Pokémon ${pokemon.name} não possui os seis movimentos necessários para o encontro`,
-			);
+	// `moves`: the ones it uses at this level (the last four its species learns).
+	private toBattlePokemonResponse(pokemon: PokemonBattleEncounter, level: number): BattlePokemonResponse {
+		const moves = wildMoves(pokemon, level);
+		if (moves.length === 0) {
+			throw new InternalServerErrorException(`Pokémon ${pokemon.name} não possui golpes para o encontro`);
 		}
 
 		return {
@@ -206,7 +216,7 @@ export class EnterMapNodeUseCase {
 			backSpriteUrl: pokemon.backSpriteUrl,
 			types: pokemon.types,
 			stats: pokemon.stats,
-			moves: pokemon.moves.map(({ move }) => ({
+			moves: moves.map((move) => ({
 				id: move.id,
 				name: move.name,
 				power: move.power,

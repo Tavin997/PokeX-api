@@ -26,7 +26,18 @@ function loadPokemonEvolutionLinks(pokemon) {
 		throw new Error('A base de evoluções contém relações duplicadas');
 	}
 
-	return links;
+	// Evolutions by stone: `itemName` is the stone (null for the evolutions by level).
+	const stones = new Map((evolutionData.stones ?? []).map(({ fromPokemonId, toPokemonId, item }) => {
+		if (!uniqueLinks.has(`${fromPokemonId}:${toPokemonId}`) || typeof item !== 'string') {
+			throw new Error(`Evolução por pedra fora das cadeias: ${fromPokemonId} -> ${toPokemonId}`);
+		}
+		return [`${fromPokemonId}:${toPokemonId}`, item];
+	}));
+
+	return links.map((link) => ({
+		...link,
+		itemName: stones.get(`${link.fromPokemonId}:${link.toPokemonId}`) ?? null,
+	}));
 }
 
 module.exports = {

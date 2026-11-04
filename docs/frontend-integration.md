@@ -43,6 +43,11 @@ do not need a body.
 | `POST` | `/users/me/party/{userPokemonId}` | Bearer | Add an owned Pokémon to the party |
 | `DELETE` | `/users/me/party/{userPokemonId}` | Bearer | Remove a party member, keep it in collection |
 | `PATCH` | `/users/me/party/{userPokemonId}/slot` | Bearer | Move a party member to another slot (swapping with whoever is there) |
+| `PATCH` | `/users/me/pokemon/{userPokemonId}/moves` | Bearer | Choose the battle moves (1–4 learned moves) |
+| `GET` | `/users/me/items` | Bearer | The trainer's bag |
+| `POST` | `/users/me/items/{itemId}/use` | Bearer | Use an item on a Pokémon outside a battle (remédios, Rare Candy, stones, TM/HM) |
+| `PUT` | `/users/me/pokemon/{userPokemonId}/held-item` | Bearer | Give a held item from the bag (body `{ "itemId": 211 }`) |
+| `DELETE` | `/users/me/pokemon/{userPokemonId}/held-item` | Bearer | Take the held item back to the bag |
 | `GET` | `/game/map/gyms` | Bearer | List the 8 gyms with unlock state and badges |
 | `POST` | `/game/map` | Bearer | Start a gym campaign (body `{ "gym": 1 }`) |
 | `GET` | `/game/map` | Bearer | Retrieve the user's saved map |
@@ -51,6 +56,7 @@ do not need a body.
 | `GET` | `/game/map/battle` | Bearer | Retrieve the current battle |
 | `POST` | `/game/map/battle/start` | Bearer | Start/restart the battle with a party Pokémon |
 | `POST` | `/game/map/battle/turn` | Bearer | Send a move; server calculates the turn |
+| `POST` | `/game/map/battle/item` | Bearer | Use a bag item instead of a move (takes the turn) |
 | `POST` | `/game/map/battle/capture` | Bearer | Try to catch the defeated encounter (body `{ "ball": "POKE_BALL" }`, optional) |
 | `POST` | `/game/map/shop/choose` | Bearer | Take one of the three perks of the current shop |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
@@ -65,6 +71,13 @@ do not need a body.
 | `POST` | `/market/trades` | Bearer | Announce a Pokémon for trade |
 | `POST` | `/market/trades/{offerId}/accept` | Bearer | Accept an offer and swap Pokémon |
 | `DELETE` | `/market/trades/{offerId}` | Bearer | Cancel one of the user's open offers |
+| `GET` | `/market/shop` | Bearer | The game's item shop (fixed prices) and the user's coins |
+| `POST` | `/market/shop/buy` | Bearer | Buy items from the game (body `{ "itemId": 17, "quantity": 3 }`) |
+| `GET` | `/market/items` | Bearer | Lots of items other trainers are selling |
+| `GET` | `/market/items/mine` | Bearer | The user's own item listings and purchases |
+| `POST` | `/market/items` | Bearer | Put a lot of items up for sale (body `{ "itemId", "quantity", "price" }`) |
+| `POST` | `/market/items/{listingId}/buy` | Bearer | Buy a lot of items with coins |
+| `DELETE` | `/market/items/{listingId}` | Bearer | Cancel one of the user's open item listings (the items go back to the bag) |
 
 Prefix every route above with `/api`. Example: `GET /api/users/me/party`.
 
@@ -266,6 +279,15 @@ Collection item shape:
   "campaignStatus": null,
   "campaignSleepTurns": null,
   "battleStats": { "hp": 11, "attack": 6, "defense": 5, "special-attack": 6, "special-defense": 6, "speed": 6 },
+  "moveIds": [84, 45],
+  "knownMoveIds": [84, 45],
+  "moves": [
+    { "id": 84, "name": "thunder-shock", "type": "electric", "power": 40, "accuracy": 100, "pp": 30, "damageClass": "special" },
+    { "id": 45, "name": "growl", "type": "normal", "power": null, "accuracy": 100, "pp": 40, "damageClass": "status" }
+  ],
+  "knownMoves": ["<same shape as moves>"],
+  "heldItemId": null,
+  "heldItem": null,
   "pokemon": {
     "id": 25,
     "name": "pikachu",
@@ -289,6 +311,46 @@ Collection item shape:
 - `campaignStatus` is a status condition (`SLEEP`, `POISON`, `TOXIC`, `BURN`,
   `PARALYSIS`, `FREEZE`) carried between campaign battles, or `null`. A `HEAL`
   node and the end of the campaign cure it.
+- `moves` are the (up to four) moves it uses in battle, in order; `knownMoves`
+  every move it has learned (see Moves). `heldItem` is the item it holds
+  (`{ id, name, displayName, description, spriteUrl }`) or `null`.
+
+### Moves
+
+Moves follow **FireRed**: each species learns moves by level and by TM/HM
+(learnsets from the PokéAPI, version group `firered-leafgreen`), with the
+power, accuracy and PP they had in FireRed. A Pokémon uses **up to four
+moves**; there are no fixed six moves any more.
+
+- A new Pokémon (starter, capture) knows every level-up move of its species up
+  to its level and uses the last four learned (as a wild one does).
+- Leveling up (campaign XP, Rare Candy) teaches the moves of the levels
+  crossed (including the evolved species' when it evolves). A new move takes a
+  free battle slot; with four in use it is only added to `knownMoves`, and the
+  turn response lists it in `learnedMoves` with `"equipped": false`.
+- TMs and HMs teach their move to a compatible species (see Bag).
+- Wild Pokémon and bosses use the last four moves their species learns up to
+  their level.
+
+Choose the battle moves among the learned ones:
+
+```http
+PATCH /api/users/me/pokemon/{userPokemonId}/moves
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{ "moveIds": [84, 85, 98, 86] }
+```
+
+Returns the Pokémon in the collection shape. `400` for 0 or more than 4 moves,
+repeated moves, a move it has not learned, or during a campaign battle; `404`
+for a Pokémon that is not the user's.
+
+`learnedMoves` (turn response, capture, Rare Candy, TM):
+
+```json
+{ "learnedMoves": [{ "userPokemonId": "<uuid>", "moveId": 52, "moveName": "ember", "equipped": true }] }
+```
 
 ### Attributes
 
@@ -598,8 +660,8 @@ node and may not have been visited. Invalid, disconnected, or revisited nodes
 return `400`; a node outside this map returns `404`.
 
 For `BATTLE`, `EVENT`, and `BOSS`, the response includes an encounter with
-Pokémon data, its `rarity`, and six moves (`power`, `accuracy`, `pp`, `type`,
-and `damageClass`). Repeating the request for the current node returns the same
+Pokémon data, its `rarity`, and the (up to four) moves it uses at its level
+(`power`, `accuracy`, `pp`, `type`, and `damageClass`). Repeating the request for the current node returns the same
 saved encounter. Other node types return `"encounter": null`.
 
 - `BATTLE` and `BOSS`: a Pokémon of the gym's type.
@@ -779,7 +841,22 @@ power) instead of moving. Grass types are immune to powders (Stun Spore,
 Sleep Powder) and Leech Seed. A Pokémon holds one status at a time; fainting
 clears it.
 
-Move effects (the 34 moves without power now work too):
+Move effects. Every FireRed move has its effect: the ones below by hand, the
+rest derived from the PokéAPI metadata (stat changes, status chance, flinch,
+drain/recoil, multi-hit, priority). Status moves the game does not model
+(Disable, Encore, Taunt, Substitute, Baton Pass, Roar...) do nothing
+(`NOTHING_HAPPENED`).
+
+- FireRed additions: Protect/Detect (blocks the opponent's move; fails if used
+  the turn before), Endure (survives with 1 HP), weather (Rain Dance, Sunny
+  Day, Sandstorm, Hail: 5 turns; rain ×1.5 Water / ×0.5 Fire, sun the
+  opposite, Thunder never misses in rain, Solar Beam needs no charge in sun;
+  sandstorm and hail hurt 1/16 per turn except Rock/Ground/Steel or Ice),
+  Haze, Mist, Safeguard, Belly Drum, Curse, Yawn, Ingrain, Lock-On/Mind Reader,
+  Psych Up, Refresh/Aromatherapy/Heal Bell, Counter/Mirror Coat (twice the
+  physical/special damage taken this turn), Super Fang (half the HP), Endeavor,
+  Flail/Reversal, Magnitude, Facade, Fake Out (first turn only), False Swipe
+  (leaves 1 HP), Focus Punch (fails if hit first), Swagger/Flatter.
 
 - Sleep: Sing, Hypnosis, Sleep Powder, Lovely Kiss. Paralysis: Thunder Wave,
   Stun Spore, Glare. Bad poison: Toxic. Confusion: Confuse Ray.
@@ -822,7 +899,7 @@ of the trainer it happened to):
 | `MOVE` | `moveId`, `moveName` | The Pokémon used a move. |
 | `METRONOME` | `moveId`, `moveName` | Metronome called this move. |
 | `DAMAGE` | `amount`, `currentHp`, `source`, `effectiveness?`, `hits?` | HP lost. `source`: `MOVE`, `RECOIL`, `CONFUSION`, `POISON`, `BURN`, `LEECH_SEED`, `TRAP`, `CRASH`. |
-| `HEAL` | `amount`, `currentHp` | HP recovered (Recover, Rest, drain, Leech Seed). |
+| `HEAL` | `amount`, `currentHp`, `source?` | HP recovered (Recover, Rest, drain, Leech Seed). `source`: `LEFTOVERS`, `INGRAIN`, `SHELL_BELL`, `ITEM`. |
 | `MISS` | — | The move missed. |
 | `NO_EFFECT` | — | The target is immune (`side` is the target). |
 | `FAILED` | — | The move failed (already has a status, full HP, already active...). |
@@ -835,8 +912,21 @@ of the trainer it happened to):
 | `LEECH_SEED`, `TRAPPED` | — | Seeded / trapped by a binding move. |
 | `SCREEN` | `screen` | `REFLECT` or `LIGHT_SCREEN` went up. |
 | `TRANSFORM` | `into` | Transformed into the target. |
-| `NOTHING_HAPPENED` | — | Splash, Teleport. |
+| `NOTHING_HAPPENED` | — | Splash, Teleport and the status moves the game does not model. |
+| `PROTECTED` | — | Protect/Detect blocked the move (`side` is the protected one). |
+| `ENDURED` | — | Endure kept it at 1 HP. |
+| `FOCUS_BAND` | — | The Focus Band (shop perk or held) kept it at 1 HP. |
+| `QUICK_CLAW` | — | The Quick Claw let it move first. |
+| `WEATHER` | `weather`, `ended` | `RAIN`, `SUN`, `SANDSTORM` or `HAIL` started (`ended: false`) or ended. No `side`. |
+| `HAZE` | — | Every stat change was reset. No `side`. |
+| `SIDE_CONDITION` | `condition` | `MIST` or `SAFEGUARD` went up, or blocked a stat drop/status. |
+| `DROWSY` | — | Yawn: it falls asleep at the end of the next turn. |
+| `LOCK_ON` | — | The next move cannot miss. |
+| `ITEM` | `itemName`, `displayName`, `targetName` | The trainer used an item (campaign, `side` `PLAYER`). |
+| `PP_RESTORED` | `moveId`, `amount` | Ether/Elixir restored PP. |
 | `FAINT` | — | Fainted. |
+
+`DAMAGE.source` can also be `WEATHER` (sandstorm/hail) or `CURSE`.
 
 `outcome` can be `ACTIVE`, `PLAYER_FAINTED`, `VICTORY`, or `DEFEAT`. When all
 party Pokémon faint, the encounter ends in defeat. Victory clears the encounter
@@ -848,19 +938,41 @@ outcomes return an empty `experienceAwarded` array and `coinsAwarded: 0`. No cap
 `evolutions` lists the Pokémon that evolved with the victory's XP (empty
 otherwise); see Evolutions.
 
-**Balls:** each campaign starts with `2` Poké Balls; Great Balls and Master Balls
-only come from the shop. `GET /game/map/progress` returns `pokeBalls`,
-`greatBalls` and `masterBalls` (how many are left), and every capture attempt
-spends the ball thrown, caught or not. Choose it with the optional body
-`{ "ball": "POKE_BALL" | "GREAT_BALL" | "MASTER_BALL" }` (no body = Poké Ball):
+**Balls:** each campaign starts with `2` Poké Balls and the shop perks give
+more; the balls in the trainer's **bag** (bought at the market) count too.
+`GET /game/map/progress` returns `pokeBalls`, `greatBalls`, `ultraBalls` and
+`masterBalls` (campaign + bag), and every capture attempt spends the ball
+thrown (the campaign's first, then the bag's), caught or not. Choose it with the
+optional body `{ "ball": "POKE_BALL" | "GREAT_BALL" | "ULTRA_BALL" | "MASTER_BALL" }`
+(no body = Poké Ball):
 
 - `POKE_BALL`: the chance drawn in the rarity window.
 - `GREAT_BALL`: that chance + 15 points (up to 100).
+- `ULTRA_BALL`: that chance + 30 points (up to 100; only from the bag).
 - `MASTER_BALL`: always catches, but not mythical or legendary Pokémon (`400`).
 
 With no ball of any kind left, a victory offers no capture
 (`captureAvailable: false`). Throwing a ball you do not have returns `400`
-("Você não tem Poké Bolas", "Grandes Bolas" or "Bolas Mestras").
+("Você não tem Poké Bolas", "Grandes Bolas", "Ultra Bolas" or "Bolas Mestras").
+
+**Items in battle:** instead of a move, the player can use an item from the bag;
+it goes before any move and the wild Pokémon still attacks:
+
+```http
+POST /api/game/map/battle/item
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{ "itemId": 17, "userPokemonId": "<optional party uuid>", "moveId": 33 }
+```
+
+- Without `userPokemonId` it goes to the Pokémon fighting: remédios (HP,
+  status, confusion with Full Heal/Full Restore), Ethers/Elixirs (`moveId` for
+  Ether and Max Ether) and X items (+1 stage until it leaves).
+- With another party Pokémon: remédios only, Revive and Max Revive included.
+- The response is a turn response (`events` start with `ITEM`). `400` for an
+  item not in the bag, a ball or held item, an item with no effect now, or a
+  Pokémon locked into a move; the item is only spent when the turn is saved.
 
 After a victory with Poké Balls left, the response sets `captureAvailable` to
 `true` and provides `capturePokemonId`. The option is also restored by
@@ -881,6 +993,7 @@ left (`pokeBalls`). The attempt resolves only once:
   "evolutions": [],
   "pokeBalls": 1,
   "greatBalls": 0,
+  "ultraBalls": 0,
   "masterBalls": 0
 }
 ```
@@ -948,16 +1061,19 @@ Content-Type: application/json
 ```
 
 The response `200` has the perk, the balls left (`pokeBalls`, `greatBalls`,
-`masterBalls`), the lasting `perks`, and `evolutions` (from a Rare Candy):
+`ultraBalls`, `masterBalls`: campaign + bag), the lasting `perks`, and
+`evolutions` and `learnedMoves` (from a Rare Candy):
 
 ```json
 {
   "perk": "RARE_CANDY",
   "pokeBalls": 2,
   "greatBalls": 0,
+  "ultraBalls": 0,
   "masterBalls": 0,
   "perks": { "luckyEgg": true, "rareIncenseEncounters": 2 },
-  "evolutions": []
+  "evolutions": [],
+  "learnedMoves": []
 }
 ```
 
@@ -980,12 +1096,19 @@ evolving is a surprise: its **first evolution** happens at a level from
 15 to 25, its **second** at a level from 26 to 50. Reaching the drawn level is
 mandatory, and only the next stage is reached in each window: a base Pokémon
 becomes its first form in 15–25 and its second form in 26–50. Species with a
-single evolution (Pikachu → Raichu) only use the first window; Eevee picks one
-of its evolutions at random.
+single evolution only use the first window.
+
+**Evolutions by stone** never happen by level: Pikachu (Thunder Stone),
+Nidorina, Nidorino, Clefairy, Jigglypuff (Moon Stone), Vulpix, Growlithe (Fire
+Stone), Gloom, Weepinbell, Exeggcute (Leaf Stone), Poliwhirl, Shellder, Staryu
+(Water Stone) and Eevee (Water → Vaporeon, Thunder → Jolteon, Fire → Flareon)
+evolve when the trainer uses the stone on them (see Bag). The stone evolution
+keeps the level and the moves.
 
 - Evolving happens when a campaign victory's XP reaches the drawn level (a
   large jump may go through both stages at once). The Pokémon keeps its level
-  and takes the new species' attributes, types and six moves; its current HP
+  and takes the new species' attributes and types (it keeps its moves and learns
+  the new species' moves from then on); its current HP
   grows by the maximum HP gained. The new species is marked as caught in the
   Pokédex.
 - The turn response of that victory lists them in `evolutions`:
@@ -1176,7 +1299,8 @@ plus `UNAUTHORIZED` and `VALIDATION_ERROR`.
 ### Online battles
 
 Once both players are in the room (`IN_PROGRESS`), they battle over the same
-`rooms` socket. Battles use the campaign rules (see Battle rules): six moves per
+`rooms` socket. Battles use the campaign rules (see Battle rules) and each
+Pokémon's chosen moves (up to four) and held item: moves per
 Pokémon, PP, priority and speed, type effectiveness, status conditions, stat
 stages and move effects, and a fainted Pokémon is replaced by another party
 member that can still battle. The faster Pokémon acts first; if it knocks out
@@ -1286,11 +1410,13 @@ Battle events) with `userId` naming the trainer each one happened to;
 
 ## Market
 
-The market page has two tabs, both between trainers: **Sales** (buy and sell
-Pokémon for coins) and **Trades** (swap Pokémon for Pokémon). The backend does
-not sell Pokémon itself: everything on the market belongs to a trainer, and a
-Pokémon that is sold or traded leaves its previous owner's collection for good.
-All routes require the Bearer token.
+The market has two tabs between trainers: **Sales** (buy and sell Pokémon for
+coins) and **Trades** (swap Pokémon for Pokémon), plus the **item shop** of the
+game and the **item listings** between trainers (see Items market). The backend
+does not sell Pokémon itself: everything on the Pokémon tabs belongs to a
+trainer, and a Pokémon that is sold or traded leaves its previous owner's
+collection for good (with its held item and moves). All routes require the
+Bearer token.
 
 Shared rules:
 
@@ -1434,6 +1560,98 @@ Errors:
 - `409`: the offer is no longer available (already accepted or cancelled, the
   offered Pokémon left the market, or it is now the only Pokémon of its owner).
   Refresh the list.
+
+### Items market
+
+**Game shop** (`GET /market/shop`): every item of the game at a fixed price,
+the stronger ones much dearer (Potion 15, Full Restore 250, Ultra Ball 150,
+Master Ball 5000, TMs 215–2450 by power...). It never runs out.
+
+```json
+{
+  "coins": 230,
+  "items": [
+    {
+      "id": 17,
+      "name": "potion",
+      "displayName": "Poção",
+      "category": "MEDICINE",
+      "price": 15,
+      "description": "Recupera 20 de HP.",
+      "spriteUrl": "<url>",
+      "effect": { "kind": "HEAL_HP", "amount": 20 },
+      "canBuy": true
+    }
+  ]
+}
+```
+
+`category`: `POKE_BALL`, `MEDICINE`, `BATTLE`, `LEVEL`, `EVOLUTION`, `HELD`,
+`MACHINE`. `POST /market/shop/buy` with `{ "itemId": 17, "quantity": 3 }`
+(1–99) answers `200` with `{ "coins", "item", "quantity" }` (`quantity`: how
+many the bag holds now). `400` without enough coins, `404` for an unknown item.
+
+**Item listings** between trainers: a listing is a lot (`itemId`, `quantity`,
+`price` of the whole lot). The lot leaves the seller's bag while open and goes
+back when cancelled; the buyer pays the price to the seller and takes the lot.
+
+- `GET /market/items` → `{ "coins", "listings": [{ "id", "status", "item", "quantity", "price", "seller", "buyer", "createdAt", "soldAt", "canBuy" }] }`
+- `GET /market/items/mine` → `{ "listings": [...] }` (sold, bought and open).
+- `POST /market/items` `{ "itemId": 17, "quantity": 3, "price": 40 }` → the listing.
+  `400` when the bag does not hold that quantity.
+- `POST /market/items/{listingId}/buy` → `{ "coins", "listing" }`. `400` without
+  enough coins or for your own listing; `409` when it is no longer open.
+- `DELETE /market/items/{listingId}` → the cancelled listing (only the seller).
+
+## Bag
+
+`GET /users/me/items` lists the bag:
+
+```json
+{
+  "items": [
+    { "item": { "id": 83, "name": "thunder-stone", "displayName": "Pedra do Trovão", "category": "EVOLUTION", "effect": { "kind": "EVOLUTION_STONE" } }, "quantity": 1, "compatiblePokemonIds": ["<uuid>"] }
+  ]
+}
+```
+
+`compatiblePokemonIds`: for stones and TMs/HMs, the user's Pokémon they work on
+now (empty for the other items).
+
+Using items (`item.effect.kind`):
+
+| Kind | Where | Effect |
+|---|---|---|
+| `BALL` | Capture after a campaign victory | Adds to the campaign's balls (`bonus` points; `guaranteed` for the Master Ball) |
+| `HEAL_HP`, `REVIVE`, `CURE_STATUS` | Campaign: on the map (`POST /users/me/items/{itemId}/use`) or in battle (`/game/map/battle/item`) | HP (`amount` or `FULL`), revive (`fraction`), status (`cures`, `confusion`) |
+| `RESTORE_PP`, `STAT_BOOST` | Campaign battle only | PP of one move (`allMoves: false`, needs `moveId`) or all; +`stages` to `stat` |
+| `RARE_CANDY` | `POST /users/me/items/{itemId}/use` | +1 level (may evolve and learn moves) |
+| `EVOLUTION_STONE` | `POST /users/me/items/{itemId}/use` | Evolves a compatible species |
+| `TEACH_MOVE` | `POST /users/me/items/{itemId}/use` | Teaches `moveId` to a compatible species; HMs (`reusable`) are not spent |
+| `HELD` | `PUT /users/me/pokemon/{id}/held-item` | Held in battle (campaign and online) |
+
+`POST /users/me/items/{itemId}/use` with `{ "userPokemonId": "<uuid>" }` answers
+`200` with `{ "pokemon", "evolutions", "learnedMoves" }`. `400` for an item not
+in the bag, an item used elsewhere (ball, held, battle-only), an item with no
+effect (a Potion at full HP, a stone on a species it does not evolve, a TM it
+cannot learn or already knows, level 100) or while a campaign battle is on;
+`404` for a Pokémon that is not the user's.
+
+**Held items** (one per Pokémon; `PUT` takes one from the bag and returns the
+previous one, `DELETE` returns it; `400` during a campaign battle):
+
+| `held` | Effect |
+|---|---|
+| `LEFTOVERS` | Heals 1/16 at the end of each turn |
+| `FOCUS_BAND` | 10% chance to survive a knock-out hit with 1 HP |
+| `QUICK_CLAW` | 20% chance to move first (`QUICK_CLAW` event) |
+| `KINGS_ROCK` | 10% flinch on damaging moves |
+| `SHELL_BELL` | Heals 1/8 of the damage dealt |
+| `CHOICE_BAND` | Attack ×1.5, but locked into the first move used until it leaves (`lockedMoveId`) |
+| `BRIGHT_POWDER` | Moves against it are 10% less accurate |
+| `LUCKY_EGG` | +50% XP for the holder |
+| `AMULET_COIN` | Double battle coins when the holder fought |
+| `TYPE_BOOST` | Moves of `type` deal 10% more (Charcoal, Mystic Water, Magnet...) |
 
 ## Errors and client handling
 

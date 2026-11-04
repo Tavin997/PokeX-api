@@ -3,9 +3,18 @@ const { loadPokemonEvolutionLinks } = require('../prisma/pokemon-evolution-data.
 const pokemonEvolutionChains = require('../evolucoes_pokemon_geracao_1.json') as {
   chains: number[][];
 };
-const pokemonMoveSelections = require('../prisma/pokemon-gen1-selected-moves.json') as Array<{
+const fireRedMoves = require('../prisma/firered-moves.json') as SeedMove[];
+const fireRedLearnsets = require('../prisma/firered-learnsets.json') as Array<{
   pokemonId: number;
-  moveIds: number[];
+  levelUp: Array<{ level: number; moveId: number }>;
+  machines: number[];
+}>;
+const fireRedItems = require('../prisma/firered-items.json') as Array<{
+  id: number;
+  name: string;
+  category: string;
+  price: number;
+  effect: { kind: string; moveId?: number };
 }>;
 
 type SeedMove = {
@@ -16,11 +25,11 @@ type SeedMove = {
   pp: number;
   type: string;
   damageClass: string;
+  effect: Record<string, unknown>;
 };
 
 type SeedData = {
   pokemon: Array<{ id: number; name: string; baseExperience: number }>;
-  moves: SeedMove[];
 };
 
 describe('pokemon seed dataset', () => {
@@ -57,42 +66,70 @@ describe('pokemon seed dataset', () => {
     }
 
     expect(links).toEqual(expect.arrayContaining([
-      { fromPokemonId: 1, toPokemonId: 2 },
-      { fromPokemonId: 2, toPokemonId: 3 },
-      { fromPokemonId: 133, toPokemonId: 134 },
-      { fromPokemonId: 133, toPokemonId: 135 },
-      { fromPokemonId: 133, toPokemonId: 136 },
+      expect.objectContaining({ fromPokemonId: 1, toPokemonId: 2 }),
+      expect.objectContaining({ fromPokemonId: 2, toPokemonId: 3 }),
+      expect.objectContaining({ fromPokemonId: 133, toPokemonId: 134 }),
+      expect.objectContaining({ fromPokemonId: 133, toPokemonId: 135 }),
+      expect.objectContaining({ fromPokemonId: 133, toPokemonId: 136 }),
     ]));
   });
 
-  it('should load six valid moves for each first-generation Pokémon', () => {
-    const data = loadPokemonSeedData() as SeedData;
+  it('should give every first-generation Pokémon its FireRed moves by level and TM/HM', () => {
+    const movesById = new Map(fireRedMoves.map((move) => [move.id, move]));
 
-    expect(Array.isArray(data.pokemon)).toBe(true);
-    expect(data.pokemon).toHaveLength(151);
-    expect(data.moves.length).toBeGreaterThan(0);
-    expect(pokemonMoveSelections).toHaveLength(151);
-
-    const movesById = new Map(data.moves.map((move) => [move.id, move]));
-
-    for (const { pokemonId, moveIds } of pokemonMoveSelections) {
-      expect(data.pokemon.some((pokemon) => pokemon.id === pokemonId)).toBe(true);
-      expect(moveIds).toHaveLength(6);
-      expect(new Set(moveIds).size).toBe(6);
-
-      for (const moveId of moveIds) {
+    expect(fireRedLearnsets).toHaveLength(151);
+    for (const { pokemonId, levelUp, machines } of fireRedLearnsets) {
+      expect(pokemonId).toBeGreaterThanOrEqual(1);
+      expect(levelUp.length).toBeGreaterThan(0);
+      for (const moveId of [...levelUp.map((entry) => entry.moveId), ...machines]) {
         const move = movesById.get(moveId);
-
         expect(move).toEqual(expect.objectContaining({
           name: expect.any(String),
           type: expect.any(String),
           damageClass: expect.any(String),
           pp: expect.any(Number),
+          effect: expect.any(Object),
         }));
         expect(move?.power === null || typeof move?.power === 'number').toBe(true);
         expect(move?.accuracy === null || typeof move?.accuracy === 'number').toBe(true);
       }
     }
+    // Bulbasaur starts with Tackle and learns Growl at 4; Magikarp only splashes until 15.
+    expect(fireRedLearnsets[0].levelUp.slice(0, 2)).toEqual([{ level: 1, moveId: 33 }, { level: 4, moveId: 45 }]);
+    expect(fireRedLearnsets[128].levelUp[0]).toEqual({ level: 1, moveId: 150 });
+  });
+
+  it('should keep FireRed items with a price and an effect, the strongest costing more', () => {
+    const byName = new Map(fireRedItems.map((item) => [item.name, item]));
+    const moveIds = new Set(fireRedMoves.map(({ id }) => id));
+
+    expect(new Set(fireRedItems.map(({ id }) => id)).size).toBe(fireRedItems.length);
+    for (const item of fireRedItems) {
+      expect(item.price).toBeGreaterThan(0);
+      expect(typeof item.effect.kind).toBe('string');
+      if (item.effect.kind === 'TEACH_MOVE') {
+        expect(moveIds.has(item.effect.moveId as number)).toBe(true);
+      }
+    }
+    expect(fireRedItems.filter(({ category }) => category === 'MACHINE')).toHaveLength(57);
+    expect(byName.get('master-ball')!.price).toBeGreaterThan(byName.get('ultra-ball')!.price);
+    expect(byName.get('ultra-ball')!.price).toBeGreaterThan(byName.get('poke-ball')!.price);
+    expect(byName.get('full-restore')!.price).toBeGreaterThan(byName.get('potion')!.price * 10);
+  });
+
+  it('should evolve the stone species only with their stone', () => {
+    const data = loadPokemonSeedData() as SeedData;
+    const links = loadPokemonEvolutionLinks(data.pokemon) as Array<{
+      fromPokemonId: number;
+      toPokemonId: number;
+      itemName: string | null;
+    }>;
+    const itemNames = new Set(fireRedItems.map(({ name }) => name));
+
+    expect(links.filter(({ itemName }) => itemName !== null).every(({ itemName }) => itemNames.has(itemName!))).toBe(true);
+    expect(links.filter(({ fromPokemonId }) => fromPokemonId === 133).map(({ itemName }) => itemName).sort())
+      .toEqual(['fire-stone', 'thunder-stone', 'water-stone']);
+    expect(links.find(({ fromPokemonId }) => fromPokemonId === 1)?.itemName).toBeNull();
   });
 
   it('should give every first-generation species one valid rarity, with fixed legendaries and Mew', () => {

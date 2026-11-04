@@ -36,18 +36,17 @@ function createPartyPokemon(id: string, speed: number, power: number, currentHp:
 				{ name: 'special-defense', baseStat: 50 },
 				{ name: 'speed', baseStat: speed },
 			],
-			moves: Array.from({ length: 6 }, (_, index) => ({
-				move: {
-					id: index + 1,
-					name: `move-${index + 1}`,
-					power,
-					accuracy: 100,
-					pp: 5,
-					type: 'normal',
-					damageClass: 'physical',
-				},
-			})),
 		},
+		battleMoves: Array.from({ length: 4 }, (_, index) => ({
+			id: index + 1,
+			name: `move-${index + 1}`,
+			power,
+			accuracy: 100,
+			pp: 5,
+			type: 'normal',
+			damageClass: 'physical',
+		})),
+		heldItem: null,
 	};
 }
 
@@ -363,7 +362,7 @@ describe('online battles', () => {
 
 	it('applies status moves, reports the turn events and shows the type matchup', async () => {
 		const pikachu = createPartyPokemon('ash-1', 200, 1);
-		pikachu.pokemon.moves[0].move = {
+		pikachu.battleMoves[0] = {
 			id: 86,
 			name: 'thunder-wave',
 			power: null as unknown as number,
@@ -403,7 +402,7 @@ describe('online battles', () => {
 		const update = await useCase.selectPokemon('123456', 'misty', 'misty-1');
 
 		const view = toOnlineBattleView(update, 'ash');
-		expect(view.you.active?.moves).toHaveLength(6);
+		expect(view.you.active?.moves).toHaveLength(4);
 		expect(view.opponent.active).not.toHaveProperty('moves');
 		expect(view.opponent).not.toHaveProperty('team');
 		expect(view.opponent).toMatchObject({ pokemonAbleToBattle: 2, teamSize: 2 });

@@ -1,4 +1,4 @@
-import { BattleEvent, SideConditions, VolatileState } from '../../../battles/domain/battle-engine';
+import { BattleEvent, HeldItem, SideConditions, VolatileState } from '../../../battles/domain/battle-engine';
 import { BattleMove } from '../../../battles/domain/battle-rules';
 import { StatTable } from '../../../battles/domain/battle-stats';
 import { MajorStatus } from '../../../battles/domain/move-effects';
@@ -21,6 +21,7 @@ export interface OnlineBattlePokemon {
 	movePp: Record<string, number>;
 	status?: MajorStatus | null;
 	sleepTurns?: number;
+	heldItem?: HeldItem | null;
 }
 
 export interface OnlineBattlePlayer {
@@ -41,8 +42,9 @@ export interface OnlineBattleAction {
 	targetCurrentHp: number;
 }
 
-// A battle engine event, with the side named by the trainer it happened to.
-export type OnlineBattleEvent = Omit<BattleEvent, 'side'> & { userId: string };
+// A battle engine event, with the side named by the trainer it happened to (weather and Haze have none).
+type WithTrainer<E> = E extends { side: unknown } ? Omit<E, 'side'> & { userId: string } : E;
+export type OnlineBattleEvent = WithTrainer<BattleEvent>;
 
 export interface OnlineBattleTurnLog {
 	turn: number;

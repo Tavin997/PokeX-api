@@ -1,5 +1,6 @@
 export type MajorStatus = 'SLEEP' | 'POISON' | 'TOXIC' | 'BURN' | 'PARALYSIS' | 'FREEZE';
 export type StageStat = 'attack' | 'defense' | 'special-attack' | 'special-defense' | 'speed' | 'accuracy' | 'evasion';
+export type Weather = 'RAIN' | 'SUN' | 'SANDSTORM' | 'HAIL';
 
 // What a move does besides (or instead of) plain damage, following the games. Chances are percentages.
 export interface MoveEffect {
@@ -11,7 +12,8 @@ export interface MoveEffect {
 	recoil?: number;
 	heal?: number;
 	rest?: true;
-	fixedDamage?: number | 'LEVEL' | 'PSYWAVE';
+	// HALF: half the target's HP (Super Fang); ENDEAVOR: down to the user's HP.
+	fixedDamage?: number | 'LEVEL' | 'PSYWAVE' | 'HALF' | 'ENDEAVOR';
 	ohko?: true;
 	hits?: [number, number];
 	leechSeed?: true;
@@ -29,6 +31,34 @@ export interface MoveEffect {
 	transform?: true;
 	nothing?: true;
 	power?: number;
+	// Gen 3 moves handled by the engine.
+	protect?: true;
+	endure?: true;
+	haze?: true;
+	mist?: true;
+	safeguard?: true;
+	bellyDrum?: true;
+	curse?: true;
+	weather?: Weather;
+	cureSelf?: MajorStatus[];
+	psychUp?: true;
+	yawn?: true;
+	ingrain?: true;
+	lockOn?: true;
+	// Counter / Mirror Coat: twice the damage of that class taken this turn.
+	counter?: 'physical' | 'special';
+	falseSwipe?: true;
+	// Flail / Reversal: the lower the user's HP, the stronger.
+	lowHpPower?: true;
+	magnitude?: true;
+	// Facade: doubles when the user has a status problem.
+	facade?: true;
+	// Fake Out: only on the first turn in battle.
+	firstTurnOnly?: true;
+	// Focus Punch: fails when the user was hit earlier in the turn.
+	failsIfHit?: true;
+	sunSkipsCharge?: true;
+	rainNeverMisses?: true;
 }
 
 const SLEEP = { ailment: { status: 'SLEEP', chance: 100 } } as const;
@@ -71,7 +101,6 @@ export const MOVE_EFFECTS: Record<string, MoveEffect> = {
 	absorb: { drain: 1 / 2 },
 	'mega-drain': { drain: 1 / 2 },
 	'leech-seed': { leechSeed: true, powder: true },
-	'solar-beam': { charge: {} },
 	'stun-spore': { ...PARALYZE, powder: true },
 	'sleep-powder': { ...SLEEP, powder: true },
 	'petal-dance': { rampage: true },
@@ -81,7 +110,6 @@ export const MOVE_EFFECTS: Record<string, MoveEffect> = {
 	'thunder-shock': { ailment: { status: 'PARALYSIS', chance: 10 } },
 	thunderbolt: { ailment: { status: 'PARALYSIS', chance: 10 } },
 	'thunder-wave': PARALYZE,
-	thunder: { ailment: { status: 'PARALYSIS', chance: 30 } },
 	fissure: { ohko: true },
 	dig: { charge: { invulnerable: true } },
 	toxic: { ailment: { status: 'TOXIC', chance: 100 } },
@@ -126,10 +154,64 @@ export const MOVE_EFFECTS: Record<string, MoveEffect> = {
 	'rock-slide': { flinch: 30 },
 	'tri-attack': { ailment: { status: 'TRI_ATTACK', chance: 20 } },
 	outrage: { rampage: true },
+
+	// FireRed moves the PokéAPI metadata does not describe (the rest come from Move.effect).
+	'self-destruct': { selfDestruct: true },
+	bounce: { charge: { invulnerable: true }, ailment: { status: 'PARALYSIS', chance: 30 } },
+	dive: { charge: { invulnerable: true } },
+	thrash: { rampage: true },
+	'jump-kick': { crashOnMiss: true },
+	'fake-out': { priority: 3, flinch: 100, firstTurnOnly: true },
+	facade: { facade: true },
+	'false-swipe': { falseSwipe: true },
+	'hidden-power': { power: 60 },
+	// No friendship in the game: both at a middle power.
+	return: { power: 70 },
+	frustration: { power: 70 },
+	'focus-punch': { priority: -3, failsIfHit: true },
+	'solar-beam': { charge: {}, sunSkipsCharge: true },
+	thunder: { ailment: { status: 'PARALYSIS', chance: 30 }, rainNeverMisses: true },
+	'sonic-boom': { fixedDamage: 20 },
+	'super-fang': { fixedDamage: 'HALF' },
+	endeavor: { fixedDamage: 'ENDEAVOR' },
+	counter: { priority: -5, counter: 'physical' },
+	'mirror-coat': { priority: -5, counter: 'special' },
+	flail: { lowHpPower: true },
+	reversal: { lowHpPower: true },
+	magnitude: { magnitude: true },
+	'horn-drill': { ohko: true },
+	'sheer-cold': { ohko: true },
+	'secret-power': { ailment: { status: 'PARALYSIS', chance: 30 } },
+	// FireRed's Rapid Spin does not raise Speed.
+	'rapid-spin': {},
+	'spit-up': { nothing: true },
+	snore: { nothing: true },
+	'sleep-talk': { nothing: true },
+	protect: { priority: 4, protect: true },
+	detect: { priority: 4, protect: true },
+	endure: { priority: 4, endure: true },
+	haze: { haze: true },
+	mist: { mist: true },
+	safeguard: { safeguard: true },
+	'belly-drum': { bellyDrum: true },
+	curse: { curse: true },
+	'rain-dance': { weather: 'RAIN' },
+	'sunny-day': { weather: 'SUN' },
+	sandstorm: { weather: 'SANDSTORM' },
+	hail: { weather: 'HAIL' },
+	refresh: { cureSelf: ['BURN', 'POISON', 'TOXIC', 'PARALYSIS'] },
+	aromatherapy: { cureSelf: ['SLEEP', 'POISON', 'TOXIC', 'BURN', 'PARALYSIS', 'FREEZE'] },
+	'heal-bell': { cureSelf: ['SLEEP', 'POISON', 'TOXIC', 'BURN', 'PARALYSIS', 'FREEZE'] },
+	'psych-up': { psychUp: true },
+	yawn: { yawn: true },
+	ingrain: { ingrain: true },
+	'lock-on': { lockOn: true },
+	'mind-reader': { lockOn: true },
 };
 
-export function getMoveEffect(moveName: string): MoveEffect {
-	return MOVE_EFFECTS[moveName] ?? {};
+// The hand-written entry wins over the one derived from the PokéAPI metadata.
+export function getMoveEffect(move: { name: string; effect?: MoveEffect }): MoveEffect {
+	return MOVE_EFFECTS[move.name] ?? move.effect ?? {};
 }
 
 // Used when a Pokémon has no PP left on any move: always hits, typeless, and hurts the user.

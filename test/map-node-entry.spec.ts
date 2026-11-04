@@ -13,7 +13,10 @@ const encounterPokemon = {
 	backSpriteUrl: 'back.png',
 	types: ['electric'],
 	stats: [],
-	moves: Array.from({ length: 6 }, (_, index) => ({
+	// Learned at level 1, so a wild one of any level uses all four.
+	learnset: Array.from({ length: 4 }, (_, index) => ({
+		level: 1,
+		moveId: 84 + index,
 		move: {
 			id: 84 + index,
 			name: `thunder-move-${index + 1}`,
@@ -22,6 +25,7 @@ const encounterPokemon = {
 			pp: 30,
 			type: 'electric',
 			damageClass: 'special',
+			effect: {},
 		},
 	})),
 };
@@ -126,7 +130,7 @@ describe('entering roguelike map nodes', () => {
 				},
 			]),
 		);
-		expect(result.encounter?.moves).toHaveLength(6);
+		expect(result.encounter?.moves).toHaveLength(4);
 		expect(context.userMapRepository.advanceProgress).toHaveBeenCalledWith(
 			'user-1',
 			startNode.id,

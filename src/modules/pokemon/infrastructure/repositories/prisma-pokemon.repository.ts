@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
-import { BattleMove } from '../../../battles/domain/battle-rules';
+import { BattleMove, toBattleMove, toBattleMoves } from '../../../battles/domain/battle-rules';
 import { EncounterCandidate } from '../../../rooms/domain/entities/encounter-rules';
 import {
 	BasicPokemon,
@@ -73,19 +73,28 @@ export class PrismaPokemonRepository implements PokemonRepository {
 		return this.prisma.pokemon.findUnique({
 			where: { id },
 			include: {
-				moves: {
+				learnset: {
+					where: { method: 'LEVEL_UP' },
 					include: { move: true },
-					orderBy: { moveId: 'asc' },
+					orderBy: [{ level: 'asc' }, { moveId: 'asc' }],
 				},
 			},
 		});
 	}
 
-	findMoveCatalog(): Promise<BattleMove[]> {
-		return this.prisma.move.findMany({
-			where: { pokemon: { some: {} } },
-			select: { id: true, name: true, power: true, accuracy: true, pp: true, type: true, damageClass: true },
+	async findMoveCatalog(): Promise<BattleMove[]> {
+		const moves = await this.prisma.move.findMany({
+			where: { learnsets: { some: {} } },
 			orderBy: { id: 'asc' },
 		});
+		return moves.map(toBattleMove);
+	}
+
+	async findMoves(ids: number[]): Promise<BattleMove[]> {
+		if (ids.length === 0) {
+			return [];
+		}
+		const moves = await this.prisma.move.findMany({ where: { id: { in: ids } } });
+		return toBattleMoves(ids, moves);
 	}
 }

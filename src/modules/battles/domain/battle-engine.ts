@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { BattleMove } from './battle-rules';
 import { StatTable } from './battle-stats';
-import { getMoveEffect, MajorStatus, MoveEffect, StageStat, STRUGGLE_MOVE_ID } from './move-effects';
+import { getMoveEffect, MajorStatus, MoveEffect, StageStat, STRUGGLE_MOVE_ID, Weather } from './move-effects';
 import { typeEffectiveness } from './type-chart';
 
 // Random integer in [min, maxExclusive); injectable so tests can fix the dice.
@@ -34,6 +34,22 @@ export interface VolatileState {
 	toxicCounter?: number;
 	flinched?: boolean;
 	transform?: { types: string[]; stats: StatTable; moves: BattleMove[]; pp: Record<string, number> };
+	// Protect/Detect this turn, and whether it was used last turn (a second use in a row fails).
+	protected?: boolean;
+	protectUsed?: boolean;
+	// Endure this turn: survives any hit with 1 HP.
+	enduring?: boolean;
+	// Curse from a Ghost: loses 1/4 of the HP every turn.
+	cursed?: boolean;
+	// Yawn: falls asleep at the end of the next turn.
+	drowsyTurns?: number;
+	ingrain?: boolean;
+	// Lock-On / Mind Reader: the next move cannot miss.
+	lockOn?: boolean;
+	// Choice Band: the first move used is the only one until the Pokémon leaves.
+	choiceMoveId?: number;
+	// Turns already played since it came in (Fake Out only works on the first).
+	activeTurns?: number;
 }
 
 // Reflect and Light Screen protect the side, whoever is in battle. Leftovers and Focus Band are
@@ -45,6 +61,30 @@ export interface SideConditions {
 	leftovers?: boolean;
 	// Still unused this battle: the next move that would knock the Pokémon out leaves it at 1 HP.
 	focusBand?: boolean;
+	// Mist: the opponent cannot lower this side's stats; Safeguard: nor give it a status.
+	mistTurns?: number;
+	safeguardTurns?: number;
+	// The weather is the same on both sides (each side keeps a copy, the engine keeps them equal).
+	weather?: { kind: Weather; turns: number };
+}
+
+// Items a Pokémon holds (items/domain): they work in the campaign and online.
+export type HeldItemKind =
+	| 'LEFTOVERS'
+	| 'FOCUS_BAND'
+	| 'QUICK_CLAW'
+	| 'KINGS_ROCK'
+	| 'SHELL_BELL'
+	| 'CHOICE_BAND'
+	| 'BRIGHT_POWDER'
+	| 'LUCKY_EGG'
+	| 'AMULET_COIN'
+	| 'TYPE_BOOST';
+
+export interface HeldItem {
+	held: HeldItemKind;
+	// TYPE_BOOST: moves of this type deal 10% more.
+	type?: string;
 }
 
 export interface Combatant {
@@ -59,11 +99,23 @@ export interface Combatant {
 	sleepTurns: number;
 	volatile: VolatileState;
 	side: SideConditions;
+	heldItem?: HeldItem | null;
 }
 
 export type SideKey = 'A' | 'B';
 export type CantMoveReason = 'SLEEP' | 'FREEZE' | 'PARALYSIS' | 'FLINCH' | 'RECHARGE' | 'CONFUSION';
-export type DamageSource = 'MOVE' | 'RECOIL' | 'CONFUSION' | 'POISON' | 'BURN' | 'LEECH_SEED' | 'TRAP' | 'CRASH';
+export type DamageSource =
+	| 'MOVE'
+	| 'RECOIL'
+	| 'CONFUSION'
+	| 'POISON'
+	| 'BURN'
+	| 'LEECH_SEED'
+	| 'TRAP'
+	| 'CRASH'
+	| 'WEATHER'
+	| 'CURSE';
+export type HealSource = 'LEFTOVERS' | 'INGRAIN' | 'SHELL_BELL' | 'ITEM';
 
 // What happened during the turn, in order, so the client can narrate it. `side` is who it happened to.
 export type BattleEvent =
@@ -78,7 +130,7 @@ export type BattleEvent =
 		effectiveness?: number;
 		hits?: number;
 	}
-	| { type: 'HEAL'; side: SideKey; amount: number; currentHp: number; source?: 'LEFTOVERS' }
+	| { type: 'HEAL'; side: SideKey; amount: number; currentHp: number; source?: HealSource }
 	| { type: 'MISS'; side: SideKey }
 	| { type: 'NO_EFFECT'; side: SideKey }
 	| { type: 'FAILED'; side: SideKey }
@@ -95,6 +147,17 @@ export type BattleEvent =
 	| { type: 'TRANSFORM'; side: SideKey; into: string }
 	| { type: 'NOTHING_HAPPENED'; side: SideKey }
 	| { type: 'FOCUS_BAND'; side: SideKey }
+	| { type: 'PROTECTED'; side: SideKey }
+	| { type: 'ENDURED'; side: SideKey }
+	| { type: 'WEATHER'; weather: Weather; ended: boolean }
+	| { type: 'HAZE' }
+	| { type: 'SIDE_CONDITION'; side: SideKey; condition: 'MIST' | 'SAFEGUARD' }
+	| { type: 'DROWSY'; side: SideKey }
+	| { type: 'LOCK_ON'; side: SideKey }
+	| { type: 'QUICK_CLAW'; side: SideKey }
+	// The trainer used an item instead of a move (the campaign adds it before the turn).
+	| { type: 'ITEM'; side: SideKey; itemName: string; displayName: string; targetName: string }
+	| { type: 'PP_RESTORED'; side: SideKey; moveId: number; amount: number }
 	| { type: 'FAINT'; side: SideKey };
 
 // One executed attack, kept for the turn animation: who used what and how much damage it dealt.
@@ -118,6 +181,13 @@ export interface TurnOptions {
 	rng?: Rng;
 	// Moves Metronome can call.
 	moveCatalog?: BattleMove[];
+}
+
+// A side's choice for the turn: a move, or `skip` when the trainer used an item instead.
+export interface TurnSide {
+	combatant: Combatant;
+	moveId: number | null;
+	skip?: boolean;
 }
 
 export function createCombatant(
@@ -144,6 +214,15 @@ export function mustRecharge(combatant: Combatant): boolean {
 	return combatant.volatile.recharge === true;
 }
 
+// Choice Band: the move it is stuck with, while it still has PP.
+export function choiceLockedMoveId(combatant: Combatant): number | null {
+	const moveId = combatant.volatile.choiceMoveId;
+	if (moveId === undefined || combatant.heldItem?.held !== 'CHOICE_BAND') {
+		return null;
+	}
+	return (activePp(combatant)[String(moveId)] ?? 0) > 0 ? moveId : null;
+}
+
 export function hasUsableMove(combatant: Combatant): boolean {
 	const pp = activePp(combatant);
 	return activeMoves(combatant).some((move) => (pp[String(move.id)] ?? 0) > 0);
@@ -156,6 +235,10 @@ export function canChooseMove(combatant: Combatant, moveId: number): boolean {
 	}
 	if (moveId === STRUGGLE_MOVE_ID) {
 		return !hasUsableMove(combatant);
+	}
+	const choice = choiceLockedMoveId(combatant);
+	if (choice !== null && choice !== moveId) {
+		return false;
 	}
 	const move = activeMoves(combatant).find(({ id }) => id === moveId);
 	return move !== undefined && (activePp(combatant)[String(moveId)] ?? 0) > 0;
@@ -200,12 +283,18 @@ class TurnContext {
 	readonly actions: TurnAction[] = [];
 	readonly faintOrder: SideKey[] = [];
 	private readonly focusBandSides: SideKey[] = [];
+	private readonly enduredSides: SideKey[] = [];
+	// Damage each side took from moves this turn (Counter, Mirror Coat, Focus Punch).
+	readonly hitBy: Partial<Record<SideKey, { amount: number; physical: boolean }>> = {};
+	weather: { kind: Weather; turns: number } | undefined;
 
 	constructor(
 		readonly sides: Record<SideKey, Combatant>,
 		readonly rng: Rng,
 		readonly moveCatalog: BattleMove[],
-	) {}
+	) {
+		this.weather = sides.A.side.weather ?? sides.B.side.weather;
+	}
 
 	other(side: SideKey): SideKey {
 		return side === 'A' ? 'B' : 'A';
@@ -220,7 +309,7 @@ class TurnContext {
 		return dealt;
 	}
 
-	heal(side: SideKey, amount: number, source?: 'LEFTOVERS') {
+	heal(side: SideKey, amount: number, source?: HealSource) {
 		const combatant = this.sides[side];
 		const healed = Math.min(combatant.stats.hp - combatant.currentHp, Math.max(0, amount));
 		if (healed > 0) {
@@ -230,19 +319,36 @@ class TurnContext {
 		return healed;
 	}
 
-	// Focus Band: a move that would knock out a Pokémon with more than 1 HP leaves it at 1, once per battle.
+	// A move that would knock out a Pokémon with more than 1 HP leaves it at 1: Endure, the
+	// campaign's Focus Band perk (once per battle) or a held Focus Band (10%).
 	holdOn(side: SideKey, amount: number): number {
 		const target = this.sides[side];
-		if (!target.side.focusBand || target.currentHp <= 1 || amount < target.currentHp) {
+		if (target.currentHp <= 1 || amount < target.currentHp) {
 			return amount;
 		}
-		target.side.focusBand = false;
-		this.focusBandSides.push(side);
-		return target.currentHp - 1;
+		if (target.volatile.enduring) {
+			if (!this.enduredSides.includes(side)) {
+				this.enduredSides.push(side);
+			}
+			return target.currentHp - 1;
+		}
+		if (target.side.focusBand) {
+			target.side.focusBand = false;
+			this.focusBandSides.push(side);
+			return target.currentHp - 1;
+		}
+		if (target.heldItem?.held === 'FOCUS_BAND' && chance(this.rng, 10)) {
+			this.focusBandSides.push(side);
+			return target.currentHp - 1;
+		}
+		return amount;
 	}
 
-	// The Focus Band events go right after the hit they softened.
+	// The Focus Band and Endure events go right after the hit they softened.
 	flushFocusBand() {
+		for (const side of this.enduredSides.splice(0)) {
+			this.events.push({ type: 'ENDURED', side });
+		}
 		for (const side of this.focusBandSides.splice(0)) {
 			this.events.push({ type: 'FOCUS_BAND', side });
 		}
@@ -261,7 +367,11 @@ class TurnContext {
 }
 
 // Picks the move a side really uses this turn and spends its PP (locked moves cost nothing).
-function selectMove(combatant: Combatant, requestedMoveId: number | null): { move: BattleMove; forced: boolean } {
+// A side that used an item has no move.
+function selectMove(combatant: Combatant, requestedMoveId: number | null, skip = false): { move: BattleMove | null; forced: boolean } {
+	if (skip) {
+		return { move: null, forced: false };
+	}
 	const locked = lockedMoveId(combatant);
 	const moves = activeMoves(combatant);
 	if (locked !== null) {
@@ -271,7 +381,8 @@ function selectMove(combatant: Combatant, requestedMoveId: number | null): { mov
 		return { move: STRUGGLE, forced: true };
 	}
 	const pp = activePp(combatant);
-	const move = moves.find(({ id }) => id === requestedMoveId && (pp[String(id)] ?? 0) > 0);
+	const requested = choiceLockedMoveId(combatant) ?? requestedMoveId;
+	const move = moves.find(({ id }) => id === requested && (pp[String(id)] ?? 0) > 0);
 	if (!move) {
 		return { move: STRUGGLE, forced: false };
 	}
@@ -279,16 +390,27 @@ function selectMove(combatant: Combatant, requestedMoveId: number | null): { mov
 	return { move, forced: false };
 }
 
-function priorityOf(move: BattleMove): number {
-	return getMoveEffect(move.name).priority ?? 0;
+// Using an item comes before any move.
+const ITEM_PRIORITY = 7;
+
+function priorityOf(move: BattleMove | null): number {
+	return move === null ? ITEM_PRIORITY : getMoveEffect(move).priority ?? 0;
 }
 
-// Higher priority first, then the faster Pokémon; ties are random.
-function firstSide(context: TurnContext, moves: Record<SideKey, BattleMove>): SideKey {
+// Higher priority first, then the faster Pokémon (a Quick Claw may jump ahead); ties are random.
+function firstSide(context: TurnContext, moves: Record<SideKey, BattleMove | null>): SideKey {
 	const priorityA = priorityOf(moves.A);
 	const priorityB = priorityOf(moves.B);
 	if (priorityA !== priorityB) {
 		return priorityA > priorityB ? 'A' : 'B';
+	}
+	if (moves.A !== null && moves.B !== null) {
+		const claws = (['A', 'B'] as const).filter((side) =>
+			context.sides[side].heldItem?.held === 'QUICK_CLAW' && chance(context.rng, 20));
+		if (claws.length === 1) {
+			context.events.push({ type: 'QUICK_CLAW', side: claws[0] });
+			return claws[0];
+		}
 	}
 	const speedA = effectiveSpeed(context.sides.A);
 	const speedB = effectiveSpeed(context.sides.B);
@@ -299,8 +421,8 @@ function firstSide(context: TurnContext, moves: Record<SideKey, BattleMove>): Si
 }
 
 export function resolveBattleTurn(
-	sideA: { combatant: Combatant; moveId: number | null },
-	sideB: { combatant: Combatant; moveId: number | null },
+	sideA: TurnSide,
+	sideB: TurnSide,
 	options: TurnOptions = {},
 ): TurnResult {
 	const context = new TurnContext(
@@ -309,25 +431,41 @@ export function resolveBattleTurn(
 		options.moveCatalog ?? [],
 	);
 	const selected = {
-		A: selectMove(context.sides.A, sideA.moveId),
-		B: selectMove(context.sides.B, sideB.moveId),
+		A: selectMove(context.sides.A, sideA.moveId, sideA.skip),
+		B: selectMove(context.sides.B, sideB.moveId, sideB.skip),
 	};
 	const first = firstSide(context, { A: selected.A.move, B: selected.B.move });
 	const order: SideKey[] = [first, context.other(first)];
+	const protectedBefore = {
+		A: context.sides.A.volatile.protectUsed === true,
+		B: context.sides.B.volatile.protectUsed === true,
+	};
+	for (const side of order) {
+		context.sides[side].volatile.protectUsed = false;
+	}
 
 	for (const side of order) {
-		if (context.alive(side) && context.alive(context.other(side))) {
-			useMove(context, side, selected[side].move);
+		const move = selected[side].move;
+		if (move && context.alive(side) && context.alive(context.other(side))) {
+			useMove(context, side, move, protectedBefore[side]);
 		}
 	}
+	endOfTurnWeather(context, order);
 	for (const side of order) {
 		endOfTurn(context, side);
 	}
 	for (const side of order) {
 		const combatant = context.sides[side];
 		combatant.volatile.flinched = false;
+		combatant.volatile.protected = undefined;
+		combatant.volatile.enduring = undefined;
+		combatant.volatile.protectUsed = combatant.volatile.protectUsed || undefined;
+		combatant.volatile.activeTurns = (combatant.volatile.activeTurns ?? 0) + 1;
 		combatant.side.reflectTurns = countDown(combatant.side.reflectTurns);
 		combatant.side.lightScreenTurns = countDown(combatant.side.lightScreenTurns);
+		combatant.side.mistTurns = countDown(combatant.side.mistTurns);
+		combatant.side.safeguardTurns = countDown(combatant.side.safeguardTurns);
+		combatant.side.weather = context.weather ? { ...context.weather } : undefined;
 	}
 
 	return {
@@ -395,21 +533,35 @@ function canAct(context: TurnContext, side: SideKey): boolean {
 	return true;
 }
 
-function useMove(context: TurnContext, side: SideKey, move: BattleMove): void {
+function useMove(context: TurnContext, side: SideKey, move: BattleMove, protectedLastTurn: boolean): void {
 	if (!canAct(context, side)) {
 		return;
 	}
+	const user = context.sides[side];
+	if (user.heldItem?.held === 'CHOICE_BAND' && move.id !== STRUGGLE.id && user.volatile.choiceMoveId === undefined) {
+		user.volatile.choiceMoveId = move.id;
+	}
 	context.events.push({ type: 'MOVE', side, moveId: move.id, moveName: move.name });
-	executeMove(context, side, move);
+	executeMove(context, side, move, false, protectedLastTurn);
 }
 
 // `called`: chosen by Metronome, so it hits at once (no charging turn or rampage to lock in).
-function executeMove(context: TurnContext, side: SideKey, move: BattleMove, called = false): void {
+function executeMove(context: TurnContext, side: SideKey, move: BattleMove, called = false, protectedLastTurn = false): void {
 	const targetSide = context.other(side);
 	const user = context.sides[side];
 	const target = context.sides[targetSide];
-	const baseEffect = getMoveEffect(move.name);
-	const effect: MoveEffect = called ? { ...baseEffect, charge: undefined, rampage: undefined } : baseEffect;
+	const baseEffect = getMoveEffect(move);
+	const skipsCharge = called || (baseEffect.sunSkipsCharge === true && context.weather?.kind === 'SUN');
+	const effect: MoveEffect = skipsCharge ? { ...baseEffect, charge: undefined, rampage: called ? undefined : baseEffect.rampage } : baseEffect;
+
+	if (
+		(effect.firstTurnOnly && (user.volatile.activeTurns ?? 0) > 0) ||
+		(effect.failsIfHit && context.hitBy[side] !== undefined) ||
+		((effect.protect || effect.endure) && protectedLastTurn)
+	) {
+		context.events.push({ type: 'FAILED', side });
+		return;
+	}
 
 	if (effect.metronome) {
 		const options = context.moveCatalog.filter(({ name }) => !['metronome', 'transform', 'struggle'].includes(name));
@@ -440,7 +592,8 @@ function executeMove(context: TurnContext, side: SideKey, move: BattleMove, call
 		user.volatile.invulnerable = undefined;
 	}
 
-	const isDamaging = (effect.power ?? move.power ?? 0) > 0 || effect.fixedDamage !== undefined || effect.ohko;
+	const isDamaging = (effect.power ?? move.power ?? 0) > 0 || effect.fixedDamage !== undefined || effect.ohko ||
+		effect.counter !== undefined || effect.lowHpPower || effect.magnitude;
 	const targetsOpponent = isDamaging || effect.ailment !== undefined || effect.confuse !== undefined ||
 		effect.leechSeed || effect.transform || effect.stats?.target === 'target';
 
@@ -448,11 +601,20 @@ function executeMove(context: TurnContext, side: SideKey, move: BattleMove, call
 		transform(context, side);
 		return;
 	}
+	if (targetsOpponent && target.volatile.protected) {
+		context.events.push({ type: 'PROTECTED', side: targetSide });
+		user.volatile.rampage = undefined;
+		return;
+	}
 	if (targetsOpponent && target.volatile.invulnerable) {
 		context.events.push({ type: 'MISS', side });
 		return;
 	}
-	if (targetsOpponent && !effect.ohko && !hits(context, user, target, move)) {
+	const sureHit = user.volatile.lockOn === true || (effect.rainNeverMisses === true && context.weather?.kind === 'RAIN');
+	if (targetsOpponent) {
+		user.volatile.lockOn = undefined;
+	}
+	if (targetsOpponent && !effect.ohko && !sureHit && !hits(context, user, target, move)) {
 		context.events.push({ type: 'MISS', side });
 		if (effect.crashOnMiss) {
 			context.damage(side, Math.floor(user.stats.hp / 2), 'CRASH');
@@ -474,7 +636,7 @@ function hits(context: TurnContext, user: Combatant, target: Combatant, move: Ba
 	}
 	const accuracy = move.accuracy * accuracyMultiplier(
 		Math.max(-MAX_STAGE, Math.min(MAX_STAGE, stage(user, 'accuracy') - stage(target, 'evasion'))),
-	);
+	) * (target.heldItem?.held === 'BRIGHT_POWDER' ? 0.9 : 1);
 	return context.rng(0, 100) < accuracy;
 }
 
@@ -491,8 +653,19 @@ function hitCount(context: TurnContext, effect: MoveEffect): number {
 	return roll < 35 ? 2 : roll < 70 ? 3 : roll < 85 ? 4 : 5;
 }
 
+// Rain powers Water and weakens Fire; sun does the opposite.
+function weatherMultiplier(weather: Weather | undefined, type: string): number {
+	if (weather === 'RAIN') {
+		return type === 'water' ? 1.5 : type === 'fire' ? 0.5 : 1;
+	}
+	if (weather === 'SUN') {
+		return type === 'fire' ? 1.5 : type === 'water' ? 0.5 : 1;
+	}
+	return 1;
+}
+
 export function calculateDamage(
-	context: { rng: Rng },
+	context: { rng: Rng; weather?: { kind: Weather } },
 	user: Combatant,
 	target: Combatant,
 	move: BattleMove,
@@ -503,12 +676,17 @@ export function calculateDamage(
 		return 0;
 	}
 	const physical = move.damageClass === 'physical';
-	const attack = statValue(user, physical ? 'attack' : 'special-attack');
+	const choiceBand = physical && user.heldItem?.held === 'CHOICE_BAND' ? 1.5 : 1;
+	const attack = Math.floor(statValue(user, physical ? 'attack' : 'special-attack') * choiceBand);
 	const defense = statValue(target, physical ? 'defense' : 'special-defense');
 	let damage = Math.floor(Math.floor((Math.floor((2 * user.level) / 5 + 2) * power * attack) / defense) / 50) + 2;
 	if (typesOf(user).includes(move.type)) {
 		damage *= 1.5;
 	}
+	if (user.heldItem?.held === 'TYPE_BOOST' && user.heldItem.type === move.type) {
+		damage *= 1.1;
+	}
+	damage *= weatherMultiplier(context.weather?.kind, move.type);
 	damage *= effectiveness;
 	if (physical && user.status === 'BURN') {
 		damage /= 2;
@@ -520,9 +698,15 @@ export function calculateDamage(
 	return Math.max(1, damage);
 }
 
-function fixedDamage(context: TurnContext, user: Combatant, effect: MoveEffect): number {
+function fixedDamage(context: TurnContext, user: Combatant, target: Combatant, effect: MoveEffect): number {
 	if (effect.fixedDamage === 'LEVEL') {
 		return user.level;
+	}
+	if (effect.fixedDamage === 'HALF') {
+		return Math.max(1, Math.floor(target.currentHp / 2));
+	}
+	if (effect.fixedDamage === 'ENDEAVOR') {
+		return Math.max(0, target.currentHp - user.currentHp);
 	}
 	if (effect.fixedDamage === 'PSYWAVE') {
 		return Math.max(1, Math.floor((user.level * context.rng(50, 151)) / 100));
@@ -549,6 +733,16 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 		context.events.push({ type: 'FAILED', side });
 		return;
 	}
+	const countered = effect.counter ? context.hitBy[side] : undefined;
+	if (effect.counter && (!countered || countered.physical !== (effect.counter === 'physical'))) {
+		context.events.push({ type: 'FAILED', side });
+		return;
+	}
+	if (effect.fixedDamage === 'ENDEAVOR' && target.currentHp <= user.currentHp) {
+		context.events.push({ type: 'FAILED', side });
+		return;
+	}
+	const power = movePower(context, user, move, effect);
 
 	let dealt = 0;
 	if (effect.ohko) {
@@ -562,13 +756,20 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 		const count = hitCount(context, effect);
 		let landed = 0;
 		for (let hit = 0; hit < count && context.alive(targetSide); hit += 1) {
-			const amount = effect.fixedDamage !== undefined
-				? fixedDamage(context, user, effect)
-				: calculateDamage(context, user, target, move, effectiveness, effect.power ?? move.power ?? 0);
+			const raw = countered
+				? countered.amount * 2
+				: effect.fixedDamage !== undefined
+					? fixedDamage(context, user, target, effect)
+					: calculateDamage(context, user, target, move, effectiveness, power);
+			// False Swipe always leaves the target with at least 1 HP.
+			const amount = effect.falseSwipe ? Math.min(raw, target.currentHp - 1) : raw;
 			const before = target.currentHp;
 			target.currentHp = Math.max(0, target.currentHp - context.holdOn(targetSide, amount));
 			dealt += before - target.currentHp;
 			landed += 1;
+		}
+		if (dealt > 0) {
+			context.hitBy[targetSide] = { amount: dealt, physical: move.damageClass === 'physical' };
 		}
 		context.events.push({
 			type: 'DAMAGE',
@@ -576,7 +777,7 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 			amount: dealt,
 			currentHp: target.currentHp,
 			source: 'MOVE',
-			effectiveness: effect.fixedDamage !== undefined ? 1 : effectiveness,
+			effectiveness: effect.fixedDamage !== undefined || countered ? 1 : effectiveness,
 			...(landed > 1 ? { hits: landed } : {}),
 		});
 		context.flushFocusBand();
@@ -590,6 +791,9 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 	}
 	if (effect.drain && dealt > 0) {
 		context.heal(side, Math.max(1, Math.floor(dealt * effect.drain)));
+	}
+	if (user.heldItem?.held === 'SHELL_BELL' && dealt > 0 && context.alive(side)) {
+		context.heal(side, Math.max(1, Math.floor(dealt / 8)), 'SHELL_BELL');
 	}
 	if (effect.recoil && dealt > 0) {
 		context.damage(side, Math.max(1, Math.floor(dealt * effect.recoil)), 'RECOIL');
@@ -624,9 +828,29 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 	if (effect.flinch && chance(context.rng, effect.flinch)) {
 		target.volatile.flinched = true;
 	}
-	if (effect.stats && chance(context.rng, effect.stats.chance)) {
+	if (!effect.flinch && user.heldItem?.held === 'KINGS_ROCK' && chance(context.rng, 10)) {
+		target.volatile.flinched = true;
+	}
+	if (effect.stats && chance(context.rng, effect.stats.chance) && (effect.stats.target === 'self' || !target.side.mistTurns)) {
 		changeStages(context, effect.stats.target === 'self' ? side : targetSide, effect.stats.changes);
 	}
+}
+
+// Power after the move's own rules: Facade, Flail/Reversal and Magnitude.
+function movePower(context: TurnContext, user: Combatant, move: BattleMove, effect: MoveEffect): number {
+	const power = effect.power ?? move.power ?? 0;
+	if (effect.facade && user.status !== null) {
+		return power * 2;
+	}
+	if (effect.lowHpPower) {
+		const ratio = Math.floor((48 * user.currentHp) / user.stats.hp);
+		return ratio <= 1 ? 200 : ratio <= 4 ? 150 : ratio <= 9 ? 100 : ratio <= 16 ? 80 : ratio <= 32 ? 40 : 20;
+	}
+	if (effect.magnitude) {
+		const roll = context.rng(0, 100);
+		return roll < 5 ? 10 : roll < 15 ? 30 : roll < 35 ? 50 : roll < 65 ? 70 : roll < 85 ? 90 : roll < 95 ? 110 : 150;
+	}
+	return power;
 }
 
 // Petal Dance and Outrage go on for 2-3 turns and then leave the user confused.
@@ -656,8 +880,17 @@ function statusMove(context: TurnContext, side: SideKey, move: BattleMove, effec
 		inflictStatus(context, targetSide, effect.ailment.status, move, true, effect.powder);
 		return;
 	}
+	// Swagger and Flatter raise the target's attack and confuse it.
+	if (effect.confuse && effect.stats?.target === 'target') {
+		changeStages(context, targetSide, effect.stats.changes);
+		confuse(context, targetSide, false);
+		return;
+	}
 	if (effect.confuse) {
 		confuse(context, targetSide, true);
+		return;
+	}
+	if (specialStatusMove(context, side, effect)) {
 		return;
 	}
 	if (effect.leechSeed) {
@@ -672,7 +905,12 @@ function statusMove(context: TurnContext, side: SideKey, move: BattleMove, effec
 		return;
 	}
 	if (effect.stats) {
-		changeStages(context, effect.stats.target === 'self' ? side : targetSide, effect.stats.changes);
+		const self = effect.stats.target === 'self';
+		if (!self && target.side.mistTurns && Object.values(effect.stats.changes).some((change) => change < 0)) {
+			context.events.push({ type: 'SIDE_CONDITION', side: targetSide, condition: 'MIST' });
+			return;
+		}
+		changeStages(context, self ? side : targetSide, effect.stats.changes);
 		return;
 	}
 	if (effect.heal) {
@@ -709,6 +947,110 @@ function statusMove(context: TurnContext, side: SideKey, move: BattleMove, effec
 	context.events.push({ type: 'NOTHING_HAPPENED', side });
 }
 
+// Protect, weather, Haze and the other gen 3 status moves; false when the effect is none of them.
+function specialStatusMove(context: TurnContext, side: SideKey, effect: MoveEffect): boolean {
+	const targetSide = context.other(side);
+	const user = context.sides[side];
+	const target = context.sides[targetSide];
+	if (effect.protect) {
+		user.volatile.protected = true;
+		user.volatile.protectUsed = true;
+		return true;
+	}
+	if (effect.endure) {
+		user.volatile.enduring = true;
+		user.volatile.protectUsed = true;
+		return true;
+	}
+	if (effect.haze) {
+		user.volatile.stages = undefined;
+		target.volatile.stages = undefined;
+		context.events.push({ type: 'HAZE' });
+		return true;
+	}
+	if (effect.mist || effect.safeguard) {
+		const key = effect.mist ? 'mistTurns' : 'safeguardTurns';
+		if (user.side[key]) {
+			context.events.push({ type: 'FAILED', side });
+		} else {
+			user.side[key] = 5;
+			context.events.push({ type: 'SIDE_CONDITION', side, condition: effect.mist ? 'MIST' : 'SAFEGUARD' });
+		}
+		return true;
+	}
+	if (effect.bellyDrum) {
+		const cost = Math.floor(user.stats.hp / 2);
+		if (user.currentHp <= cost || stage(user, 'attack') >= MAX_STAGE) {
+			context.events.push({ type: 'FAILED', side });
+			return true;
+		}
+		context.damage(side, cost, 'RECOIL');
+		changeStages(context, side, { attack: MAX_STAGE * 2 });
+		return true;
+	}
+	if (effect.curse) {
+		if (typesOf(user).includes('ghost')) {
+			if (target.volatile.cursed) {
+				context.events.push({ type: 'FAILED', side });
+				return true;
+			}
+			context.damage(side, Math.max(1, Math.floor(user.stats.hp / 2)), 'RECOIL');
+			target.volatile.cursed = true;
+			return true;
+		}
+		changeStages(context, side, { speed: -1, attack: 1, defense: 1 });
+		return true;
+	}
+	if (effect.weather) {
+		if (context.weather?.kind === effect.weather) {
+			context.events.push({ type: 'FAILED', side });
+			return true;
+		}
+		context.weather = { kind: effect.weather, turns: 5 };
+		context.events.push({ type: 'WEATHER', weather: effect.weather, ended: false });
+		return true;
+	}
+	if (effect.cureSelf) {
+		const status = user.status;
+		if (status === null || !effect.cureSelf.includes(status)) {
+			context.events.push({ type: 'FAILED', side });
+			return true;
+		}
+		user.status = null;
+		user.sleepTurns = 0;
+		context.events.push({ type: 'STATUS_CURED', side, status });
+		return true;
+	}
+	if (effect.psychUp) {
+		user.volatile.stages = { ...(target.volatile.stages ?? {}) };
+		context.events.push({ type: 'STAT_CHANGE', side, stat: 'attack', change: 0, stage: stage(user, 'attack') });
+		return true;
+	}
+	if (effect.yawn) {
+		if (target.status !== null || target.volatile.drowsyTurns || target.side.safeguardTurns) {
+			context.events.push({ type: 'FAILED', side });
+			return true;
+		}
+		target.volatile.drowsyTurns = 2;
+		context.events.push({ type: 'DROWSY', side: targetSide });
+		return true;
+	}
+	if (effect.ingrain) {
+		if (user.volatile.ingrain) {
+			context.events.push({ type: 'FAILED', side });
+			return true;
+		}
+		user.volatile.ingrain = true;
+		return true;
+	}
+	if (effect.lockOn) {
+		user.volatile.lockOn = true;
+		context.events.push({ type: 'LOCK_ON', side });
+		return true;
+	}
+	return false;
+}
+
 const STATUS_IMMUNE_TYPES: Record<MajorStatus, string[]> = {
 	SLEEP: [],
 	POISON: ['poison', 'steel'],
@@ -741,6 +1083,12 @@ function inflictStatus(
 	if (target.status !== null) {
 		if (announceFailure) {
 			context.events.push({ type: 'FAILED', side: context.other(side) });
+		}
+		return;
+	}
+	if (target.side.safeguardTurns) {
+		if (announceFailure) {
+			context.events.push({ type: 'SIDE_CONDITION', side, condition: 'SAFEGUARD' });
 		}
 		return;
 	}
@@ -799,6 +1147,34 @@ function transform(context: TurnContext, side: SideKey): void {
 	context.events.push({ type: 'TRANSFORM', side, into: target.name });
 }
 
+// Sandstorm and hail hurt the Pokémon that do not resist them; the weather lasts five turns.
+const WEATHER_IMMUNE_TYPES: Partial<Record<Weather, string[]>> = {
+	SANDSTORM: ['rock', 'ground', 'steel'],
+	HAIL: ['ice'],
+};
+
+function endOfTurnWeather(context: TurnContext, order: SideKey[]): void {
+	const weather = context.weather;
+	if (!weather) {
+		return;
+	}
+	const immune = WEATHER_IMMUNE_TYPES[weather.kind];
+	if (immune) {
+		for (const side of order) {
+			const combatant = context.sides[side];
+			if (context.alive(side) && !typesOf(combatant).some((type) => immune.includes(type))) {
+				context.damage(side, Math.max(1, Math.floor(combatant.stats.hp / 16)), 'WEATHER');
+			}
+		}
+	}
+	if (weather.turns <= 1) {
+		context.weather = undefined;
+		context.events.push({ type: 'WEATHER', weather: weather.kind, ended: true });
+	} else {
+		weather.turns -= 1;
+	}
+}
+
 // Burn, poison, Leech Seed and binding moves hurt at the end of the turn.
 function endOfTurn(context: TurnContext, side: SideKey): void {
 	const combatant = context.sides[side];
@@ -825,8 +1201,25 @@ function endOfTurn(context: TurnContext, side: SideKey): void {
 		context.damage(side, Math.max(1, Math.floor(maxHp / 8)), 'TRAP');
 		combatant.volatile.trapTurns = (combatant.volatile.trapTurns ?? 1) - 1 || undefined;
 	}
-	if (context.alive(side) && combatant.side.leftovers) {
+	if (context.alive(side) && combatant.volatile.cursed) {
+		context.damage(side, Math.max(1, Math.floor(maxHp / 4)), 'CURSE');
+	}
+	if (context.alive(side) && combatant.volatile.ingrain) {
+		context.heal(side, Math.max(1, Math.floor(maxHp / 16)), 'INGRAIN');
+	}
+	if (context.alive(side) && (combatant.side.leftovers || combatant.heldItem?.held === 'LEFTOVERS')) {
 		context.heal(side, Math.max(1, Math.floor(maxHp / 16)), 'LEFTOVERS');
+	}
+	if (context.alive(side) && combatant.volatile.drowsyTurns) {
+		combatant.volatile.drowsyTurns -= 1;
+		if (combatant.volatile.drowsyTurns === 0) {
+			combatant.volatile.drowsyTurns = undefined;
+			if (combatant.status === null && !combatant.side.safeguardTurns) {
+				combatant.status = 'SLEEP';
+				combatant.sleepTurns = context.rng(2, 5);
+				context.events.push({ type: 'STATUS', side, status: 'SLEEP' });
+			}
+		}
 	}
 }
 
@@ -853,9 +1246,13 @@ export function chooseAiMove(user: Combatant, target: Combatant, rng: Rng = defa
 }
 
 function scoreMove(user: Combatant, target: Combatant, move: BattleMove): number {
-	const effect = getMoveEffect(move.name);
+	const effect = getMoveEffect(move);
 	const targetTypes = typesOf(target);
-	const power = effect.power ?? move.power ?? 0;
+	// Flail, Reversal and Magnitude vary: valued as a middle power.
+	const power = effect.lowHpPower || effect.magnitude ? 70 : effect.power ?? move.power ?? 0;
+	if (effect.counter) {
+		return 25;
+	}
 	// Explosion is a last resort: it knocks the user out.
 	if (effect.selfDestruct) {
 		return user.currentHp < user.stats.hp / 4 ? power : 0;
@@ -894,12 +1291,23 @@ function scoreMove(user: Combatant, target: Combatant, move: BattleMove): number
 		const current = stage(holder, stat);
 		return (change > 0 && current < 2) || (change < 0 && current > -2) ? 30 : 0;
 	}
+	if (effect.weather) {
+		return target.currentHp > 0 && !targetWeatherActive(user, effect.weather) ? 15 : 0;
+	}
+	if (effect.protect || effect.endure || effect.haze || effect.yawn || effect.curse) {
+		return 15;
+	}
 	return effect.metronome ? 40 : effect.transform ? 20 : 0;
+}
+
+function targetWeatherActive(user: Combatant, weather: Weather): boolean {
+	return user.side.weather?.kind === weather;
 }
 
 // How well a move hits the target, for the client to label it (status moves have none).
 export function moveEffectiveness(move: BattleMove, targetTypes: string[]): number | null {
-	const effect = getMoveEffect(move.name);
-	const damaging = (effect.power ?? move.power ?? 0) > 0 || effect.fixedDamage !== undefined || effect.ohko;
+	const effect = getMoveEffect(move);
+	const damaging = (effect.power ?? move.power ?? 0) > 0 || effect.fixedDamage !== undefined || effect.ohko ||
+		effect.counter !== undefined || effect.lowHpPower || effect.magnitude;
 	return damaging ? typeEffectiveness(move.type, targetTypes) : null;
 }

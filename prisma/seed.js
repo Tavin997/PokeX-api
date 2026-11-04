@@ -1,23 +1,29 @@
 const { PrismaClient } = require('@prisma/client');
 const { loadPokemonSeedData } = require('./pokemon-seed-data.js');
 const { loadPokemonEvolutionLinks } = require('./pokemon-evolution-data.js');
-const pokemonMoveSelections = require('./pokemon-gen1-selected-moves.json');
 const pokemonRarities = require('./pokemon-gen1-rarities.json');
+const moves = require('./firered-moves.json');
+const learnsets = require('./firered-learnsets.json');
+const items = require('./firered-items.json');
 
 const prisma = new PrismaClient();
 const FIRST_GENERATION_SIZE = 151;
 const RARITIES = ['COMMON', 'RARE', 'SUPER_RARE', 'EPIC', 'MYTHICAL', 'LEGENDARY'];
+const MAX_MOVES = 4;
 
-async function seed() {
-	const seedData = loadPokemonSeedData();
-	const evolutionLinks = loadPokemonEvolutionLinks(seedData.pokemon.slice(0, FIRST_GENERATION_SIZE));
-	const selectionsByPokemonId = new Map(
-		pokemonMoveSelections.map(({ pokemonId, moveIds }) => [pokemonId, moveIds]),
-	);
-
-	if (selectionsByPokemonId.size !== FIRST_GENERATION_SIZE) {
-		throw new Error(`Esperadas seleções de movimentos para ${FIRST_GENERATION_SIZE} Pokémon`);
+// Same rule as pokemon/domain/entities/pokemon-moves.ts: every level-up move up to the level is
+// known, and the last four learned are the ones in use.
+function defaultMoveSet(levelUp, level) {
+	const knownMoveIds = [];
+	for (const entry of levelUp) {
+		if (entry.level <= level && !knownMoveIds.includes(entry.moveId)) {
+			knownMoveIds.push(entry.moveId);
+		}
 	}
+	return { knownMoveIds, moveIds: knownMoveIds.slice(-MAX_MOVES) };
+}
+
+function validate(seedData, evolutionLinks) {
 	const rarityByPokemonId = new Map(pokemonRarities.map(({ pokemonId, rarity }) => [pokemonId, rarity]));
 	if (
 		rarityByPokemonId.size !== FIRST_GENERATION_SIZE ||
@@ -25,149 +31,173 @@ async function seed() {
 	) {
 		throw new Error(`Esperada uma raridade válida para cada um dos ${FIRST_GENERATION_SIZE} Pokémon`);
 	}
+	const moveIds = new Set(moves.map(({ id }) => id));
+	if (learnsets.length !== FIRST_GENERATION_SIZE) {
+		throw new Error(`Esperados golpes do FireRed para ${FIRST_GENERATION_SIZE} Pokémon`);
+	}
+	for (const { pokemonId, levelUp, machines } of learnsets) {
+		if (levelUp.length === 0 || ![...levelUp.map(({ moveId }) => moveId), ...machines].every((id) => moveIds.has(id))) {
+			throw new Error(`Golpes inválidos para o Pokémon ${pokemonId}`);
+		}
+	}
+	const itemNames = new Set(items.map(({ name }) => name));
+	for (const link of evolutionLinks) {
+		if (link.itemName && !itemNames.has(link.itemName)) {
+			throw new Error(`Pedra de evolução desconhecida: ${link.itemName}`);
+		}
+	}
+	for (const item of items) {
+		if (item.effect.kind === 'TEACH_MOVE' && !moveIds.has(item.effect.moveId)) {
+			throw new Error(`A ${item.name} ensina um golpe desconhecido`);
+		}
+	}
+	return rarityByPokemonId;
+}
 
-	const pokemonIds = seedData.pokemon
-		.slice(0, FIRST_GENERATION_SIZE)
-		.map(({ id }) => id);
-	const expectedMoveLinks = [...selectionsByPokemonId.values()]
-		.reduce((total, moveIds) => total + moveIds.length, 0);
-	const [
-		existingPokemonCount,
-		existingBaseExperiences,
-		existingMoveLinkCount,
-		existingEvolutionLinks,
-	] = await Promise.all([
-		prisma.pokemon.count({ where: { id: { in: pokemonIds } } }),
-		prisma.pokemon.findMany({
-			where: { id: { in: pokemonIds } },
-			select: { id: true, baseExperience: true, rarity: true },
-		}),
-		prisma.pokemonMove.count({ where: { pokemonId: { in: pokemonIds } } }),
-		prisma.pokemonEvolution.findMany({
-			where: { fromPokemonId: { in: pokemonIds } },
-			select: { fromPokemonId: true, toPokemonId: true },
-		}),
+// JSONB does not keep the key order, so objects are compared with sorted keys.
+function canonical(value) {
+	if (Array.isArray(value)) {
+		return value.map(canonical);
+	}
+	if (value && typeof value === 'object') {
+		return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+	}
+	return value;
+}
+
+// What the database should hold, in a comparable form: the seed only writes when it differs.
+function signature(parts) {
+	return JSON.stringify(canonical(parts));
+}
+
+async function currentSignature(pokemonIds) {
+	const [pokemon, storedMoves, learnsetCount, storedItems, evolutions] = await Promise.all([
+		prisma.pokemon.findMany({ where: { id: { in: pokemonIds } }, select: { id: true, baseExperience: true, rarity: true }, orderBy: { id: 'asc' } }),
+		prisma.move.findMany({ select: { id: true, name: true, power: true, accuracy: true, pp: true, type: true, damageClass: true, effect: true }, orderBy: { id: 'asc' } }),
+		prisma.pokemonLearnset.count(),
+		prisma.item.findMany({ select: { id: true, name: true, displayName: true, category: true, price: true, description: true, spriteUrl: true, effect: true }, orderBy: { id: 'asc' } }),
+		prisma.pokemonEvolution.findMany({ select: { fromPokemonId: true, toPokemonId: true, itemId: true }, orderBy: [{ fromPokemonId: 'asc' }, { toPokemonId: 'asc' }] }),
 	]);
-	const expectedBaseExperiences = seedData.pokemon
-		.slice(0, FIRST_GENERATION_SIZE)
-		.map(({ id, baseExperience }) => `${id}:${baseExperience}:${rarityByPokemonId.get(id)}`)
-		.sort();
-	const actualBaseExperiences = existingBaseExperiences
-		.map(({ id, baseExperience, rarity }) => `${id}:${baseExperience}:${rarity}`)
-		.sort();
-	const expectedEvolutionKeys = evolutionLinks
-		.map(({ fromPokemonId, toPokemonId }) => `${fromPokemonId}:${toPokemonId}`)
-		.sort();
-	const existingEvolutionKeys = existingEvolutionLinks
-		.map(({ fromPokemonId, toPokemonId }) => `${fromPokemonId}:${toPokemonId}`)
-		.sort();
+	return signature({ pokemon, moves: storedMoves, learnsetCount, items: storedItems, evolutions });
+}
 
-	if (
-		existingPokemonCount === FIRST_GENERATION_SIZE &&
-		JSON.stringify(actualBaseExperiences) === JSON.stringify(expectedBaseExperiences) &&
-		existingMoveLinkCount === expectedMoveLinks &&
-		JSON.stringify(existingEvolutionKeys) === JSON.stringify(expectedEvolutionKeys)
-	) {
-		console.log('Seed da primeira geração já está completo; nenhuma alteração necessária.');
+function expectedSignature(seedData, rarityByPokemonId, evolutionLinks, itemIdByName) {
+	return signature({
+		pokemon: seedData.map(({ id, baseExperience }) => ({ id, baseExperience, rarity: rarityByPokemonId.get(id) })),
+		moves: [...moves].sort((a, b) => a.id - b.id).map(({ id, name, power, accuracy, pp, type, damageClass, effect }) =>
+			({ id, name, power, accuracy, pp, type, damageClass, effect })),
+		learnsetCount: learnsets.reduce((total, { levelUp, machines }) => total + levelUp.length + machines.length, 0),
+		items: [...items].sort((a, b) => a.id - b.id).map(({ id, name, displayName, category, price, description, spriteUrl, effect }) =>
+			({ id, name, displayName, category, price, description, spriteUrl, effect })),
+		evolutions: [...evolutionLinks]
+			.sort((a, b) => a.fromPokemonId - b.fromPokemonId || a.toPokemonId - b.toPokemonId)
+			.map(({ fromPokemonId, toPokemonId, itemName }) => ({ fromPokemonId, toPokemonId, itemId: itemName ? itemIdByName.get(itemName) : null })),
+	});
+}
+
+// Pokémon created before moves were learned get the moves of their species and level.
+async function backfillUserMoves() {
+	const levelUpByPokemonId = new Map(learnsets.map(({ pokemonId, levelUp }) => [pokemonId, levelUp]));
+	const pending = await prisma.userPokemon.findMany({
+		where: { moveIds: { isEmpty: true } },
+		select: { id: true, pokemonId: true, level: true },
+	});
+	for (const pokemon of pending) {
+		await prisma.userPokemon.update({
+			where: { id: pokemon.id },
+			data: defaultMoveSet(levelUpByPokemonId.get(pokemon.pokemonId) ?? [], pokemon.level),
+		});
+	}
+	if (pending.length > 0) {
+		console.log(`Golpes definidos para ${pending.length} Pokémon de treinadores.`);
+	}
+}
+
+async function seed() {
+	const seedData = loadPokemonSeedData().pokemon.slice(0, FIRST_GENERATION_SIZE);
+	const evolutionLinks = loadPokemonEvolutionLinks(seedData);
+	const rarityByPokemonId = validate(seedData, evolutionLinks);
+	const itemIdByName = new Map(items.map(({ id, name }) => [name, id]));
+	const pokemonIds = seedData.map(({ id }) => id);
+
+	if (await currentSignature(pokemonIds) === expectedSignature(seedData, rarityByPokemonId, evolutionLinks, itemIdByName)) {
+		console.log('Seed do FireRed já está completo; nenhuma alteração necessária.');
+		await backfillUserMoves();
 		return;
 	}
 
-	for (const pokemon of seedData.pokemon.slice(0, FIRST_GENERATION_SIZE)) {
-		const moveIds = selectionsByPokemonId.get(pokemon.id);
-		if (!moveIds || moveIds.length !== 6 || new Set(moveIds).size !== 6) {
-			throw new Error(`Esperados seis movimentos distintos para o Pokémon ${pokemon.name}`);
-		}
-
-		await prisma.pokemon.upsert({
-			where: { id: pokemon.id },
-			create: {
-				id: pokemon.id,
-				name: pokemon.name,
-				baseExperience: pokemon.baseExperience,
-				rarity: rarityByPokemonId.get(pokemon.id),
-				frontSpriteUrl: pokemon.frontSpriteUrl,
-				backSpriteUrl: pokemon.backSpriteUrl,
-				types: pokemon.types,
-				stats: pokemon.stats,
-			},
-			update: {
-				name: pokemon.name,
-				baseExperience: pokemon.baseExperience,
-				rarity: rarityByPokemonId.get(pokemon.id),
-				frontSpriteUrl: pokemon.frontSpriteUrl,
-				backSpriteUrl: pokemon.backSpriteUrl,
-				types: pokemon.types,
-				stats: pokemon.stats,
-			},
-		});
-
-		for (const moveId of moveIds) {
-			const move = seedData.moves.find((candidate) => candidate.id === moveId);
-
-			if (!move) {
-				throw new Error(`Golpe não encontrado para o Pokémon ${pokemon.name}: ${moveId}`);
-			}
-
-			await prisma.move.upsert({
-				where: { id: move.id },
-				create: {
-					id: move.id,
-					name: move.name,
-					power: move.power,
-					accuracy: move.accuracy,
-					pp: move.pp,
-					type: move.type,
-					damageClass: move.damageClass,
-				},
-				update: {
-					name: move.name,
-					power: move.power,
-					accuracy: move.accuracy,
-					pp: move.pp,
-					type: move.type,
-					damageClass: move.damageClass,
-				},
-			});
-
-			await prisma.pokemonMove.upsert({
-				where: {
-					pokemonId_moveId: { pokemonId: pokemon.id, moveId: move.id },
-				},
-				create: {
-					pokemonId: pokemon.id,
-					moveId: move.id,
-					versionGroupDetails: [],
-				},
-				update: {
-					versionGroupDetails: [],
-				},
-			});
-		}
-
-		await prisma.pokemonMove.deleteMany({
-			where: {
-				pokemonId: pokemon.id,
-				moveId: { notIn: moveIds },
-			},
-		});
-
-		console.log(
-			`Pokémon ${pokemon.id}/${FIRST_GENERATION_SIZE} armazenado: ${pokemon.name} (${moveIds.length} golpes)`,
-		);
+	for (const move of moves) {
+		const data = {
+			name: move.name,
+			power: move.power,
+			accuracy: move.accuracy,
+			pp: move.pp,
+			type: move.type,
+			damageClass: move.damageClass,
+			effect: move.effect,
+		};
+		await prisma.move.upsert({ where: { id: move.id }, create: { id: move.id, ...data }, update: data });
 	}
+	console.log(`${moves.length} golpes do FireRed armazenados.`);
+
+	for (const pokemon of seedData) {
+		const data = {
+			name: pokemon.name,
+			baseExperience: pokemon.baseExperience,
+			rarity: rarityByPokemonId.get(pokemon.id),
+			frontSpriteUrl: pokemon.frontSpriteUrl,
+			backSpriteUrl: pokemon.backSpriteUrl,
+			types: pokemon.types,
+			stats: pokemon.stats,
+		};
+		await prisma.pokemon.upsert({ where: { id: pokemon.id }, create: { id: pokemon.id, ...data }, update: data });
+	}
+	console.log(`${seedData.length} Pokémon armazenados.`);
 
 	await prisma.$transaction([
-		prisma.pokemonEvolution.deleteMany({
-			where: { fromPokemonId: { in: pokemonIds } },
+		prisma.pokemonLearnset.deleteMany({}),
+		prisma.pokemonLearnset.createMany({
+			data: learnsets.flatMap(({ pokemonId, levelUp, machines }) => [
+				...levelUp.map(({ level, moveId }) => ({ pokemonId, moveId, method: 'LEVEL_UP', level })),
+				...machines.map((moveId) => ({ pokemonId, moveId, method: 'MACHINE', level: 0 })),
+			]),
+			skipDuplicates: true,
 		}),
-		prisma.pokemonEvolution.createMany({ data: evolutionLinks }),
+	]);
+	console.log('Golpes por nível e por TM/HM sincronizados.');
+
+	for (const item of items) {
+		const data = {
+			name: item.name,
+			displayName: item.displayName,
+			category: item.category,
+			price: item.price,
+			description: item.description,
+			spriteUrl: item.spriteUrl,
+			effect: item.effect,
+		};
+		await prisma.item.upsert({ where: { id: item.id }, create: { id: item.id, ...data }, update: data });
+	}
+	console.log(`${items.length} itens armazenados.`);
+
+	await prisma.$transaction([
+		prisma.pokemonEvolution.deleteMany({ where: { fromPokemonId: { in: pokemonIds } } }),
+		prisma.pokemonEvolution.createMany({
+			data: evolutionLinks.map(({ fromPokemonId, toPokemonId, itemName }) => ({
+				fromPokemonId,
+				toPokemonId,
+				itemId: itemName ? itemIdByName.get(itemName) : null,
+			})),
+		}),
 	]);
 	console.log(`${evolutionLinks.length} relações de evolução sincronizadas.`);
+
+	await backfillUserMoves();
 }
 
 seed()
 	.catch((error) => {
-		console.error('Falha ao importar a primeira geração:', error);
+		console.error('Falha ao importar os dados do FireRed:', error);
 		process.exitCode = 1;
 	})
 	.finally(async () => {

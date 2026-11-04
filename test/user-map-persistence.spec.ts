@@ -2,9 +2,20 @@ import { Test } from '@nestjs/testing';
 import { PrismaService } from '../src/database/prisma/prisma.service';
 import { PrismaUserMapRepository } from '../src/modules/rooms/infrastructure/repositories/prisma-user-map.repository';
 
+// Learnsets, moves and the bag, read while a Pokémon grows or a ball is thrown (none by default).
+function progressionMocks() {
+	return {
+		pokemonLearnset: { findMany: jest.fn().mockResolvedValue([]) },
+		move: { findMany: jest.fn().mockResolvedValue([]) },
+		userItem: { findMany: jest.fn().mockResolvedValue([]) },
+		item: { findUnique: jest.fn().mockResolvedValue(null) },
+	};
+}
+
 describe('persisted map node effects', () => {
 	it('heals the authenticated user party when advancing into a HEAL node', async () => {
 		const transaction = {
+			...progressionMocks(),
 			userMapProgress: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
 			userPokemon: {
 				findMany: jest.fn().mockResolvedValue([
@@ -49,6 +60,7 @@ describe('persisted map node effects', () => {
 
 	it('marks the encountered species as seen without changing caught', async () => {
 		const transaction = {
+			...progressionMocks(),
 			userMapProgress: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
 			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
 		};
@@ -85,6 +97,7 @@ describe('persisted map node effects', () => {
 
 	it('does not mark an encounter as seen if the progress update loses a concurrency race', async () => {
 		const transaction = {
+			...progressionMocks(),
 			userMapProgress: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
 			pokedexEntry: { upsert: jest.fn() },
 		};
@@ -117,6 +130,7 @@ describe('persisted map node effects', () => {
 
 	it('does not heal party if the progress update loses a concurrency race', async () => {
 		const transaction = {
+			...progressionMocks(),
 			userMapProgress: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
 			userPokemon: {
 				findMany: jest.fn(),
@@ -169,6 +183,15 @@ describe('pending battle capture persistence', () => {
 			level: 3,
 		};
 		const transaction = {
+			...progressionMocks(),
+			// Pikachu knows Thunder Shock and Growl at level 3 (Thunder Wave only at 8).
+			pokemonLearnset: {
+				findMany: jest.fn().mockResolvedValue([
+					{ pokemonId: 25, moveId: 84, level: 1 },
+					{ pokemonId: 25, moveId: 45, level: 1 },
+					{ pokemonId: 25, moveId: 86, level: 8 },
+				]),
+			},
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: {
 				findUnique: jest.fn().mockResolvedValue(progress),
@@ -177,7 +200,7 @@ describe('pending battle capture persistence', () => {
 			},
 			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
 			userPokemon: {
-				findFirst: jest.fn().mockResolvedValue(null),
+				count: jest.fn().mockResolvedValue(0),
 				create: jest.fn().mockResolvedValue(createdPokemon),
 			},
 			pokemonEvolution: { findMany: jest.fn().mockResolvedValue([{ fromPokemonId: 25, toPokemonId: 26 }]) },
@@ -206,7 +229,7 @@ describe('pending battle capture persistence', () => {
 			pokemon: createdPokemon,
 			alreadyOwned: false,
 			evolutions: [],
-			balls: { pokeBalls: 1, greatBalls: 0, masterBalls: 0 },
+			balls: { pokeBalls: 1, greatBalls: 0, ultraBalls: 0, masterBalls: 0 },
 		});
 		expect(transaction.userMapProgress.updateMany).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -228,10 +251,13 @@ describe('pending battle capture persistence', () => {
 				userId: 'user-1',
 				pokemonId: 25,
 				inParty: false,
+				partySlot: null,
 				experience: 27,
 				level: 3,
 				firstEvolutionLevel: expect.any(Number),
 				secondEvolutionLevel: expect.any(Number),
+				moveIds: [84, 45],
+				knownMoveIds: [84, 45],
 				currentHp: 16,
 			},
 		});
@@ -249,6 +275,7 @@ describe('pending battle capture persistence', () => {
 			stats: [{ name: 'hp', baseStat: hp }],
 		});
 		const transaction = {
+			...progressionMocks(),
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: {
 				findUnique: jest.fn().mockResolvedValue({
@@ -266,7 +293,7 @@ describe('pending battle capture persistence', () => {
 			},
 			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
 			userPokemon: {
-				findFirst: jest.fn().mockResolvedValue(null),
+				count: jest.fn().mockResolvedValue(0),
 				create: jest.fn().mockResolvedValue(createdPokemon),
 			},
 			pokemonEvolution: { findMany: jest.fn().mockResolvedValue([{ fromPokemonId: 25, toPokemonId: 26 }]) },
@@ -314,6 +341,7 @@ describe('pending battle capture persistence', () => {
 	it('adds another Pokémon when the trainer already has the captured species', async () => {
 		const createdPokemon = { id: 'second-pikachu', userId: 'user-1', pokemonId: 25, level: 3 };
 		const transaction = {
+			...progressionMocks(),
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: {
 				findUnique: jest.fn().mockResolvedValue({
@@ -331,7 +359,7 @@ describe('pending battle capture persistence', () => {
 			},
 			pokedexEntry: { upsert: jest.fn().mockResolvedValue({}) },
 			userPokemon: {
-				findFirst: jest.fn().mockResolvedValue({ id: 'first-pikachu' }),
+				count: jest.fn().mockResolvedValue(1),
 				create: jest.fn().mockResolvedValue(createdPokemon),
 			},
 			pokemonEvolution: { findMany: jest.fn().mockResolvedValue([]) },
@@ -351,7 +379,7 @@ describe('pending battle capture persistence', () => {
 
 		await expect(
 			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true, 25),
-		).resolves.toEqual({ status: 'CAPTURED', pokemon: createdPokemon, alreadyOwned: true, evolutions: [], balls: { pokeBalls: 1, greatBalls: 0, masterBalls: 0 } });
+		).resolves.toEqual({ status: 'CAPTURED', pokemon: createdPokemon, alreadyOwned: true, evolutions: [], balls: { pokeBalls: 1, greatBalls: 0, ultraBalls: 0, masterBalls: 0 } });
 		expect(transaction.userPokemon.create).toHaveBeenCalled();
 		expect(transaction.userMapProgress.update).toHaveBeenCalledWith({
 			where: { userId: 'user-1' },
@@ -362,6 +390,7 @@ describe('pending battle capture persistence', () => {
 
 	it('consumes a failed capture attempt and marks only the species as seen', async () => {
 		const transaction = {
+			...progressionMocks(),
 			$queryRaw: jest.fn().mockResolvedValue([]),
 			userMapProgress: {
 				findUnique: jest.fn()
@@ -402,7 +431,7 @@ describe('pending battle capture persistence', () => {
 
 		await expect(
 			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', false, 25),
-		).resolves.toEqual({ status: 'FAILED', balls: { pokeBalls: 1, greatBalls: 0, masterBalls: 0 } });
+		).resolves.toEqual({ status: 'FAILED', balls: { pokeBalls: 1, greatBalls: 0, ultraBalls: 0, masterBalls: 0 } });
 		await expect(
 			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true, 25),
 		).resolves.toEqual({ status: 'NOT_AVAILABLE' });

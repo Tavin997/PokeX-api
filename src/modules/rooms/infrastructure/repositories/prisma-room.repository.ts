@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { toBattleMoves } from '../../../battles/domain/battle-rules';
+import { battleMoveIds } from '../../../pokemon/domain/entities/pokemon-moves';
 import { Prisma, RoomStatus } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
@@ -101,18 +103,23 @@ export class PrismaRoomRepository implements RoomRepository {
 		});
 	}
 
-	findBattleParty(userId: string): Promise<BattlePartyPokemon[]> {
-		return this.prisma.userPokemon.findMany({
+	async findBattleParty(userId: string): Promise<BattlePartyPokemon[]> {
+		const party = await this.prisma.userPokemon.findMany({
 			where: { userId, inParty: true },
-			include: {
-				pokemon: {
-					include: {
-						moves: { include: { move: true }, orderBy: { moveId: 'asc' } },
-					},
-				},
-			},
+			include: { pokemon: true, heldItem: true },
 			orderBy: { partySlot: 'asc' },
 		});
+		// Pokémon saved before moves were learned use the default ones of their species and level.
+		const learnsets = await this.prisma.pokemonLearnset.findMany({
+			where: { pokemonId: { in: party.map(({ pokemonId }) => pokemonId) }, method: 'LEVEL_UP' },
+			select: { pokemonId: true, moveId: true, level: true },
+		});
+		const ids = party.map((member) => battleMoveIds(
+			member,
+			learnsets.filter(({ pokemonId }) => pokemonId === member.pokemonId),
+		));
+		const moves = await this.prisma.move.findMany({ where: { id: { in: [...new Set(ids.flat())] } } });
+		return party.map((member, index) => ({ ...member, battleMoves: toBattleMoves(ids[index], moves) }));
 	}
 
 	// Finishing a match records it and grants the trainers' XP in the same transaction.

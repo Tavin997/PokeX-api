@@ -24,6 +24,12 @@ import {
 } from '../src/modules/market/domain/errors/market.errors';
 import { MarketRepository } from '../src/modules/market/domain/repositories/market.repository';
 import { PrismaMarketRepository } from '../src/modules/market/infrastructure/repositories/prisma-market.repository';
+import { ListShopItemsUseCase } from '../src/modules/market/application/use-cases/list-shop-items.use-case';
+import { BuyShopItemUseCase } from '../src/modules/market/application/use-cases/buy-shop-item.use-case';
+import { ListItemListingsUseCase } from '../src/modules/market/application/use-cases/list-item-listings.use-case';
+import { CreateItemListingUseCase } from '../src/modules/market/application/use-cases/create-item-listing.use-case';
+import { BuyItemListingUseCase } from '../src/modules/market/application/use-cases/buy-item-listing.use-case';
+import { CancelItemListingUseCase } from '../src/modules/market/application/use-cases/cancel-item-listing.use-case';
 import { MarketController } from '../src/modules/market/presentation/controllers/market.controller';
 import { JwtAuthGuard } from '../src/shared/guards/jwt-auth.guard';
 
@@ -477,6 +483,12 @@ describe('market routes', () => {
 				{ provide: CreateTradeOfferUseCase, useValue: { execute: jest.fn() } },
 				{ provide: AcceptTradeOfferUseCase, useValue: { execute: jest.fn() } },
 				{ provide: CancelTradeOfferUseCase, useValue: { execute: jest.fn() } },
+				{ provide: ListShopItemsUseCase, useValue: { execute: jest.fn() } },
+				{ provide: BuyShopItemUseCase, useValue: { execute: jest.fn() } },
+				{ provide: ListItemListingsUseCase, useValue: { execute: jest.fn() } },
+				{ provide: CreateItemListingUseCase, useValue: { execute: jest.fn() } },
+				{ provide: BuyItemListingUseCase, useValue: { execute: jest.fn() } },
+				{ provide: CancelItemListingUseCase, useValue: { execute: jest.fn() } },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)

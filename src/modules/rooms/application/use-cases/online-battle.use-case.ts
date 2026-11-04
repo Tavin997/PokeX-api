@@ -18,12 +18,8 @@ import {
 	SideKey,
 	STRUGGLE,
 } from '../../../battles/domain/battle-engine';
-import {
-	BATTLE_MOVE_COUNT,
-	BattleMove,
-	initialPp,
-	toBattleMoves,
-} from '../../../battles/domain/battle-rules';
+import { BattleMove, initialPp } from '../../../battles/domain/battle-rules';
+import { readItemEffect, toHeldItem } from '../../../items/domain/entities/item-effect';
 import {
 	calculateStats,
 	pokemonStats,
@@ -32,10 +28,7 @@ import {
 } from '../../../battles/domain/battle-stats';
 import { MajorStatus, StageStat } from '../../../battles/domain/move-effects';
 import { Matchup, readTypes, typeMatchup } from '../../../battles/domain/type-chart';
-import {
-	PokemonBattleEncounter,
-	PokemonRepository,
-} from '../../../pokemon/domain/repositories/pokemon.repository';
+import { PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.repository';
 import {
 	findActivePokemon,
 	getOnlineBattleStatus,
@@ -43,6 +36,7 @@ import {
 	isOnlineBattle,
 	needsPokemonSelection,
 	OnlineBattle,
+	OnlineBattleEvent,
 	OnlineBattlePlayer,
 	OnlineBattlePokemon,
 	OnlineBattleStatus,
@@ -257,7 +251,13 @@ export class OnlineBattleUseCase {
 				damage: action.damage,
 				targetCurrentHp: actives[action.side === 'A' ? 'B' : 'A'].currentHp,
 			})),
-			events: result.events.map(({ side, ...event }) => ({ ...event, userId: players[side].userId })),
+			events: result.events.map((event) => {
+				if (!('side' in event)) {
+					return event;
+				}
+				const { side, ...rest } = event;
+				return { ...rest, userId: players[side].userId } as OnlineBattleEvent;
+			}),
 		};
 		battle.turn += 1;
 		playerA.pendingMoveId = null;
@@ -366,8 +366,10 @@ export class OnlineBattleUseCase {
 
 	// Online battles start every party Pokémon at full HP and never change the stored HP.
 	private toBattlePokemon(member: BattlePartyPokemon): OnlineBattlePokemon {
-		this.requireSixMoves(member.pokemon);
-		const moves = toBattleMoves(member.pokemon);
+		const moves = member.battleMoves;
+		if (moves.length === 0) {
+			throw new InternalServerErrorException(`Pokémon ${member.pokemon.name} não possui golpes para a batalha`);
+		}
 		const stats = pokemonStats(member.pokemon.stats, member.level);
 		const maxHp = stats.hp;
 		return {
@@ -385,15 +387,8 @@ export class OnlineBattleUseCase {
 			movePp: initialPp(moves),
 			status: null,
 			sleepTurns: 0,
+			heldItem: toHeldItem(member.heldItem ? readItemEffect(member.heldItem.effect) : null),
 		};
-	}
-
-	private requireSixMoves(pokemon: Pick<PokemonBattleEncounter, 'name' | 'moves'>): void {
-		if (pokemon.moves.length !== BATTLE_MOVE_COUNT) {
-			throw new InternalServerErrorException(
-				`Pokémon ${pokemon.name} não possui os seis movimentos necessários para a batalha`,
-			);
-		}
 	}
 
 	private async findMemberRoom(code: string, userId: string): Promise<RoomWithMembers> {
@@ -545,6 +540,7 @@ function toCombatant(player: OnlineBattlePlayer, pokemon: OnlineBattlePokemon): 
 		sleepTurns: pokemon.sleepTurns ?? 0,
 		volatile: player.volatile ?? {},
 		side: player.side ?? {},
+		heldItem: pokemon.heldItem ?? null,
 	});
 }
 

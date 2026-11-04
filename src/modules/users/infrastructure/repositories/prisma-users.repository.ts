@@ -2,10 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import { pokemonStats } from '../../../battles/domain/battle-stats';
-import { rollEvolutionLevels } from '../../../pokemon/domain/entities/pokemon-evolution';
+import { createTrainerPokemon } from '../../../pokemon/infrastructure/pokemon-progression';
 import { hideEvolutionLevels } from '../../domain/entities/hidden-evolution-levels';
 import {
+	BattleInProgressError,
 	CampaignInProgressError,
+	InvalidMoveChoiceError,
 	InvalidPartySlotError,
 	PartyFullError,
 	PokemonAlreadyInPartyError,
@@ -15,19 +17,21 @@ import {
 	UserAlreadyHasPokemonError,
 	UserNotFoundError,
 } from '../../domain/errors/user-pokemon.errors';
-import { calculateMaxHp } from '../../domain/entities/pokemon-health';
 import {
 	EXPERIENCE_PER_TRAINER_LEVEL,
 	RANKING_LEVEL_WEIGHT,
 	RANKING_POKEDEX_WEIGHT,
 } from '../../domain/entities/trainer-level';
 import {
+	MoveSummary,
 	OnlineMatchRecord,
 	RankedTrainerProfile,
 	TrainerRankingEntry,
 	TrainerRankingPage,
+	UserPokemonWithEvolutions,
 	UsersRepository,
 } from '../../domain/repositories/users.repository';
+import { isValidMoveChoice } from '../../../pokemon/domain/entities/pokemon-moves';
 
 const evolutionPokemonSelect = {
 	id: true,
@@ -60,17 +64,39 @@ function mapPokemonWithEvolutions(
 	};
 }
 
-const collectionInclude = { pokemon: pokemonWithEvolutions } as const;
+const collectionInclude = {
+	pokemon: pokemonWithEvolutions,
+	heldItem: { select: { id: true, name: true, displayName: true, description: true, spriteUrl: true } },
+} as const;
 
-// Adds the battle attributes, which follow the level, and keeps the drawn evolution levels hidden.
-function mapCollectionEntry({
-	pokemon,
-	...entry
-}: Prisma.UserPokemonGetPayload<{ include: typeof collectionInclude }>) {
+const moveSummarySelect = {
+	id: true,
+	name: true,
+	type: true,
+	power: true,
+	accuracy: true,
+	pp: true,
+	damageClass: true,
+} as const;
+
+type CollectionRow = Prisma.UserPokemonGetPayload<{ include: typeof collectionInclude }>;
+
+// Adds the battle attributes, which follow the level, and the moves, and keeps the drawn evolution
+// levels hidden.
+function mapCollectionEntry(
+	{ pokemon, ...entry }: CollectionRow,
+	moves: Map<number, MoveSummary>,
+): UserPokemonWithEvolutions {
+	const pick = (ids: number[]) => ids.flatMap((id) => {
+		const move = moves.get(id);
+		return move ? [move] : [];
+	});
 	return {
 		...hideEvolutionLevels(entry),
 		pokemon: mapPokemonWithEvolutions(pokemon),
 		battleStats: pokemonStats(pokemon.stats, entry.level),
+		moves: pick(entry.moveIds),
+		knownMoves: pick(entry.knownMoveIds),
 	};
 }
 
@@ -198,11 +224,6 @@ export class PrismaUsersRepository implements UsersRepository {
 			if (user.pokemon.length > 0) {
 				throw new UserAlreadyHasPokemonError();
 			}
-			const pokemonSpecies = await transaction.pokemon.findUniqueOrThrow({
-				where: { id: pokemonId },
-				select: { stats: true },
-			});
-
 			const occupiedSlots = new Set(user.pokemon.map((entry) => entry.partySlot).filter((slot): slot is number => slot !== null));
 			let nextPartySlot = 1;
 
@@ -210,22 +231,8 @@ export class PrismaUsersRepository implements UsersRepository {
 				nextPartySlot += 1;
 			}
 
-			const updatedUser = await transaction.user.update({
-				where: { id: userId },
-				data: {
-					pokemon: {
-						create: {
-							pokemonId,
-							inParty: true,
-							partySlot: nextPartySlot,
-							experience: 0,
-							level: 1,
-							...rollEvolutionLevels(),
-							currentHp: calculateMaxHp(pokemonSpecies.stats, 1),
-						},
-					},
-				},
-			});
+			await createTrainerPokemon(transaction, userId, pokemonId, 1, { inParty: true, partySlot: nextPartySlot });
+			const updatedUser = await transaction.user.findUniqueOrThrow({ where: { id: userId } });
 
 			await transaction.pokedexEntry.upsert({
 				where: { userId_pokemonId: { userId, pokemonId } },
@@ -237,20 +244,59 @@ export class PrismaUsersRepository implements UsersRepository {
 		});
 	}
 
-	findPokemon(userId: string) {
-		return this.prisma.userPokemon.findMany({
+	async findPokemon(userId: string) {
+		const entries = await this.prisma.userPokemon.findMany({
 			where: { userId },
 			include: collectionInclude,
 			orderBy: [{ inParty: 'desc' }, { partySlot: 'asc' }, { createdAt: 'asc' }],
-		}).then((entries) => entries.map(mapCollectionEntry));
+		});
+		return this.withMoves(entries);
 	}
 
-	findParty(userId: string) {
-		return this.prisma.userPokemon.findMany({
+	async findParty(userId: string) {
+		const entries = await this.prisma.userPokemon.findMany({
 			where: { userId, inParty: true },
 			include: collectionInclude,
 			orderBy: { partySlot: 'asc' },
-		}).then((entries) => entries.map(mapCollectionEntry));
+		});
+		return this.withMoves(entries);
+	}
+
+	private async withMoves(entries: CollectionRow[]): Promise<UserPokemonWithEvolutions[]> {
+		const ids = [...new Set(entries.flatMap(({ knownMoveIds, moveIds }) => [...knownMoveIds, ...moveIds]))];
+		const moves = ids.length > 0
+			? await this.prisma.move.findMany({ where: { id: { in: ids } }, select: moveSummarySelect })
+			: [];
+		const byId = new Map(moves.map((move) => [move.id, move]));
+		return entries.map((entry) => mapCollectionEntry(entry, byId));
+	}
+
+	async setBattleMoves(userId: string, userPokemonId: string, moveIds: number[]): Promise<UserPokemonWithEvolutions> {
+		await this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			const pokemon = await transaction.userPokemon.findFirst({ where: { id: userPokemonId, userId } });
+			if (!pokemon) {
+				throw new PokemonNotOwnedError();
+			}
+			// The campaign battle reads the moves on every turn.
+			const battle = await transaction.userMapProgress.findFirst({
+				where: { userId, expiresAt: { gt: new Date() }, NOT: { activeBattleData: { equals: Prisma.DbNull } } },
+				select: { id: true },
+			});
+			if (battle) {
+				throw new BattleInProgressError();
+			}
+			if (!isValidMoveChoice(pokemon.knownMoveIds, moveIds)) {
+				throw new InvalidMoveChoiceError();
+			}
+			await transaction.userPokemon.update({ where: { id: pokemon.id }, data: { moveIds } });
+		});
+		const entry = await this.prisma.userPokemon.findUniqueOrThrow({
+			where: { id: userPokemonId },
+			include: collectionInclude,
+		});
+		const [mapped] = await this.withMoves([entry]);
+		return mapped;
 	}
 
 	async findPokedex(userId: string) {

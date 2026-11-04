@@ -7,7 +7,6 @@ import {
 	MarketEntryUnavailableError,
 	MarketPokemonInPartyError,
 	MarketPokemonNotOwnedError,
-	MarketUserNotFoundError,
 	OwnMarketEntryError,
 	PokemonAlreadyListedError,
 	PokemonAlreadyOfferedError,
@@ -26,6 +25,7 @@ import {
 	tradeOfferInclude,
 	TradeOfferWithDetails,
 } from '../../domain/repositories/market.repository';
+import { lockUser, lockUsersInOrder } from '../user-locks';
 
 @Injectable()
 export class PrismaMarketRepository implements MarketRepository {
@@ -355,29 +355,12 @@ export class PrismaMarketRepository implements MarketRepository {
 		return transferred;
 	}
 
-	private async lockUser(
-		transaction: Prisma.TransactionClient,
-		userId: string,
-	): Promise<number> {
-		const users = await transaction.$queryRaw<Array<{ id: string; coins: number }>>`
-			SELECT id, coins FROM users WHERE id = ${userId} FOR UPDATE
-		`;
-		if (users.length === 0) {
-			throw new MarketUserNotFoundError();
-		}
-		return users[0].coins;
+	private lockUser(transaction: Prisma.TransactionClient, userId: string): Promise<number> {
+		return lockUser(transaction, userId);
 	}
 
-	// Two trainers are always locked in id order so crossed operations cannot deadlock.
-	private async lockUsersInOrder(
-		transaction: Prisma.TransactionClient,
-		userIds: string[],
-	): Promise<Map<string, number>> {
-		const coins = new Map<string, number>();
-		for (const id of [...userIds].sort()) {
-			coins.set(id, await this.lockUser(transaction, id));
-		}
-		return coins;
+	private lockUsersInOrder(transaction: Prisma.TransactionClient, userIds: string[]): Promise<Map<string, number>> {
+		return lockUsersInOrder(transaction, userIds);
 	}
 
 	// The only rule on what can go to the market: a trainer never sells or trades the only Pokémon they own

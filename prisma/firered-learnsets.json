@@ -1,0 +1,10678 @@
+[
+	{
+		"pokemonId": 1,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 4,
+				"moveId": 45
+			},
+			{
+				"level": 7,
+				"moveId": 73
+			},
+			{
+				"level": 10,
+				"moveId": 22
+			},
+			{
+				"level": 15,
+				"moveId": 77
+			},
+			{
+				"level": 15,
+				"moveId": 79
+			},
+			{
+				"level": 20,
+				"moveId": 75
+			},
+			{
+				"level": 25,
+				"moveId": 230
+			},
+			{
+				"level": 32,
+				"moveId": 74
+			},
+			{
+				"level": 39,
+				"moveId": 235
+			},
+			{
+				"level": 46,
+				"moveId": 76
+			}
+		],
+		"machines": [
+			15,
+			70,
+			76,
+			92,
+			104,
+			148,
+			156,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 2,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 73
+			},
+			{
+				"level": 4,
+				"moveId": 45
+			},
+			{
+				"level": 7,
+				"moveId": 73
+			},
+			{
+				"level": 10,
+				"moveId": 22
+			},
+			{
+				"level": 15,
+				"moveId": 77
+			},
+			{
+				"level": 15,
+				"moveId": 79
+			},
+			{
+				"level": 22,
+				"moveId": 75
+			},
+			{
+				"level": 29,
+				"moveId": 230
+			},
+			{
+				"level": 38,
+				"moveId": 74
+			},
+			{
+				"level": 47,
+				"moveId": 235
+			},
+			{
+				"level": 56,
+				"moveId": 76
+			}
+		],
+		"machines": [
+			15,
+			70,
+			76,
+			92,
+			104,
+			148,
+			156,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 3,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 22
+			},
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 73
+			},
+			{
+				"level": 4,
+				"moveId": 45
+			},
+			{
+				"level": 7,
+				"moveId": 73
+			},
+			{
+				"level": 10,
+				"moveId": 22
+			},
+			{
+				"level": 15,
+				"moveId": 77
+			},
+			{
+				"level": 15,
+				"moveId": 79
+			},
+			{
+				"level": 22,
+				"moveId": 75
+			},
+			{
+				"level": 29,
+				"moveId": 230
+			},
+			{
+				"level": 41,
+				"moveId": 74
+			},
+			{
+				"level": 53,
+				"moveId": 235
+			},
+			{
+				"level": 65,
+				"moveId": 76
+			}
+		],
+		"machines": [
+			15,
+			46,
+			63,
+			70,
+			76,
+			89,
+			92,
+			104,
+			148,
+			156,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 4,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 7,
+				"moveId": 52
+			},
+			{
+				"level": 13,
+				"moveId": 232
+			},
+			{
+				"level": 19,
+				"moveId": 108
+			},
+			{
+				"level": 25,
+				"moveId": 184
+			},
+			{
+				"level": 31,
+				"moveId": 53
+			},
+			{
+				"level": 37,
+				"moveId": 163
+			},
+			{
+				"level": 43,
+				"moveId": 82
+			},
+			{
+				"level": 49,
+				"moveId": 83
+			}
+		],
+		"machines": [
+			15,
+			53,
+			70,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			315,
+			332,
+			337
+		]
+	},
+	{
+		"pokemonId": 5,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 7,
+				"moveId": 52
+			},
+			{
+				"level": 13,
+				"moveId": 232
+			},
+			{
+				"level": 20,
+				"moveId": 108
+			},
+			{
+				"level": 27,
+				"moveId": 184
+			},
+			{
+				"level": 34,
+				"moveId": 53
+			},
+			{
+				"level": 41,
+				"moveId": 163
+			},
+			{
+				"level": 48,
+				"moveId": 82
+			},
+			{
+				"level": 55,
+				"moveId": 83
+			}
+		],
+		"machines": [
+			15,
+			53,
+			70,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			315,
+			332,
+			337
+		]
+	},
+	{
+		"pokemonId": 6,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 1,
+				"moveId": 232
+			},
+			{
+				"level": 1,
+				"moveId": 257
+			},
+			{
+				"level": 7,
+				"moveId": 52
+			},
+			{
+				"level": 13,
+				"moveId": 232
+			},
+			{
+				"level": 20,
+				"moveId": 108
+			},
+			{
+				"level": 27,
+				"moveId": 184
+			},
+			{
+				"level": 34,
+				"moveId": 53
+			},
+			{
+				"level": 36,
+				"moveId": 17
+			},
+			{
+				"level": 44,
+				"moveId": 163
+			},
+			{
+				"level": 54,
+				"moveId": 82
+			},
+			{
+				"level": 64,
+				"moveId": 83
+			}
+		],
+		"machines": [
+			15,
+			19,
+			46,
+			53,
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			211,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			315,
+			332,
+			337
+		]
+	},
+	{
+		"pokemonId": 7,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 4,
+				"moveId": 39
+			},
+			{
+				"level": 7,
+				"moveId": 145
+			},
+			{
+				"level": 10,
+				"moveId": 110
+			},
+			{
+				"level": 13,
+				"moveId": 55
+			},
+			{
+				"level": 18,
+				"moveId": 44
+			},
+			{
+				"level": 23,
+				"moveId": 229
+			},
+			{
+				"level": 28,
+				"moveId": 182
+			},
+			{
+				"level": 33,
+				"moveId": 240
+			},
+			{
+				"level": 40,
+				"moveId": 130
+			},
+			{
+				"level": 47,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			70,
+			91,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 8,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 4,
+				"moveId": 39
+			},
+			{
+				"level": 7,
+				"moveId": 145
+			},
+			{
+				"level": 10,
+				"moveId": 110
+			},
+			{
+				"level": 13,
+				"moveId": 55
+			},
+			{
+				"level": 19,
+				"moveId": 44
+			},
+			{
+				"level": 25,
+				"moveId": 229
+			},
+			{
+				"level": 31,
+				"moveId": 182
+			},
+			{
+				"level": 37,
+				"moveId": 240
+			},
+			{
+				"level": 45,
+				"moveId": 130
+			},
+			{
+				"level": 53,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			70,
+			91,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 9,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 110
+			},
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 4,
+				"moveId": 39
+			},
+			{
+				"level": 7,
+				"moveId": 145
+			},
+			{
+				"level": 10,
+				"moveId": 110
+			},
+			{
+				"level": 13,
+				"moveId": 55
+			},
+			{
+				"level": 19,
+				"moveId": 44
+			},
+			{
+				"level": 25,
+				"moveId": 229
+			},
+			{
+				"level": 31,
+				"moveId": 182
+			},
+			{
+				"level": 42,
+				"moveId": 240
+			},
+			{
+				"level": 55,
+				"moveId": 130
+			},
+			{
+				"level": 68,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			46,
+			57,
+			58,
+			59,
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 10,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 81
+			}
+		],
+		"machines": []
+	},
+	{
+		"pokemonId": 11,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 106
+			},
+			{
+				"level": 7,
+				"moveId": 106
+			}
+		],
+		"machines": []
+	},
+	{
+		"pokemonId": 12,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 93
+			},
+			{
+				"level": 10,
+				"moveId": 93
+			},
+			{
+				"level": 13,
+				"moveId": 77
+			},
+			{
+				"level": 14,
+				"moveId": 78
+			},
+			{
+				"level": 15,
+				"moveId": 79
+			},
+			{
+				"level": 18,
+				"moveId": 48
+			},
+			{
+				"level": 23,
+				"moveId": 18
+			},
+			{
+				"level": 28,
+				"moveId": 16
+			},
+			{
+				"level": 34,
+				"moveId": 60
+			},
+			{
+				"level": 40,
+				"moveId": 219
+			},
+			{
+				"level": 47,
+				"moveId": 318
+			}
+		],
+		"machines": [
+			63,
+			76,
+			92,
+			94,
+			104,
+			148,
+			156,
+			168,
+			182,
+			202,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			241,
+			247,
+			263,
+			285,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 13,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 40
+			},
+			{
+				"level": 1,
+				"moveId": 81
+			}
+		],
+		"machines": []
+	},
+	{
+		"pokemonId": 14,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 106
+			},
+			{
+				"level": 7,
+				"moveId": 106
+			}
+		],
+		"machines": []
+	},
+	{
+		"pokemonId": 15,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 31
+			},
+			{
+				"level": 10,
+				"moveId": 31
+			},
+			{
+				"level": 15,
+				"moveId": 116
+			},
+			{
+				"level": 20,
+				"moveId": 41
+			},
+			{
+				"level": 25,
+				"moveId": 99
+			},
+			{
+				"level": 30,
+				"moveId": 228
+			},
+			{
+				"level": 35,
+				"moveId": 42
+			},
+			{
+				"level": 40,
+				"moveId": 97
+			},
+			{
+				"level": 45,
+				"moveId": 283
+			}
+		],
+		"machines": [
+			15,
+			63,
+			76,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			280,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 16,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 5,
+				"moveId": 28
+			},
+			{
+				"level": 9,
+				"moveId": 16
+			},
+			{
+				"level": 13,
+				"moveId": 98
+			},
+			{
+				"level": 19,
+				"moveId": 18
+			},
+			{
+				"level": 25,
+				"moveId": 17
+			},
+			{
+				"level": 31,
+				"moveId": 297
+			},
+			{
+				"level": 39,
+				"moveId": 97
+			},
+			{
+				"level": 47,
+				"moveId": 119
+			}
+		],
+		"machines": [
+			19,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 17,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 16
+			},
+			{
+				"level": 1,
+				"moveId": 28
+			},
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 5,
+				"moveId": 28
+			},
+			{
+				"level": 9,
+				"moveId": 16
+			},
+			{
+				"level": 13,
+				"moveId": 98
+			},
+			{
+				"level": 20,
+				"moveId": 18
+			},
+			{
+				"level": 27,
+				"moveId": 17
+			},
+			{
+				"level": 34,
+				"moveId": 297
+			},
+			{
+				"level": 43,
+				"moveId": 97
+			},
+			{
+				"level": 52,
+				"moveId": 119
+			}
+		],
+		"machines": [
+			19,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 18,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 16
+			},
+			{
+				"level": 1,
+				"moveId": 28
+			},
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 98
+			},
+			{
+				"level": 5,
+				"moveId": 28
+			},
+			{
+				"level": 9,
+				"moveId": 16
+			},
+			{
+				"level": 13,
+				"moveId": 98
+			},
+			{
+				"level": 20,
+				"moveId": 18
+			},
+			{
+				"level": 27,
+				"moveId": 17
+			},
+			{
+				"level": 34,
+				"moveId": 297
+			},
+			{
+				"level": 48,
+				"moveId": 97
+			},
+			{
+				"level": 62,
+				"moveId": 119
+			}
+		],
+		"machines": [
+			19,
+			63,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 19,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 7,
+				"moveId": 98
+			},
+			{
+				"level": 13,
+				"moveId": 158
+			},
+			{
+				"level": 20,
+				"moveId": 116
+			},
+			{
+				"level": 27,
+				"moveId": 228
+			},
+			{
+				"level": 34,
+				"moveId": 162
+			},
+			{
+				"level": 41,
+				"moveId": 283
+			}
+		],
+		"machines": [
+			15,
+			58,
+			59,
+			85,
+			87,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			263,
+			269,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 20,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 98
+			},
+			{
+				"level": 7,
+				"moveId": 98
+			},
+			{
+				"level": 13,
+				"moveId": 158
+			},
+			{
+				"level": 20,
+				"moveId": 184
+			},
+			{
+				"level": 30,
+				"moveId": 228
+			},
+			{
+				"level": 40,
+				"moveId": 162
+			},
+			{
+				"level": 50,
+				"moveId": 283
+			}
+		],
+		"machines": [
+			15,
+			46,
+			58,
+			59,
+			63,
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			263,
+			269,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 21,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 7,
+				"moveId": 43
+			},
+			{
+				"level": 13,
+				"moveId": 31
+			},
+			{
+				"level": 19,
+				"moveId": 228
+			},
+			{
+				"level": 25,
+				"moveId": 332
+			},
+			{
+				"level": 31,
+				"moveId": 119
+			},
+			{
+				"level": 37,
+				"moveId": 65
+			},
+			{
+				"level": 43,
+				"moveId": 97
+			}
+		],
+		"machines": [
+			19,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 22,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 31
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 7,
+				"moveId": 43
+			},
+			{
+				"level": 13,
+				"moveId": 31
+			},
+			{
+				"level": 26,
+				"moveId": 228
+			},
+			{
+				"level": 32,
+				"moveId": 119
+			},
+			{
+				"level": 40,
+				"moveId": 65
+			},
+			{
+				"level": 47,
+				"moveId": 97
+			}
+		],
+		"machines": [
+			19,
+			63,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 23,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 35
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 8,
+				"moveId": 40
+			},
+			{
+				"level": 13,
+				"moveId": 44
+			},
+			{
+				"level": 20,
+				"moveId": 137
+			},
+			{
+				"level": 25,
+				"moveId": 103
+			},
+			{
+				"level": 32,
+				"moveId": 51
+			},
+			{
+				"level": 37,
+				"moveId": 254
+			},
+			{
+				"level": 37,
+				"moveId": 255
+			},
+			{
+				"level": 37,
+				"moveId": 256
+			},
+			{
+				"level": 44,
+				"moveId": 114
+			}
+		],
+		"machines": [
+			70,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			259,
+			263,
+			289,
+			290
+		]
+	},
+	{
+		"pokemonId": 24,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 35
+			},
+			{
+				"level": 1,
+				"moveId": 40
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 44
+			},
+			{
+				"level": 8,
+				"moveId": 40
+			},
+			{
+				"level": 13,
+				"moveId": 44
+			},
+			{
+				"level": 20,
+				"moveId": 137
+			},
+			{
+				"level": 28,
+				"moveId": 103
+			},
+			{
+				"level": 38,
+				"moveId": 51
+			},
+			{
+				"level": 46,
+				"moveId": 254
+			},
+			{
+				"level": 46,
+				"moveId": 255
+			},
+			{
+				"level": 46,
+				"moveId": 256
+			},
+			{
+				"level": 56,
+				"moveId": 114
+			}
+		],
+		"machines": [
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			259,
+			263,
+			289,
+			290
+		]
+	},
+	{
+		"pokemonId": 25,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 84
+			},
+			{
+				"level": 6,
+				"moveId": 39
+			},
+			{
+				"level": 8,
+				"moveId": 86
+			},
+			{
+				"level": 11,
+				"moveId": 98
+			},
+			{
+				"level": 15,
+				"moveId": 104
+			},
+			{
+				"level": 20,
+				"moveId": 21
+			},
+			{
+				"level": 26,
+				"moveId": 85
+			},
+			{
+				"level": 33,
+				"moveId": 97
+			},
+			{
+				"level": 41,
+				"moveId": 87
+			},
+			{
+				"level": 50,
+				"moveId": 113
+			}
+		],
+		"machines": [
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			113,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			263,
+			264,
+			280,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 26,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 84
+			},
+			{
+				"level": 1,
+				"moveId": 85
+			},
+			{
+				"level": 1,
+				"moveId": 98
+			}
+		],
+		"machines": [
+			63,
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			113,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			263,
+			264,
+			280,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 27,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 6,
+				"moveId": 111
+			},
+			{
+				"level": 11,
+				"moveId": 28
+			},
+			{
+				"level": 17,
+				"moveId": 40
+			},
+			{
+				"level": 23,
+				"moveId": 163
+			},
+			{
+				"level": 30,
+				"moveId": 129
+			},
+			{
+				"level": 37,
+				"moveId": 154
+			},
+			{
+				"level": 45,
+				"moveId": 328
+			},
+			{
+				"level": 53,
+				"moveId": 201
+			}
+		],
+		"machines": [
+			15,
+			70,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			332
+		]
+	},
+	{
+		"pokemonId": 28,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 28
+			},
+			{
+				"level": 1,
+				"moveId": 111
+			},
+			{
+				"level": 6,
+				"moveId": 111
+			},
+			{
+				"level": 11,
+				"moveId": 28
+			},
+			{
+				"level": 17,
+				"moveId": 40
+			},
+			{
+				"level": 24,
+				"moveId": 163
+			},
+			{
+				"level": 33,
+				"moveId": 129
+			},
+			{
+				"level": 42,
+				"moveId": 154
+			},
+			{
+				"level": 52,
+				"moveId": 328
+			},
+			{
+				"level": 62,
+				"moveId": 201
+			}
+		],
+		"machines": [
+			15,
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			332
+		]
+	},
+	{
+		"pokemonId": 29,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 8,
+				"moveId": 39
+			},
+			{
+				"level": 12,
+				"moveId": 24
+			},
+			{
+				"level": 17,
+				"moveId": 40
+			},
+			{
+				"level": 20,
+				"moveId": 44
+			},
+			{
+				"level": 23,
+				"moveId": 270
+			},
+			{
+				"level": 30,
+				"moveId": 154
+			},
+			{
+				"level": 38,
+				"moveId": 260
+			},
+			{
+				"level": 47,
+				"moveId": 242
+			}
+		],
+		"machines": [
+			15,
+			58,
+			59,
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			332,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 30,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 8,
+				"moveId": 39
+			},
+			{
+				"level": 12,
+				"moveId": 24
+			},
+			{
+				"level": 18,
+				"moveId": 40
+			},
+			{
+				"level": 22,
+				"moveId": 44
+			},
+			{
+				"level": 26,
+				"moveId": 270
+			},
+			{
+				"level": 34,
+				"moveId": 154
+			},
+			{
+				"level": 43,
+				"moveId": 260
+			},
+			{
+				"level": 53,
+				"moveId": 242
+			}
+		],
+		"machines": [
+			15,
+			58,
+			59,
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			332,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 31,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 24
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 40
+			},
+			{
+				"level": 22,
+				"moveId": 34
+			},
+			{
+				"level": 43,
+				"moveId": 276
+			}
+		],
+		"machines": [
+			15,
+			46,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			188,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			259,
+			263,
+			264,
+			269,
+			280,
+			290,
+			317,
+			332,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 32,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 8,
+				"moveId": 116
+			},
+			{
+				"level": 12,
+				"moveId": 24
+			},
+			{
+				"level": 17,
+				"moveId": 40
+			},
+			{
+				"level": 20,
+				"moveId": 30
+			},
+			{
+				"level": 23,
+				"moveId": 270
+			},
+			{
+				"level": 30,
+				"moveId": 31
+			},
+			{
+				"level": 38,
+				"moveId": 260
+			},
+			{
+				"level": 47,
+				"moveId": 32
+			}
+		],
+		"machines": [
+			15,
+			58,
+			59,
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 33,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 8,
+				"moveId": 116
+			},
+			{
+				"level": 12,
+				"moveId": 24
+			},
+			{
+				"level": 18,
+				"moveId": 40
+			},
+			{
+				"level": 22,
+				"moveId": 30
+			},
+			{
+				"level": 26,
+				"moveId": 270
+			},
+			{
+				"level": 34,
+				"moveId": 31
+			},
+			{
+				"level": 43,
+				"moveId": 260
+			},
+			{
+				"level": 53,
+				"moveId": 32
+			}
+		],
+		"machines": [
+			15,
+			58,
+			59,
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 34,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 24
+			},
+			{
+				"level": 1,
+				"moveId": 40
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 1,
+				"moveId": 116
+			},
+			{
+				"level": 22,
+				"moveId": 37
+			},
+			{
+				"level": 43,
+				"moveId": 224
+			}
+		],
+		"machines": [
+			15,
+			46,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			188,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			259,
+			263,
+			264,
+			269,
+			280,
+			290,
+			317,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 35,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 5,
+				"moveId": 227
+			},
+			{
+				"level": 9,
+				"moveId": 47
+			},
+			{
+				"level": 13,
+				"moveId": 3
+			},
+			{
+				"level": 17,
+				"moveId": 266
+			},
+			{
+				"level": 21,
+				"moveId": 107
+			},
+			{
+				"level": 25,
+				"moveId": 111
+			},
+			{
+				"level": 29,
+				"moveId": 118
+			},
+			{
+				"level": 33,
+				"moveId": 322
+			},
+			{
+				"level": 37,
+				"moveId": 236
+			},
+			{
+				"level": 41,
+				"moveId": 113
+			},
+			{
+				"level": 45,
+				"moveId": 309
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			70,
+			76,
+			85,
+			87,
+			91,
+			92,
+			94,
+			104,
+			113,
+			115,
+			126,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			263,
+			264,
+			280,
+			289,
+			290,
+			347,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 36,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 3
+			},
+			{
+				"level": 1,
+				"moveId": 47
+			},
+			{
+				"level": 1,
+				"moveId": 107
+			},
+			{
+				"level": 1,
+				"moveId": 118
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			91,
+			92,
+			94,
+			104,
+			113,
+			115,
+			126,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			263,
+			264,
+			280,
+			289,
+			290,
+			347,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 37,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 5,
+				"moveId": 39
+			},
+			{
+				"level": 9,
+				"moveId": 46
+			},
+			{
+				"level": 13,
+				"moveId": 98
+			},
+			{
+				"level": 17,
+				"moveId": 261
+			},
+			{
+				"level": 21,
+				"moveId": 109
+			},
+			{
+				"level": 25,
+				"moveId": 286
+			},
+			{
+				"level": 29,
+				"moveId": 53
+			},
+			{
+				"level": 33,
+				"moveId": 219
+			},
+			{
+				"level": 37,
+				"moveId": 288
+			},
+			{
+				"level": 41,
+				"moveId": 83
+			}
+		],
+		"machines": [
+			46,
+			53,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			241,
+			263,
+			290,
+			315
+		]
+	},
+	{
+		"pokemonId": 38,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 1,
+				"moveId": 98
+			},
+			{
+				"level": 1,
+				"moveId": 109
+			},
+			{
+				"level": 1,
+				"moveId": 219
+			},
+			{
+				"level": 45,
+				"moveId": 83
+			}
+		],
+		"machines": [
+			46,
+			53,
+			63,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			241,
+			263,
+			290,
+			315
+		]
+	},
+	{
+		"pokemonId": 39,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 47
+			},
+			{
+				"level": 4,
+				"moveId": 111
+			},
+			{
+				"level": 9,
+				"moveId": 1
+			},
+			{
+				"level": 14,
+				"moveId": 50
+			},
+			{
+				"level": 19,
+				"moveId": 205
+			},
+			{
+				"level": 24,
+				"moveId": 3
+			},
+			{
+				"level": 29,
+				"moveId": 156
+			},
+			{
+				"level": 34,
+				"moveId": 34
+			},
+			{
+				"level": 39,
+				"moveId": 102
+			},
+			{
+				"level": 44,
+				"moveId": 304
+			},
+			{
+				"level": 49,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			70,
+			76,
+			85,
+			87,
+			91,
+			92,
+			94,
+			104,
+			113,
+			115,
+			126,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			241,
+			247,
+			263,
+			264,
+			280,
+			289,
+			290,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 40,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 3
+			},
+			{
+				"level": 1,
+				"moveId": 47
+			},
+			{
+				"level": 1,
+				"moveId": 50
+			},
+			{
+				"level": 1,
+				"moveId": 111
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			91,
+			92,
+			94,
+			104,
+			113,
+			115,
+			126,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			241,
+			247,
+			263,
+			264,
+			280,
+			289,
+			290,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 41,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 141
+			},
+			{
+				"level": 6,
+				"moveId": 310
+			},
+			{
+				"level": 11,
+				"moveId": 48
+			},
+			{
+				"level": 16,
+				"moveId": 44
+			},
+			{
+				"level": 21,
+				"moveId": 17
+			},
+			{
+				"level": 26,
+				"moveId": 109
+			},
+			{
+				"level": 31,
+				"moveId": 314
+			},
+			{
+				"level": 36,
+				"moveId": 212
+			},
+			{
+				"level": 41,
+				"moveId": 305
+			},
+			{
+				"level": 46,
+				"moveId": 114
+			}
+		],
+		"machines": [
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			289,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 42,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 48
+			},
+			{
+				"level": 1,
+				"moveId": 103
+			},
+			{
+				"level": 1,
+				"moveId": 141
+			},
+			{
+				"level": 1,
+				"moveId": 310
+			},
+			{
+				"level": 6,
+				"moveId": 310
+			},
+			{
+				"level": 11,
+				"moveId": 48
+			},
+			{
+				"level": 16,
+				"moveId": 44
+			},
+			{
+				"level": 21,
+				"moveId": 17
+			},
+			{
+				"level": 28,
+				"moveId": 109
+			},
+			{
+				"level": 35,
+				"moveId": 314
+			},
+			{
+				"level": 42,
+				"moveId": 212
+			},
+			{
+				"level": 49,
+				"moveId": 305
+			},
+			{
+				"level": 56,
+				"moveId": 114
+			}
+		],
+		"machines": [
+			63,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			289,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 43,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 71
+			},
+			{
+				"level": 7,
+				"moveId": 230
+			},
+			{
+				"level": 14,
+				"moveId": 77
+			},
+			{
+				"level": 16,
+				"moveId": 78
+			},
+			{
+				"level": 18,
+				"moveId": 79
+			},
+			{
+				"level": 23,
+				"moveId": 51
+			},
+			{
+				"level": 32,
+				"moveId": 236
+			},
+			{
+				"level": 39,
+				"moveId": 80
+			}
+		],
+		"machines": [
+			15,
+			76,
+			92,
+			104,
+			148,
+			156,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 44,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 71
+			},
+			{
+				"level": 1,
+				"moveId": 77
+			},
+			{
+				"level": 1,
+				"moveId": 230
+			},
+			{
+				"level": 7,
+				"moveId": 230
+			},
+			{
+				"level": 14,
+				"moveId": 77
+			},
+			{
+				"level": 16,
+				"moveId": 78
+			},
+			{
+				"level": 18,
+				"moveId": 79
+			},
+			{
+				"level": 24,
+				"moveId": 51
+			},
+			{
+				"level": 35,
+				"moveId": 236
+			},
+			{
+				"level": 44,
+				"moveId": 80
+			}
+		],
+		"machines": [
+			15,
+			76,
+			92,
+			104,
+			148,
+			156,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 45,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 71
+			},
+			{
+				"level": 1,
+				"moveId": 72
+			},
+			{
+				"level": 1,
+				"moveId": 78
+			},
+			{
+				"level": 1,
+				"moveId": 312
+			},
+			{
+				"level": 44,
+				"moveId": 80
+			}
+		],
+		"machines": [
+			15,
+			63,
+			76,
+			92,
+			104,
+			148,
+			156,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 46,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 7,
+				"moveId": 78
+			},
+			{
+				"level": 13,
+				"moveId": 77
+			},
+			{
+				"level": 19,
+				"moveId": 141
+			},
+			{
+				"level": 25,
+				"moveId": 147
+			},
+			{
+				"level": 31,
+				"moveId": 163
+			},
+			{
+				"level": 37,
+				"moveId": 74
+			},
+			{
+				"level": 43,
+				"moveId": 202
+			},
+			{
+				"level": 49,
+				"moveId": 312
+			}
+		],
+		"machines": [
+			15,
+			76,
+			91,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			331,
+			332
+		]
+	},
+	{
+		"pokemonId": 47,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 77
+			},
+			{
+				"level": 1,
+				"moveId": 78
+			},
+			{
+				"level": 7,
+				"moveId": 78
+			},
+			{
+				"level": 13,
+				"moveId": 77
+			},
+			{
+				"level": 19,
+				"moveId": 141
+			},
+			{
+				"level": 27,
+				"moveId": 147
+			},
+			{
+				"level": 35,
+				"moveId": 163
+			},
+			{
+				"level": 43,
+				"moveId": 74
+			},
+			{
+				"level": 51,
+				"moveId": 202
+			},
+			{
+				"level": 59,
+				"moveId": 312
+			}
+		],
+		"machines": [
+			15,
+			63,
+			76,
+			91,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			331,
+			332
+		]
+	},
+	{
+		"pokemonId": 48,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 50
+			},
+			{
+				"level": 1,
+				"moveId": 193
+			},
+			{
+				"level": 9,
+				"moveId": 48
+			},
+			{
+				"level": 17,
+				"moveId": 93
+			},
+			{
+				"level": 20,
+				"moveId": 77
+			},
+			{
+				"level": 25,
+				"moveId": 141
+			},
+			{
+				"level": 28,
+				"moveId": 78
+			},
+			{
+				"level": 33,
+				"moveId": 60
+			},
+			{
+				"level": 36,
+				"moveId": 79
+			},
+			{
+				"level": 41,
+				"moveId": 94
+			}
+		],
+		"machines": [
+			76,
+			92,
+			94,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			285,
+			290
+		]
+	},
+	{
+		"pokemonId": 49,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 48
+			},
+			{
+				"level": 1,
+				"moveId": 50
+			},
+			{
+				"level": 1,
+				"moveId": 193
+			},
+			{
+				"level": 1,
+				"moveId": 318
+			},
+			{
+				"level": 9,
+				"moveId": 48
+			},
+			{
+				"level": 17,
+				"moveId": 93
+			},
+			{
+				"level": 20,
+				"moveId": 77
+			},
+			{
+				"level": 25,
+				"moveId": 141
+			},
+			{
+				"level": 28,
+				"moveId": 78
+			},
+			{
+				"level": 31,
+				"moveId": 16
+			},
+			{
+				"level": 36,
+				"moveId": 60
+			},
+			{
+				"level": 42,
+				"moveId": 79
+			},
+			{
+				"level": 52,
+				"moveId": 94
+			}
+		],
+		"machines": [
+			63,
+			76,
+			92,
+			94,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			285,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 50,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 28
+			},
+			{
+				"level": 5,
+				"moveId": 45
+			},
+			{
+				"level": 9,
+				"moveId": 222
+			},
+			{
+				"level": 17,
+				"moveId": 91
+			},
+			{
+				"level": 21,
+				"moveId": 154
+			},
+			{
+				"level": 25,
+				"moveId": 189
+			},
+			{
+				"level": 33,
+				"moveId": 163
+			},
+			{
+				"level": 41,
+				"moveId": 89
+			},
+			{
+				"level": 49,
+				"moveId": 90
+			}
+		],
+		"machines": [
+			15,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			317,
+			332
+		]
+	},
+	{
+		"pokemonId": 51,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 28
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 161
+			},
+			{
+				"level": 5,
+				"moveId": 45
+			},
+			{
+				"level": 9,
+				"moveId": 222
+			},
+			{
+				"level": 17,
+				"moveId": 91
+			},
+			{
+				"level": 21,
+				"moveId": 154
+			},
+			{
+				"level": 25,
+				"moveId": 189
+			},
+			{
+				"level": 26,
+				"moveId": 328
+			},
+			{
+				"level": 38,
+				"moveId": 163
+			},
+			{
+				"level": 51,
+				"moveId": 89
+			},
+			{
+				"level": 64,
+				"moveId": 90
+			}
+		],
+		"machines": [
+			15,
+			63,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			317,
+			332
+		]
+	},
+	{
+		"pokemonId": 52,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 10,
+				"moveId": 44
+			},
+			{
+				"level": 18,
+				"moveId": 6
+			},
+			{
+				"level": 25,
+				"moveId": 185
+			},
+			{
+				"level": 31,
+				"moveId": 103
+			},
+			{
+				"level": 36,
+				"moveId": 154
+			},
+			{
+				"level": 40,
+				"moveId": 163
+			},
+			{
+				"level": 43,
+				"moveId": 252
+			},
+			{
+				"level": 45,
+				"moveId": 207
+			}
+		],
+		"machines": [
+			15,
+			85,
+			87,
+			91,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			289,
+			290,
+			332,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 53,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 44
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 10,
+				"moveId": 44
+			},
+			{
+				"level": 18,
+				"moveId": 6
+			},
+			{
+				"level": 25,
+				"moveId": 185
+			},
+			{
+				"level": 34,
+				"moveId": 103
+			},
+			{
+				"level": 42,
+				"moveId": 154
+			},
+			{
+				"level": 49,
+				"moveId": 163
+			},
+			{
+				"level": 55,
+				"moveId": 252
+			},
+			{
+				"level": 61,
+				"moveId": 207
+			}
+		],
+		"machines": [
+			15,
+			46,
+			63,
+			85,
+			87,
+			91,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			289,
+			290,
+			332,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 54,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 346
+			},
+			{
+				"level": 5,
+				"moveId": 39
+			},
+			{
+				"level": 10,
+				"moveId": 50
+			},
+			{
+				"level": 16,
+				"moveId": 93
+			},
+			{
+				"level": 23,
+				"moveId": 103
+			},
+			{
+				"level": 31,
+				"moveId": 244
+			},
+			{
+				"level": 40,
+				"moveId": 154
+			},
+			{
+				"level": 50,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			70,
+			91,
+			92,
+			104,
+			127,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			332,
+			347,
+			352
+		]
+	},
+	{
+		"pokemonId": 55,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 50
+			},
+			{
+				"level": 1,
+				"moveId": 346
+			},
+			{
+				"level": 5,
+				"moveId": 39
+			},
+			{
+				"level": 10,
+				"moveId": 50
+			},
+			{
+				"level": 16,
+				"moveId": 93
+			},
+			{
+				"level": 23,
+				"moveId": 103
+			},
+			{
+				"level": 31,
+				"moveId": 244
+			},
+			{
+				"level": 44,
+				"moveId": 154
+			},
+			{
+				"level": 58,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			70,
+			91,
+			92,
+			104,
+			127,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			332,
+			347,
+			352
+		]
+	},
+	{
+		"pokemonId": 56,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 6,
+				"moveId": 67
+			},
+			{
+				"level": 11,
+				"moveId": 2
+			},
+			{
+				"level": 16,
+				"moveId": 154
+			},
+			{
+				"level": 21,
+				"moveId": 116
+			},
+			{
+				"level": 26,
+				"moveId": 69
+			},
+			{
+				"level": 31,
+				"moveId": 238
+			},
+			{
+				"level": 36,
+				"moveId": 207
+			},
+			{
+				"level": 41,
+				"moveId": 103
+			},
+			{
+				"level": 46,
+				"moveId": 37
+			}
+		],
+		"machines": [
+			70,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			269,
+			280,
+			290,
+			315,
+			317,
+			332,
+			339
+		]
+	},
+	{
+		"pokemonId": 57,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 67
+			},
+			{
+				"level": 1,
+				"moveId": 99
+			},
+			{
+				"level": 6,
+				"moveId": 67
+			},
+			{
+				"level": 11,
+				"moveId": 2
+			},
+			{
+				"level": 16,
+				"moveId": 154
+			},
+			{
+				"level": 21,
+				"moveId": 116
+			},
+			{
+				"level": 26,
+				"moveId": 69
+			},
+			{
+				"level": 28,
+				"moveId": 99
+			},
+			{
+				"level": 35,
+				"moveId": 238
+			},
+			{
+				"level": 44,
+				"moveId": 207
+			},
+			{
+				"level": 53,
+				"moveId": 103
+			},
+			{
+				"level": 62,
+				"moveId": 37
+			}
+		],
+		"machines": [
+			63,
+			70,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			269,
+			280,
+			290,
+			315,
+			317,
+			332,
+			339
+		]
+	},
+	{
+		"pokemonId": 58,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 44
+			},
+			{
+				"level": 1,
+				"moveId": 46
+			},
+			{
+				"level": 7,
+				"moveId": 52
+			},
+			{
+				"level": 13,
+				"moveId": 43
+			},
+			{
+				"level": 19,
+				"moveId": 316
+			},
+			{
+				"level": 25,
+				"moveId": 36
+			},
+			{
+				"level": 31,
+				"moveId": 172
+			},
+			{
+				"level": 37,
+				"moveId": 270
+			},
+			{
+				"level": 43,
+				"moveId": 97
+			},
+			{
+				"level": 49,
+				"moveId": 53
+			}
+		],
+		"machines": [
+			46,
+			53,
+			70,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			290,
+			315,
+			332
+		]
+	},
+	{
+		"pokemonId": 59,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 44
+			},
+			{
+				"level": 1,
+				"moveId": 46
+			},
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 1,
+				"moveId": 316
+			},
+			{
+				"level": 49,
+				"moveId": 245
+			}
+		],
+		"machines": [
+			46,
+			53,
+			63,
+			70,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			290,
+			315,
+			332
+		]
+	},
+	{
+		"pokemonId": 60,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 7,
+				"moveId": 95
+			},
+			{
+				"level": 13,
+				"moveId": 55
+			},
+			{
+				"level": 19,
+				"moveId": 3
+			},
+			{
+				"level": 25,
+				"moveId": 240
+			},
+			{
+				"level": 31,
+				"moveId": 34
+			},
+			{
+				"level": 37,
+				"moveId": 187
+			},
+			{
+				"level": 43,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			91,
+			92,
+			94,
+			104,
+			127,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 61,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 55
+			},
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 7,
+				"moveId": 95
+			},
+			{
+				"level": 13,
+				"moveId": 55
+			},
+			{
+				"level": 19,
+				"moveId": 3
+			},
+			{
+				"level": 27,
+				"moveId": 240
+			},
+			{
+				"level": 35,
+				"moveId": 34
+			},
+			{
+				"level": 43,
+				"moveId": 187
+			},
+			{
+				"level": 51,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			70,
+			89,
+			91,
+			92,
+			94,
+			104,
+			127,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 62,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 3
+			},
+			{
+				"level": 1,
+				"moveId": 55
+			},
+			{
+				"level": 1,
+				"moveId": 66
+			},
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 35,
+				"moveId": 66
+			},
+			{
+				"level": 51,
+				"moveId": 170
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			70,
+			89,
+			91,
+			92,
+			94,
+			104,
+			127,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			317,
+			339,
+			352
+		]
+	},
+	{
+		"pokemonId": 63,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 100
+			}
+		],
+		"machines": [
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			264,
+			269,
+			285,
+			289,
+			290,
+			347,
+			351
+		]
+	},
+	{
+		"pokemonId": 64,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 93
+			},
+			{
+				"level": 1,
+				"moveId": 100
+			},
+			{
+				"level": 1,
+				"moveId": 134
+			},
+			{
+				"level": 16,
+				"moveId": 93
+			},
+			{
+				"level": 18,
+				"moveId": 50
+			},
+			{
+				"level": 21,
+				"moveId": 60
+			},
+			{
+				"level": 23,
+				"moveId": 115
+			},
+			{
+				"level": 25,
+				"moveId": 105
+			},
+			{
+				"level": 30,
+				"moveId": 248
+			},
+			{
+				"level": 33,
+				"moveId": 272
+			},
+			{
+				"level": 36,
+				"moveId": 94
+			},
+			{
+				"level": 43,
+				"moveId": 271
+			}
+		],
+		"machines": [
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			264,
+			269,
+			285,
+			289,
+			290,
+			347,
+			351
+		]
+	},
+	{
+		"pokemonId": 65,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 93
+			},
+			{
+				"level": 1,
+				"moveId": 100
+			},
+			{
+				"level": 1,
+				"moveId": 134
+			},
+			{
+				"level": 16,
+				"moveId": 93
+			},
+			{
+				"level": 18,
+				"moveId": 50
+			},
+			{
+				"level": 21,
+				"moveId": 60
+			},
+			{
+				"level": 23,
+				"moveId": 115
+			},
+			{
+				"level": 25,
+				"moveId": 105
+			},
+			{
+				"level": 30,
+				"moveId": 248
+			},
+			{
+				"level": 33,
+				"moveId": 347
+			},
+			{
+				"level": 36,
+				"moveId": 94
+			},
+			{
+				"level": 43,
+				"moveId": 271
+			}
+		],
+		"machines": [
+			63,
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			264,
+			269,
+			285,
+			289,
+			290,
+			347,
+			351
+		]
+	},
+	{
+		"pokemonId": 66,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 67
+			},
+			{
+				"level": 7,
+				"moveId": 116
+			},
+			{
+				"level": 13,
+				"moveId": 2
+			},
+			{
+				"level": 19,
+				"moveId": 69
+			},
+			{
+				"level": 22,
+				"moveId": 193
+			},
+			{
+				"level": 25,
+				"moveId": 279
+			},
+			{
+				"level": 31,
+				"moveId": 233
+			},
+			{
+				"level": 37,
+				"moveId": 66
+			},
+			{
+				"level": 40,
+				"moveId": 238
+			},
+			{
+				"level": 43,
+				"moveId": 184
+			},
+			{
+				"level": 49,
+				"moveId": 223
+			}
+		],
+		"machines": [
+			53,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			339
+		]
+	},
+	{
+		"pokemonId": 67,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 67
+			},
+			{
+				"level": 1,
+				"moveId": 116
+			},
+			{
+				"level": 7,
+				"moveId": 116
+			},
+			{
+				"level": 13,
+				"moveId": 2
+			},
+			{
+				"level": 19,
+				"moveId": 69
+			},
+			{
+				"level": 22,
+				"moveId": 193
+			},
+			{
+				"level": 25,
+				"moveId": 279
+			},
+			{
+				"level": 33,
+				"moveId": 233
+			},
+			{
+				"level": 41,
+				"moveId": 66
+			},
+			{
+				"level": 46,
+				"moveId": 238
+			},
+			{
+				"level": 51,
+				"moveId": 184
+			},
+			{
+				"level": 59,
+				"moveId": 223
+			}
+		],
+		"machines": [
+			53,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			339
+		]
+	},
+	{
+		"pokemonId": 68,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 67
+			},
+			{
+				"level": 1,
+				"moveId": 116
+			},
+			{
+				"level": 7,
+				"moveId": 116
+			},
+			{
+				"level": 13,
+				"moveId": 2
+			},
+			{
+				"level": 19,
+				"moveId": 69
+			},
+			{
+				"level": 22,
+				"moveId": 193
+			},
+			{
+				"level": 25,
+				"moveId": 279
+			},
+			{
+				"level": 33,
+				"moveId": 233
+			},
+			{
+				"level": 41,
+				"moveId": 66
+			},
+			{
+				"level": 46,
+				"moveId": 238
+			},
+			{
+				"level": 51,
+				"moveId": 184
+			},
+			{
+				"level": 59,
+				"moveId": 223
+			}
+		],
+		"machines": [
+			53,
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			339
+		]
+	},
+	{
+		"pokemonId": 69,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 22
+			},
+			{
+				"level": 6,
+				"moveId": 74
+			},
+			{
+				"level": 11,
+				"moveId": 35
+			},
+			{
+				"level": 15,
+				"moveId": 79
+			},
+			{
+				"level": 17,
+				"moveId": 77
+			},
+			{
+				"level": 19,
+				"moveId": 78
+			},
+			{
+				"level": 23,
+				"moveId": 51
+			},
+			{
+				"level": 30,
+				"moveId": 230
+			},
+			{
+				"level": 37,
+				"moveId": 75
+			},
+			{
+				"level": 45,
+				"moveId": 21
+			}
+		],
+		"machines": [
+			15,
+			76,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 70,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 22
+			},
+			{
+				"level": 1,
+				"moveId": 35
+			},
+			{
+				"level": 1,
+				"moveId": 74
+			},
+			{
+				"level": 6,
+				"moveId": 74
+			},
+			{
+				"level": 11,
+				"moveId": 35
+			},
+			{
+				"level": 15,
+				"moveId": 79
+			},
+			{
+				"level": 17,
+				"moveId": 77
+			},
+			{
+				"level": 19,
+				"moveId": 78
+			},
+			{
+				"level": 24,
+				"moveId": 51
+			},
+			{
+				"level": 33,
+				"moveId": 230
+			},
+			{
+				"level": 42,
+				"moveId": 75
+			},
+			{
+				"level": 54,
+				"moveId": 21
+			}
+		],
+		"machines": [
+			15,
+			76,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 71,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 22
+			},
+			{
+				"level": 1,
+				"moveId": 75
+			},
+			{
+				"level": 1,
+				"moveId": 79
+			},
+			{
+				"level": 1,
+				"moveId": 230
+			},
+			{
+				"level": 1,
+				"moveId": 254
+			},
+			{
+				"level": 1,
+				"moveId": 255
+			},
+			{
+				"level": 1,
+				"moveId": 256
+			}
+		],
+		"machines": [
+			15,
+			63,
+			76,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 72,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 40
+			},
+			{
+				"level": 6,
+				"moveId": 48
+			},
+			{
+				"level": 12,
+				"moveId": 132
+			},
+			{
+				"level": 19,
+				"moveId": 51
+			},
+			{
+				"level": 25,
+				"moveId": 61
+			},
+			{
+				"level": 30,
+				"moveId": 35
+			},
+			{
+				"level": 36,
+				"moveId": 112
+			},
+			{
+				"level": 43,
+				"moveId": 103
+			},
+			{
+				"level": 49,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			15,
+			57,
+			58,
+			59,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 73,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 40
+			},
+			{
+				"level": 1,
+				"moveId": 48
+			},
+			{
+				"level": 1,
+				"moveId": 132
+			},
+			{
+				"level": 6,
+				"moveId": 48
+			},
+			{
+				"level": 12,
+				"moveId": 132
+			},
+			{
+				"level": 19,
+				"moveId": 51
+			},
+			{
+				"level": 25,
+				"moveId": 61
+			},
+			{
+				"level": 30,
+				"moveId": 35
+			},
+			{
+				"level": 38,
+				"moveId": 112
+			},
+			{
+				"level": 47,
+				"moveId": 103
+			},
+			{
+				"level": 55,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			15,
+			57,
+			58,
+			59,
+			63,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 74,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 111
+			},
+			{
+				"level": 6,
+				"moveId": 300
+			},
+			{
+				"level": 11,
+				"moveId": 88
+			},
+			{
+				"level": 16,
+				"moveId": 222
+			},
+			{
+				"level": 21,
+				"moveId": 120
+			},
+			{
+				"level": 26,
+				"moveId": 205
+			},
+			{
+				"level": 31,
+				"moveId": 350
+			},
+			{
+				"level": 36,
+				"moveId": 89
+			},
+			{
+				"level": 41,
+				"moveId": 153
+			},
+			{
+				"level": 46,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			53,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317
+		]
+	},
+	{
+		"pokemonId": 75,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 88
+			},
+			{
+				"level": 1,
+				"moveId": 111
+			},
+			{
+				"level": 1,
+				"moveId": 300
+			},
+			{
+				"level": 6,
+				"moveId": 300
+			},
+			{
+				"level": 11,
+				"moveId": 88
+			},
+			{
+				"level": 16,
+				"moveId": 222
+			},
+			{
+				"level": 21,
+				"moveId": 120
+			},
+			{
+				"level": 29,
+				"moveId": 205
+			},
+			{
+				"level": 37,
+				"moveId": 350
+			},
+			{
+				"level": 45,
+				"moveId": 89
+			},
+			{
+				"level": 53,
+				"moveId": 153
+			},
+			{
+				"level": 62,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			53,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317
+		]
+	},
+	{
+		"pokemonId": 76,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 88
+			},
+			{
+				"level": 1,
+				"moveId": 111
+			},
+			{
+				"level": 1,
+				"moveId": 300
+			},
+			{
+				"level": 6,
+				"moveId": 300
+			},
+			{
+				"level": 11,
+				"moveId": 88
+			},
+			{
+				"level": 16,
+				"moveId": 222
+			},
+			{
+				"level": 21,
+				"moveId": 120
+			},
+			{
+				"level": 29,
+				"moveId": 205
+			},
+			{
+				"level": 37,
+				"moveId": 350
+			},
+			{
+				"level": 45,
+				"moveId": 89
+			},
+			{
+				"level": 53,
+				"moveId": 153
+			},
+			{
+				"level": 62,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			46,
+			53,
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317
+		]
+	},
+	{
+		"pokemonId": 77,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 98
+			},
+			{
+				"level": 5,
+				"moveId": 45
+			},
+			{
+				"level": 9,
+				"moveId": 39
+			},
+			{
+				"level": 14,
+				"moveId": 52
+			},
+			{
+				"level": 19,
+				"moveId": 23
+			},
+			{
+				"level": 25,
+				"moveId": 83
+			},
+			{
+				"level": 31,
+				"moveId": 36
+			},
+			{
+				"level": 38,
+				"moveId": 97
+			},
+			{
+				"level": 45,
+				"moveId": 340
+			},
+			{
+				"level": 53,
+				"moveId": 126
+			}
+		],
+		"machines": [
+			53,
+			70,
+			76,
+			92,
+			104,
+			126,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			263,
+			290,
+			315
+		]
+	},
+	{
+		"pokemonId": 78,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 1,
+				"moveId": 98
+			},
+			{
+				"level": 5,
+				"moveId": 45
+			},
+			{
+				"level": 9,
+				"moveId": 39
+			},
+			{
+				"level": 14,
+				"moveId": 52
+			},
+			{
+				"level": 19,
+				"moveId": 23
+			},
+			{
+				"level": 25,
+				"moveId": 83
+			},
+			{
+				"level": 31,
+				"moveId": 36
+			},
+			{
+				"level": 38,
+				"moveId": 97
+			},
+			{
+				"level": 40,
+				"moveId": 31
+			},
+			{
+				"level": 50,
+				"moveId": 340
+			},
+			{
+				"level": 63,
+				"moveId": 126
+			}
+		],
+		"machines": [
+			53,
+			63,
+			70,
+			76,
+			92,
+			104,
+			126,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			263,
+			290,
+			315
+		]
+	},
+	{
+		"pokemonId": 79,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 174
+			},
+			{
+				"level": 1,
+				"moveId": 281
+			},
+			{
+				"level": 6,
+				"moveId": 45
+			},
+			{
+				"level": 13,
+				"moveId": 55
+			},
+			{
+				"level": 17,
+				"moveId": 93
+			},
+			{
+				"level": 24,
+				"moveId": 50
+			},
+			{
+				"level": 29,
+				"moveId": 29
+			},
+			{
+				"level": 36,
+				"moveId": 133
+			},
+			{
+				"level": 40,
+				"moveId": 94
+			},
+			{
+				"level": 47,
+				"moveId": 244
+			}
+		],
+		"machines": [
+			53,
+			57,
+			58,
+			59,
+			70,
+			89,
+			91,
+			92,
+			94,
+			104,
+			126,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			258,
+			263,
+			285,
+			290,
+			291,
+			347,
+			352
+		]
+	},
+	{
+		"pokemonId": 80,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 174
+			},
+			{
+				"level": 1,
+				"moveId": 281
+			},
+			{
+				"level": 6,
+				"moveId": 45
+			},
+			{
+				"level": 13,
+				"moveId": 55
+			},
+			{
+				"level": 17,
+				"moveId": 93
+			},
+			{
+				"level": 24,
+				"moveId": 50
+			},
+			{
+				"level": 29,
+				"moveId": 29
+			},
+			{
+				"level": 36,
+				"moveId": 133
+			},
+			{
+				"level": 37,
+				"moveId": 110
+			},
+			{
+				"level": 44,
+				"moveId": 94
+			},
+			{
+				"level": 55,
+				"moveId": 244
+			}
+		],
+		"machines": [
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			89,
+			91,
+			92,
+			94,
+			104,
+			126,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			258,
+			263,
+			264,
+			280,
+			285,
+			290,
+			291,
+			347,
+			352
+		]
+	},
+	{
+		"pokemonId": 81,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 319
+			},
+			{
+				"level": 6,
+				"moveId": 84
+			},
+			{
+				"level": 11,
+				"moveId": 48
+			},
+			{
+				"level": 16,
+				"moveId": 49
+			},
+			{
+				"level": 21,
+				"moveId": 86
+			},
+			{
+				"level": 26,
+				"moveId": 209
+			},
+			{
+				"level": 32,
+				"moveId": 199
+			},
+			{
+				"level": 38,
+				"moveId": 129
+			},
+			{
+				"level": 44,
+				"moveId": 103
+			},
+			{
+				"level": 50,
+				"moveId": 192
+			}
+		],
+		"machines": [
+			85,
+			87,
+			92,
+			104,
+			115,
+			148,
+			156,
+			182,
+			216,
+			218,
+			237,
+			240,
+			241,
+			263,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 82,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 48
+			},
+			{
+				"level": 1,
+				"moveId": 84
+			},
+			{
+				"level": 1,
+				"moveId": 319
+			},
+			{
+				"level": 6,
+				"moveId": 84
+			},
+			{
+				"level": 11,
+				"moveId": 48
+			},
+			{
+				"level": 16,
+				"moveId": 49
+			},
+			{
+				"level": 21,
+				"moveId": 86
+			},
+			{
+				"level": 26,
+				"moveId": 209
+			},
+			{
+				"level": 35,
+				"moveId": 199
+			},
+			{
+				"level": 44,
+				"moveId": 161
+			},
+			{
+				"level": 53,
+				"moveId": 103
+			},
+			{
+				"level": 62,
+				"moveId": 192
+			}
+		],
+		"machines": [
+			63,
+			85,
+			87,
+			92,
+			104,
+			115,
+			148,
+			156,
+			182,
+			216,
+			218,
+			237,
+			240,
+			241,
+			263,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 83,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 6,
+				"moveId": 28
+			},
+			{
+				"level": 11,
+				"moveId": 43
+			},
+			{
+				"level": 16,
+				"moveId": 31
+			},
+			{
+				"level": 21,
+				"moveId": 282
+			},
+			{
+				"level": 26,
+				"moveId": 210
+			},
+			{
+				"level": 31,
+				"moveId": 14
+			},
+			{
+				"level": 36,
+				"moveId": 97
+			},
+			{
+				"level": 41,
+				"moveId": 163
+			},
+			{
+				"level": 46,
+				"moveId": 206
+			}
+		],
+		"machines": [
+			15,
+			19,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 84,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 9,
+				"moveId": 228
+			},
+			{
+				"level": 13,
+				"moveId": 31
+			},
+			{
+				"level": 21,
+				"moveId": 161
+			},
+			{
+				"level": 25,
+				"moveId": 99
+			},
+			{
+				"level": 33,
+				"moveId": 253
+			},
+			{
+				"level": 37,
+				"moveId": 65
+			},
+			{
+				"level": 45,
+				"moveId": 97
+			}
+		],
+		"machines": [
+			19,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 85,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 31
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 1,
+				"moveId": 228
+			},
+			{
+				"level": 9,
+				"moveId": 228
+			},
+			{
+				"level": 13,
+				"moveId": 31
+			},
+			{
+				"level": 21,
+				"moveId": 161
+			},
+			{
+				"level": 25,
+				"moveId": 99
+			},
+			{
+				"level": 38,
+				"moveId": 253
+			},
+			{
+				"level": 47,
+				"moveId": 65
+			},
+			{
+				"level": 60,
+				"moveId": 97
+			}
+		],
+		"machines": [
+			19,
+			63,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			241,
+			259,
+			263,
+			269,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 86,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 29
+			},
+			{
+				"level": 9,
+				"moveId": 45
+			},
+			{
+				"level": 17,
+				"moveId": 196
+			},
+			{
+				"level": 21,
+				"moveId": 62
+			},
+			{
+				"level": 29,
+				"moveId": 156
+			},
+			{
+				"level": 37,
+				"moveId": 36
+			},
+			{
+				"level": 41,
+				"moveId": 58
+			},
+			{
+				"level": 49,
+				"moveId": 219
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 87,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 29
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 62
+			},
+			{
+				"level": 1,
+				"moveId": 196
+			},
+			{
+				"level": 1,
+				"moveId": 324
+			},
+			{
+				"level": 9,
+				"moveId": 45
+			},
+			{
+				"level": 17,
+				"moveId": 196
+			},
+			{
+				"level": 21,
+				"moveId": 62
+			},
+			{
+				"level": 29,
+				"moveId": 156
+			},
+			{
+				"level": 34,
+				"moveId": 329
+			},
+			{
+				"level": 42,
+				"moveId": 36
+			},
+			{
+				"level": 51,
+				"moveId": 58
+			},
+			{
+				"level": 64,
+				"moveId": 219
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 88,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 1,
+				"moveId": 139
+			},
+			{
+				"level": 4,
+				"moveId": 106
+			},
+			{
+				"level": 8,
+				"moveId": 50
+			},
+			{
+				"level": 13,
+				"moveId": 124
+			},
+			{
+				"level": 19,
+				"moveId": 107
+			},
+			{
+				"level": 26,
+				"moveId": 103
+			},
+			{
+				"level": 34,
+				"moveId": 151
+			},
+			{
+				"level": 43,
+				"moveId": 188
+			},
+			{
+				"level": 53,
+				"moveId": 262
+			}
+		],
+		"machines": [
+			53,
+			85,
+			87,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			259,
+			263,
+			269,
+			290,
+			317,
+			351
+		]
+	},
+	{
+		"pokemonId": 89,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 1,
+				"moveId": 106
+			},
+			{
+				"level": 1,
+				"moveId": 139
+			},
+			{
+				"level": 4,
+				"moveId": 106
+			},
+			{
+				"level": 8,
+				"moveId": 50
+			},
+			{
+				"level": 13,
+				"moveId": 124
+			},
+			{
+				"level": 19,
+				"moveId": 107
+			},
+			{
+				"level": 26,
+				"moveId": 103
+			},
+			{
+				"level": 34,
+				"moveId": 151
+			},
+			{
+				"level": 47,
+				"moveId": 188
+			},
+			{
+				"level": 61,
+				"moveId": 262
+			}
+		],
+		"machines": [
+			53,
+			63,
+			70,
+			85,
+			87,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			259,
+			263,
+			264,
+			269,
+			280,
+			290,
+			317,
+			351
+		]
+	},
+	{
+		"pokemonId": 90,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 110
+			},
+			{
+				"level": 8,
+				"moveId": 333
+			},
+			{
+				"level": 15,
+				"moveId": 48
+			},
+			{
+				"level": 22,
+				"moveId": 62
+			},
+			{
+				"level": 29,
+				"moveId": 182
+			},
+			{
+				"level": 36,
+				"moveId": 43
+			},
+			{
+				"level": 43,
+				"moveId": 128
+			},
+			{
+				"level": 50,
+				"moveId": 58
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			92,
+			104,
+			156,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 91,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 48
+			},
+			{
+				"level": 1,
+				"moveId": 62
+			},
+			{
+				"level": 1,
+				"moveId": 110
+			},
+			{
+				"level": 1,
+				"moveId": 182
+			},
+			{
+				"level": 36,
+				"moveId": 191
+			},
+			{
+				"level": 43,
+				"moveId": 131
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			92,
+			104,
+			156,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			259,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 92,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 1,
+				"moveId": 122
+			},
+			{
+				"level": 8,
+				"moveId": 180
+			},
+			{
+				"level": 13,
+				"moveId": 174
+			},
+			{
+				"level": 16,
+				"moveId": 101
+			},
+			{
+				"level": 21,
+				"moveId": 109
+			},
+			{
+				"level": 28,
+				"moveId": 138
+			},
+			{
+				"level": 33,
+				"moveId": 194
+			},
+			{
+				"level": 36,
+				"moveId": 247
+			},
+			{
+				"level": 41,
+				"moveId": 171
+			},
+			{
+				"level": 48,
+				"moveId": 212
+			}
+		],
+		"machines": [
+			85,
+			92,
+			94,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			285,
+			289,
+			290
+		]
+	},
+	{
+		"pokemonId": 93,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 1,
+				"moveId": 122
+			},
+			{
+				"level": 1,
+				"moveId": 180
+			},
+			{
+				"level": 8,
+				"moveId": 180
+			},
+			{
+				"level": 13,
+				"moveId": 174
+			},
+			{
+				"level": 16,
+				"moveId": 101
+			},
+			{
+				"level": 21,
+				"moveId": 109
+			},
+			{
+				"level": 25,
+				"moveId": 325
+			},
+			{
+				"level": 31,
+				"moveId": 138
+			},
+			{
+				"level": 39,
+				"moveId": 194
+			},
+			{
+				"level": 45,
+				"moveId": 247
+			},
+			{
+				"level": 53,
+				"moveId": 171
+			},
+			{
+				"level": 64,
+				"moveId": 212
+			}
+		],
+		"machines": [
+			85,
+			92,
+			94,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			285,
+			289,
+			290
+		]
+	},
+	{
+		"pokemonId": 94,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 1,
+				"moveId": 122
+			},
+			{
+				"level": 1,
+				"moveId": 180
+			},
+			{
+				"level": 8,
+				"moveId": 180
+			},
+			{
+				"level": 13,
+				"moveId": 174
+			},
+			{
+				"level": 16,
+				"moveId": 101
+			},
+			{
+				"level": 21,
+				"moveId": 109
+			},
+			{
+				"level": 25,
+				"moveId": 325
+			},
+			{
+				"level": 31,
+				"moveId": 138
+			},
+			{
+				"level": 39,
+				"moveId": 194
+			},
+			{
+				"level": 45,
+				"moveId": 247
+			},
+			{
+				"level": 53,
+				"moveId": 171
+			},
+			{
+				"level": 64,
+				"moveId": 212
+			}
+		],
+		"machines": [
+			63,
+			70,
+			85,
+			87,
+			92,
+			94,
+			104,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			249,
+			259,
+			263,
+			264,
+			269,
+			280,
+			285,
+			289,
+			290
+		]
+	},
+	{
+		"pokemonId": 95,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 103
+			},
+			{
+				"level": 8,
+				"moveId": 20
+			},
+			{
+				"level": 12,
+				"moveId": 88
+			},
+			{
+				"level": 19,
+				"moveId": 106
+			},
+			{
+				"level": 23,
+				"moveId": 99
+			},
+			{
+				"level": 30,
+				"moveId": 225
+			},
+			{
+				"level": 34,
+				"moveId": 201
+			},
+			{
+				"level": 41,
+				"moveId": 21
+			},
+			{
+				"level": 45,
+				"moveId": 231
+			},
+			{
+				"level": 52,
+				"moveId": 328
+			},
+			{
+				"level": 56,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			46,
+			70,
+			89,
+			91,
+			92,
+			104,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			259,
+			263,
+			269,
+			290,
+			317
+		]
+	},
+	{
+		"pokemonId": 96,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 7,
+				"moveId": 50
+			},
+			{
+				"level": 11,
+				"moveId": 93
+			},
+			{
+				"level": 17,
+				"moveId": 29
+			},
+			{
+				"level": 21,
+				"moveId": 139
+			},
+			{
+				"level": 27,
+				"moveId": 96
+			},
+			{
+				"level": 31,
+				"moveId": 94
+			},
+			{
+				"level": 37,
+				"moveId": 244
+			},
+			{
+				"level": 41,
+				"moveId": 207
+			},
+			{
+				"level": 47,
+				"moveId": 248
+			}
+		],
+		"machines": [
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			264,
+			269,
+			280,
+			285,
+			289,
+			290,
+			347
+		]
+	},
+	{
+		"pokemonId": 97,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 1,
+				"moveId": 50
+			},
+			{
+				"level": 1,
+				"moveId": 93
+			},
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 1,
+				"moveId": 171
+			},
+			{
+				"level": 7,
+				"moveId": 50
+			},
+			{
+				"level": 11,
+				"moveId": 93
+			},
+			{
+				"level": 17,
+				"moveId": 29
+			},
+			{
+				"level": 21,
+				"moveId": 139
+			},
+			{
+				"level": 29,
+				"moveId": 96
+			},
+			{
+				"level": 35,
+				"moveId": 94
+			},
+			{
+				"level": 43,
+				"moveId": 244
+			},
+			{
+				"level": 49,
+				"moveId": 207
+			},
+			{
+				"level": 57,
+				"moveId": 248
+			}
+		],
+		"machines": [
+			63,
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			264,
+			269,
+			280,
+			285,
+			289,
+			290,
+			347
+		]
+	},
+	{
+		"pokemonId": 98,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 5,
+				"moveId": 43
+			},
+			{
+				"level": 12,
+				"moveId": 11
+			},
+			{
+				"level": 16,
+				"moveId": 106
+			},
+			{
+				"level": 23,
+				"moveId": 341
+			},
+			{
+				"level": 27,
+				"moveId": 23
+			},
+			{
+				"level": 34,
+				"moveId": 12
+			},
+			{
+				"level": 38,
+				"moveId": 182
+			},
+			{
+				"level": 45,
+				"moveId": 152
+			},
+			{
+				"level": 49,
+				"moveId": 175
+			}
+		],
+		"machines": [
+			15,
+			57,
+			58,
+			59,
+			70,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			290,
+			291,
+			317,
+			352
+		]
+	},
+	{
+		"pokemonId": 99,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 11
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 106
+			},
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 1,
+				"moveId": 232
+			},
+			{
+				"level": 5,
+				"moveId": 43
+			},
+			{
+				"level": 12,
+				"moveId": 11
+			},
+			{
+				"level": 16,
+				"moveId": 106
+			},
+			{
+				"level": 23,
+				"moveId": 341
+			},
+			{
+				"level": 27,
+				"moveId": 23
+			},
+			{
+				"level": 38,
+				"moveId": 12
+			},
+			{
+				"level": 42,
+				"moveId": 182
+			},
+			{
+				"level": 57,
+				"moveId": 152
+			},
+			{
+				"level": 65,
+				"moveId": 175
+			}
+		],
+		"machines": [
+			15,
+			57,
+			58,
+			59,
+			63,
+			70,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			290,
+			291,
+			317,
+			352
+		]
+	},
+	{
+		"pokemonId": 100,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 268
+			},
+			{
+				"level": 8,
+				"moveId": 103
+			},
+			{
+				"level": 15,
+				"moveId": 49
+			},
+			{
+				"level": 21,
+				"moveId": 209
+			},
+			{
+				"level": 27,
+				"moveId": 120
+			},
+			{
+				"level": 32,
+				"moveId": 205
+			},
+			{
+				"level": 37,
+				"moveId": 113
+			},
+			{
+				"level": 42,
+				"moveId": 129
+			},
+			{
+				"level": 46,
+				"moveId": 153
+			},
+			{
+				"level": 49,
+				"moveId": 243
+			}
+		],
+		"machines": [
+			85,
+			87,
+			92,
+			104,
+			113,
+			148,
+			156,
+			168,
+			182,
+			216,
+			218,
+			237,
+			240,
+			259,
+			263,
+			269,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 101,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 49
+			},
+			{
+				"level": 1,
+				"moveId": 103
+			},
+			{
+				"level": 1,
+				"moveId": 268
+			},
+			{
+				"level": 8,
+				"moveId": 103
+			},
+			{
+				"level": 15,
+				"moveId": 49
+			},
+			{
+				"level": 21,
+				"moveId": 209
+			},
+			{
+				"level": 27,
+				"moveId": 120
+			},
+			{
+				"level": 34,
+				"moveId": 205
+			},
+			{
+				"level": 41,
+				"moveId": 113
+			},
+			{
+				"level": 48,
+				"moveId": 129
+			},
+			{
+				"level": 54,
+				"moveId": 153
+			},
+			{
+				"level": 59,
+				"moveId": 243
+			}
+		],
+		"machines": [
+			63,
+			85,
+			87,
+			92,
+			104,
+			113,
+			148,
+			156,
+			168,
+			182,
+			216,
+			218,
+			237,
+			240,
+			259,
+			263,
+			269,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 102,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 1,
+				"moveId": 140
+			},
+			{
+				"level": 1,
+				"moveId": 253
+			},
+			{
+				"level": 7,
+				"moveId": 115
+			},
+			{
+				"level": 13,
+				"moveId": 73
+			},
+			{
+				"level": 19,
+				"moveId": 93
+			},
+			{
+				"level": 25,
+				"moveId": 78
+			},
+			{
+				"level": 31,
+				"moveId": 77
+			},
+			{
+				"level": 37,
+				"moveId": 79
+			},
+			{
+				"level": 43,
+				"moveId": 76
+			}
+		],
+		"machines": [
+			70,
+			76,
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			285,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 103,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 93
+			},
+			{
+				"level": 1,
+				"moveId": 95
+			},
+			{
+				"level": 1,
+				"moveId": 140
+			},
+			{
+				"level": 19,
+				"moveId": 23
+			},
+			{
+				"level": 31,
+				"moveId": 121
+			}
+		],
+		"machines": [
+			63,
+			70,
+			76,
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			263,
+			285,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 104,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 5,
+				"moveId": 39
+			},
+			{
+				"level": 9,
+				"moveId": 125
+			},
+			{
+				"level": 13,
+				"moveId": 29
+			},
+			{
+				"level": 17,
+				"moveId": 43
+			},
+			{
+				"level": 21,
+				"moveId": 116
+			},
+			{
+				"level": 25,
+				"moveId": 155
+			},
+			{
+				"level": 29,
+				"moveId": 99
+			},
+			{
+				"level": 33,
+				"moveId": 206
+			},
+			{
+				"level": 37,
+				"moveId": 37
+			},
+			{
+				"level": 41,
+				"moveId": 198
+			},
+			{
+				"level": 45,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			332
+		]
+	},
+	{
+		"pokemonId": 105,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 29
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 125
+			},
+			{
+				"level": 5,
+				"moveId": 39
+			},
+			{
+				"level": 9,
+				"moveId": 125
+			},
+			{
+				"level": 13,
+				"moveId": 29
+			},
+			{
+				"level": 17,
+				"moveId": 43
+			},
+			{
+				"level": 21,
+				"moveId": 116
+			},
+			{
+				"level": 25,
+				"moveId": 155
+			},
+			{
+				"level": 32,
+				"moveId": 99
+			},
+			{
+				"level": 39,
+				"moveId": 206
+			},
+			{
+				"level": 46,
+				"moveId": 37
+			},
+			{
+				"level": 53,
+				"moveId": 198
+			},
+			{
+				"level": 61,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			332
+		]
+	},
+	{
+		"pokemonId": 106,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 24
+			},
+			{
+				"level": 1,
+				"moveId": 279
+			},
+			{
+				"level": 6,
+				"moveId": 96
+			},
+			{
+				"level": 11,
+				"moveId": 27
+			},
+			{
+				"level": 16,
+				"moveId": 26
+			},
+			{
+				"level": 20,
+				"moveId": 280
+			},
+			{
+				"level": 21,
+				"moveId": 116
+			},
+			{
+				"level": 26,
+				"moveId": 136
+			},
+			{
+				"level": 31,
+				"moveId": 170
+			},
+			{
+				"level": 36,
+				"moveId": 193
+			},
+			{
+				"level": 41,
+				"moveId": 203
+			},
+			{
+				"level": 46,
+				"moveId": 25
+			},
+			{
+				"level": 51,
+				"moveId": 179
+			}
+		],
+		"machines": [
+			70,
+			89,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			339
+		]
+	},
+	{
+		"pokemonId": 107,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 4
+			},
+			{
+				"level": 1,
+				"moveId": 279
+			},
+			{
+				"level": 7,
+				"moveId": 97
+			},
+			{
+				"level": 13,
+				"moveId": 228
+			},
+			{
+				"level": 20,
+				"moveId": 183
+			},
+			{
+				"level": 26,
+				"moveId": 7
+			},
+			{
+				"level": 26,
+				"moveId": 8
+			},
+			{
+				"level": 26,
+				"moveId": 9
+			},
+			{
+				"level": 32,
+				"moveId": 327
+			},
+			{
+				"level": 38,
+				"moveId": 5
+			},
+			{
+				"level": 44,
+				"moveId": 197
+			},
+			{
+				"level": 50,
+				"moveId": 68
+			}
+		],
+		"machines": [
+			70,
+			89,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			339
+		]
+	},
+	{
+		"pokemonId": 108,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 122
+			},
+			{
+				"level": 7,
+				"moveId": 48
+			},
+			{
+				"level": 12,
+				"moveId": 111
+			},
+			{
+				"level": 18,
+				"moveId": 282
+			},
+			{
+				"level": 23,
+				"moveId": 23
+			},
+			{
+				"level": 29,
+				"moveId": 35
+			},
+			{
+				"level": 34,
+				"moveId": 50
+			},
+			{
+				"level": 40,
+				"moveId": 21
+			},
+			{
+				"level": 45,
+				"moveId": 103
+			},
+			{
+				"level": 51,
+				"moveId": 287
+			}
+		],
+		"machines": [
+			15,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 109,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 139
+			},
+			{
+				"level": 9,
+				"moveId": 123
+			},
+			{
+				"level": 17,
+				"moveId": 120
+			},
+			{
+				"level": 21,
+				"moveId": 124
+			},
+			{
+				"level": 25,
+				"moveId": 108
+			},
+			{
+				"level": 33,
+				"moveId": 114
+			},
+			{
+				"level": 41,
+				"moveId": 153
+			},
+			{
+				"level": 45,
+				"moveId": 194
+			},
+			{
+				"level": 49,
+				"moveId": 262
+			}
+		],
+		"machines": [
+			53,
+			85,
+			87,
+			92,
+			104,
+			126,
+			148,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 110,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 120
+			},
+			{
+				"level": 1,
+				"moveId": 123
+			},
+			{
+				"level": 1,
+				"moveId": 139
+			},
+			{
+				"level": 9,
+				"moveId": 123
+			},
+			{
+				"level": 17,
+				"moveId": 120
+			},
+			{
+				"level": 21,
+				"moveId": 124
+			},
+			{
+				"level": 25,
+				"moveId": 108
+			},
+			{
+				"level": 33,
+				"moveId": 114
+			},
+			{
+				"level": 44,
+				"moveId": 153
+			},
+			{
+				"level": 51,
+				"moveId": 194
+			},
+			{
+				"level": 58,
+				"moveId": 262
+			}
+		],
+		"machines": [
+			53,
+			63,
+			85,
+			87,
+			92,
+			104,
+			126,
+			148,
+			156,
+			168,
+			182,
+			188,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			269,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 111,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 30
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 10,
+				"moveId": 23
+			},
+			{
+				"level": 15,
+				"moveId": 31
+			},
+			{
+				"level": 24,
+				"moveId": 184
+			},
+			{
+				"level": 29,
+				"moveId": 350
+			},
+			{
+				"level": 38,
+				"moveId": 32
+			},
+			{
+				"level": 43,
+				"moveId": 36
+			},
+			{
+				"level": 52,
+				"moveId": 89
+			},
+			{
+				"level": 57,
+				"moveId": 224
+			}
+		],
+		"machines": [
+			46,
+			53,
+			58,
+			59,
+			70,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			317,
+			351
+		]
+	},
+	{
+		"pokemonId": 112,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 23
+			},
+			{
+				"level": 1,
+				"moveId": 30
+			},
+			{
+				"level": 1,
+				"moveId": 31
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 10,
+				"moveId": 23
+			},
+			{
+				"level": 15,
+				"moveId": 31
+			},
+			{
+				"level": 24,
+				"moveId": 184
+			},
+			{
+				"level": 29,
+				"moveId": 350
+			},
+			{
+				"level": 38,
+				"moveId": 32
+			},
+			{
+				"level": 46,
+				"moveId": 36
+			},
+			{
+				"level": 58,
+				"moveId": 89
+			},
+			{
+				"level": 66,
+				"moveId": 224
+			}
+		],
+		"machines": [
+			15,
+			46,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			351
+		]
+	},
+	{
+		"pokemonId": 113,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 5,
+				"moveId": 39
+			},
+			{
+				"level": 9,
+				"moveId": 287
+			},
+			{
+				"level": 13,
+				"moveId": 135
+			},
+			{
+				"level": 17,
+				"moveId": 3
+			},
+			{
+				"level": 23,
+				"moveId": 107
+			},
+			{
+				"level": 29,
+				"moveId": 47
+			},
+			{
+				"level": 35,
+				"moveId": 121
+			},
+			{
+				"level": 41,
+				"moveId": 111
+			},
+			{
+				"level": 49,
+				"moveId": 113
+			},
+			{
+				"level": 57,
+				"moveId": 38
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			89,
+			92,
+			94,
+			104,
+			113,
+			126,
+			148,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			258,
+			263,
+			264,
+			280,
+			285,
+			289,
+			290,
+			317,
+			347,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 114,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 132
+			},
+			{
+				"level": 1,
+				"moveId": 275
+			},
+			{
+				"level": 4,
+				"moveId": 79
+			},
+			{
+				"level": 10,
+				"moveId": 71
+			},
+			{
+				"level": 13,
+				"moveId": 74
+			},
+			{
+				"level": 19,
+				"moveId": 77
+			},
+			{
+				"level": 22,
+				"moveId": 22
+			},
+			{
+				"level": 28,
+				"moveId": 20
+			},
+			{
+				"level": 31,
+				"moveId": 72
+			},
+			{
+				"level": 37,
+				"moveId": 78
+			},
+			{
+				"level": 40,
+				"moveId": 21
+			},
+			{
+				"level": 46,
+				"moveId": 321
+			}
+		],
+		"machines": [
+			15,
+			63,
+			76,
+			92,
+			104,
+			148,
+			156,
+			168,
+			182,
+			188,
+			202,
+			213,
+			216,
+			218,
+			237,
+			241,
+			249,
+			263,
+			290,
+			331
+		]
+	},
+	{
+		"pokemonId": 115,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 4
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 7,
+				"moveId": 44
+			},
+			{
+				"level": 13,
+				"moveId": 39
+			},
+			{
+				"level": 19,
+				"moveId": 252
+			},
+			{
+				"level": 25,
+				"moveId": 5
+			},
+			{
+				"level": 31,
+				"moveId": 99
+			},
+			{
+				"level": 37,
+				"moveId": 203
+			},
+			{
+				"level": 43,
+				"moveId": 146
+			},
+			{
+				"level": 49,
+				"moveId": 179
+			}
+		],
+		"machines": [
+			15,
+			46,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			89,
+			91,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			317,
+			332,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 116,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 8,
+				"moveId": 108
+			},
+			{
+				"level": 15,
+				"moveId": 43
+			},
+			{
+				"level": 22,
+				"moveId": 55
+			},
+			{
+				"level": 29,
+				"moveId": 239
+			},
+			{
+				"level": 36,
+				"moveId": 97
+			},
+			{
+				"level": 43,
+				"moveId": 56
+			},
+			{
+				"level": 50,
+				"moveId": 349
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 117,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 55
+			},
+			{
+				"level": 1,
+				"moveId": 108
+			},
+			{
+				"level": 1,
+				"moveId": 145
+			},
+			{
+				"level": 8,
+				"moveId": 108
+			},
+			{
+				"level": 15,
+				"moveId": 43
+			},
+			{
+				"level": 22,
+				"moveId": 55
+			},
+			{
+				"level": 29,
+				"moveId": 239
+			},
+			{
+				"level": 40,
+				"moveId": 97
+			},
+			{
+				"level": 51,
+				"moveId": 56
+			},
+			{
+				"level": 62,
+				"moveId": 349
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 118,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 1,
+				"moveId": 346
+			},
+			{
+				"level": 10,
+				"moveId": 48
+			},
+			{
+				"level": 15,
+				"moveId": 30
+			},
+			{
+				"level": 24,
+				"moveId": 175
+			},
+			{
+				"level": 29,
+				"moveId": 31
+			},
+			{
+				"level": 38,
+				"moveId": 127
+			},
+			{
+				"level": 43,
+				"moveId": 32
+			},
+			{
+				"level": 52,
+				"moveId": 97
+			},
+			{
+				"level": 57,
+				"moveId": 224
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 119,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 48
+			},
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 1,
+				"moveId": 346
+			},
+			{
+				"level": 10,
+				"moveId": 48
+			},
+			{
+				"level": 15,
+				"moveId": 30
+			},
+			{
+				"level": 24,
+				"moveId": 175
+			},
+			{
+				"level": 29,
+				"moveId": 31
+			},
+			{
+				"level": 41,
+				"moveId": 127
+			},
+			{
+				"level": 49,
+				"moveId": 32
+			},
+			{
+				"level": 61,
+				"moveId": 97
+			},
+			{
+				"level": 69,
+				"moveId": 224
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 120,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 106
+			},
+			{
+				"level": 6,
+				"moveId": 55
+			},
+			{
+				"level": 10,
+				"moveId": 229
+			},
+			{
+				"level": 15,
+				"moveId": 105
+			},
+			{
+				"level": 19,
+				"moveId": 293
+			},
+			{
+				"level": 24,
+				"moveId": 129
+			},
+			{
+				"level": 28,
+				"moveId": 61
+			},
+			{
+				"level": 33,
+				"moveId": 107
+			},
+			{
+				"level": 37,
+				"moveId": 113
+			},
+			{
+				"level": 42,
+				"moveId": 322
+			},
+			{
+				"level": 46,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			85,
+			87,
+			92,
+			94,
+			104,
+			113,
+			115,
+			127,
+			148,
+			156,
+			182,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 121,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 55
+			},
+			{
+				"level": 1,
+				"moveId": 105
+			},
+			{
+				"level": 1,
+				"moveId": 129
+			},
+			{
+				"level": 1,
+				"moveId": 229
+			},
+			{
+				"level": 33,
+				"moveId": 109
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			85,
+			87,
+			92,
+			94,
+			104,
+			113,
+			115,
+			127,
+			148,
+			156,
+			182,
+			216,
+			218,
+			237,
+			240,
+			258,
+			263,
+			285,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 122,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 112
+			},
+			{
+				"level": 5,
+				"moveId": 93
+			},
+			{
+				"level": 8,
+				"moveId": 164
+			},
+			{
+				"level": 12,
+				"moveId": 96
+			},
+			{
+				"level": 15,
+				"moveId": 3
+			},
+			{
+				"level": 19,
+				"moveId": 113
+			},
+			{
+				"level": 19,
+				"moveId": 115
+			},
+			{
+				"level": 22,
+				"moveId": 345
+			},
+			{
+				"level": 26,
+				"moveId": 227
+			},
+			{
+				"level": 29,
+				"moveId": 60
+			},
+			{
+				"level": 33,
+				"moveId": 278
+			},
+			{
+				"level": 36,
+				"moveId": 271
+			},
+			{
+				"level": 40,
+				"moveId": 272
+			},
+			{
+				"level": 43,
+				"moveId": 94
+			},
+			{
+				"level": 47,
+				"moveId": 226
+			},
+			{
+				"level": 50,
+				"moveId": 219
+			}
+		],
+		"machines": [
+			63,
+			76,
+			85,
+			87,
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			219,
+			237,
+			240,
+			241,
+			247,
+			259,
+			263,
+			264,
+			269,
+			280,
+			285,
+			289,
+			290,
+			347,
+			351
+		]
+	},
+	{
+		"pokemonId": 123,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 98
+			},
+			{
+				"level": 6,
+				"moveId": 116
+			},
+			{
+				"level": 11,
+				"moveId": 228
+			},
+			{
+				"level": 16,
+				"moveId": 206
+			},
+			{
+				"level": 21,
+				"moveId": 97
+			},
+			{
+				"level": 26,
+				"moveId": 17
+			},
+			{
+				"level": 31,
+				"moveId": 163
+			},
+			{
+				"level": 36,
+				"moveId": 14
+			},
+			{
+				"level": 41,
+				"moveId": 104
+			},
+			{
+				"level": 46,
+				"moveId": 210
+			}
+		],
+		"machines": [
+			15,
+			63,
+			92,
+			104,
+			156,
+			168,
+			182,
+			211,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			332
+		]
+	},
+	{
+		"pokemonId": 124,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 1,
+				"moveId": 122
+			},
+			{
+				"level": 1,
+				"moveId": 142
+			},
+			{
+				"level": 1,
+				"moveId": 181
+			},
+			{
+				"level": 9,
+				"moveId": 142
+			},
+			{
+				"level": 13,
+				"moveId": 181
+			},
+			{
+				"level": 21,
+				"moveId": 3
+			},
+			{
+				"level": 25,
+				"moveId": 8
+			},
+			{
+				"level": 35,
+				"moveId": 212
+			},
+			{
+				"level": 41,
+				"moveId": 313
+			},
+			{
+				"level": 51,
+				"moveId": 34
+			},
+			{
+				"level": 57,
+				"moveId": 195
+			},
+			{
+				"level": 67,
+				"moveId": 59
+			}
+		],
+		"machines": [
+			58,
+			59,
+			63,
+			92,
+			94,
+			104,
+			113,
+			115,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			247,
+			258,
+			259,
+			263,
+			264,
+			269,
+			280,
+			285,
+			290,
+			347,
+			352
+		]
+	},
+	{
+		"pokemonId": 125,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 9
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 98
+			},
+			{
+				"level": 9,
+				"moveId": 9
+			},
+			{
+				"level": 17,
+				"moveId": 113
+			},
+			{
+				"level": 25,
+				"moveId": 129
+			},
+			{
+				"level": 36,
+				"moveId": 103
+			},
+			{
+				"level": 47,
+				"moveId": 85
+			},
+			{
+				"level": 58,
+				"moveId": 87
+			}
+		],
+		"machines": [
+			63,
+			70,
+			85,
+			87,
+			92,
+			94,
+			104,
+			113,
+			148,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			249,
+			263,
+			264,
+			280,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 126,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 7
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 1,
+				"moveId": 123
+			},
+			{
+				"level": 7,
+				"moveId": 43
+			},
+			{
+				"level": 13,
+				"moveId": 123
+			},
+			{
+				"level": 19,
+				"moveId": 7
+			},
+			{
+				"level": 25,
+				"moveId": 108
+			},
+			{
+				"level": 33,
+				"moveId": 241
+			},
+			{
+				"level": 41,
+				"moveId": 53
+			},
+			{
+				"level": 49,
+				"moveId": 109
+			},
+			{
+				"level": 57,
+				"moveId": 126
+			}
+		],
+		"machines": [
+			53,
+			63,
+			70,
+			92,
+			94,
+			104,
+			126,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290
+		]
+	},
+	{
+		"pokemonId": 127,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 11
+			},
+			{
+				"level": 1,
+				"moveId": 116
+			},
+			{
+				"level": 7,
+				"moveId": 20
+			},
+			{
+				"level": 13,
+				"moveId": 69
+			},
+			{
+				"level": 19,
+				"moveId": 106
+			},
+			{
+				"level": 25,
+				"moveId": 279
+			},
+			{
+				"level": 31,
+				"moveId": 280
+			},
+			{
+				"level": 37,
+				"moveId": 12
+			},
+			{
+				"level": 43,
+				"moveId": 66
+			},
+			{
+				"level": 49,
+				"moveId": 14
+			}
+		],
+		"machines": [
+			15,
+			63,
+			70,
+			89,
+			91,
+			92,
+			104,
+			156,
+			168,
+			182,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			264,
+			280,
+			290,
+			317,
+			339
+		]
+	},
+	{
+		"pokemonId": 128,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 4,
+				"moveId": 99
+			},
+			{
+				"level": 8,
+				"moveId": 30
+			},
+			{
+				"level": 13,
+				"moveId": 184
+			},
+			{
+				"level": 19,
+				"moveId": 228
+			},
+			{
+				"level": 26,
+				"moveId": 207
+			},
+			{
+				"level": 34,
+				"moveId": 156
+			},
+			{
+				"level": 43,
+				"moveId": 37
+			},
+			{
+				"level": 53,
+				"moveId": 36
+			}
+		],
+		"machines": [
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			89,
+			92,
+			104,
+			126,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			317,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 129,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 150
+			},
+			{
+				"level": 15,
+				"moveId": 33
+			},
+			{
+				"level": 30,
+				"moveId": 175
+			}
+		],
+		"machines": []
+	},
+	{
+		"pokemonId": 130,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 37
+			},
+			{
+				"level": 20,
+				"moveId": 44
+			},
+			{
+				"level": 25,
+				"moveId": 82
+			},
+			{
+				"level": 30,
+				"moveId": 43
+			},
+			{
+				"level": 35,
+				"moveId": 239
+			},
+			{
+				"level": 40,
+				"moveId": 56
+			},
+			{
+				"level": 45,
+				"moveId": 240
+			},
+			{
+				"level": 50,
+				"moveId": 349
+			},
+			{
+				"level": 55,
+				"moveId": 63
+			}
+		],
+		"machines": [
+			46,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			85,
+			87,
+			89,
+			92,
+			104,
+			126,
+			127,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			259,
+			263,
+			269,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 131,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 45
+			},
+			{
+				"level": 1,
+				"moveId": 47
+			},
+			{
+				"level": 1,
+				"moveId": 55
+			},
+			{
+				"level": 7,
+				"moveId": 54
+			},
+			{
+				"level": 13,
+				"moveId": 34
+			},
+			{
+				"level": 19,
+				"moveId": 109
+			},
+			{
+				"level": 25,
+				"moveId": 195
+			},
+			{
+				"level": 31,
+				"moveId": 58
+			},
+			{
+				"level": 37,
+				"moveId": 240
+			},
+			{
+				"level": 43,
+				"moveId": 219
+			},
+			{
+				"level": 49,
+				"moveId": 56
+			},
+			{
+				"level": 55,
+				"moveId": 329
+			}
+		],
+		"machines": [
+			46,
+			57,
+			58,
+			59,
+			63,
+			70,
+			85,
+			87,
+			92,
+			94,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			249,
+			258,
+			263,
+			290,
+			291,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 132,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 144
+			}
+		],
+		"machines": []
+	},
+	{
+		"pokemonId": 133,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 270
+			},
+			{
+				"level": 8,
+				"moveId": 28
+			},
+			{
+				"level": 16,
+				"moveId": 45
+			},
+			{
+				"level": 23,
+				"moveId": 98
+			},
+			{
+				"level": 30,
+				"moveId": 44
+			},
+			{
+				"level": 36,
+				"moveId": 226
+			},
+			{
+				"level": 42,
+				"moveId": 36
+			}
+		],
+		"machines": [
+			91,
+			92,
+			104,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			263,
+			290
+		]
+	},
+	{
+		"pokemonId": 134,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 270
+			},
+			{
+				"level": 8,
+				"moveId": 28
+			},
+			{
+				"level": 16,
+				"moveId": 55
+			},
+			{
+				"level": 23,
+				"moveId": 98
+			},
+			{
+				"level": 30,
+				"moveId": 44
+			},
+			{
+				"level": 36,
+				"moveId": 62
+			},
+			{
+				"level": 42,
+				"moveId": 114
+			},
+			{
+				"level": 47,
+				"moveId": 151
+			},
+			{
+				"level": 52,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			46,
+			57,
+			58,
+			59,
+			63,
+			91,
+			92,
+			104,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			258,
+			263,
+			290,
+			291,
+			352
+		]
+	},
+	{
+		"pokemonId": 135,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 270
+			},
+			{
+				"level": 8,
+				"moveId": 28
+			},
+			{
+				"level": 16,
+				"moveId": 84
+			},
+			{
+				"level": 23,
+				"moveId": 98
+			},
+			{
+				"level": 30,
+				"moveId": 24
+			},
+			{
+				"level": 36,
+				"moveId": 42
+			},
+			{
+				"level": 42,
+				"moveId": 86
+			},
+			{
+				"level": 47,
+				"moveId": 97
+			},
+			{
+				"level": 52,
+				"moveId": 87
+			}
+		],
+		"machines": [
+			46,
+			63,
+			85,
+			87,
+			91,
+			92,
+			104,
+			148,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			263,
+			290,
+			351
+		]
+	},
+	{
+		"pokemonId": 136,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 39
+			},
+			{
+				"level": 1,
+				"moveId": 270
+			},
+			{
+				"level": 8,
+				"moveId": 28
+			},
+			{
+				"level": 16,
+				"moveId": 52
+			},
+			{
+				"level": 23,
+				"moveId": 98
+			},
+			{
+				"level": 30,
+				"moveId": 44
+			},
+			{
+				"level": 36,
+				"moveId": 83
+			},
+			{
+				"level": 42,
+				"moveId": 123
+			},
+			{
+				"level": 47,
+				"moveId": 43
+			},
+			{
+				"level": 52,
+				"moveId": 53
+			}
+		],
+		"machines": [
+			46,
+			53,
+			63,
+			91,
+			92,
+			104,
+			126,
+			156,
+			182,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			263,
+			290,
+			315
+		]
+	},
+	{
+		"pokemonId": 137,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 1,
+				"moveId": 160
+			},
+			{
+				"level": 1,
+				"moveId": 176
+			},
+			{
+				"level": 9,
+				"moveId": 97
+			},
+			{
+				"level": 12,
+				"moveId": 60
+			},
+			{
+				"level": 20,
+				"moveId": 105
+			},
+			{
+				"level": 24,
+				"moveId": 159
+			},
+			{
+				"level": 32,
+				"moveId": 199
+			},
+			{
+				"level": 36,
+				"moveId": 161
+			},
+			{
+				"level": 44,
+				"moveId": 278
+			},
+			{
+				"level": 48,
+				"moveId": 192
+			}
+		],
+		"machines": [
+			58,
+			59,
+			63,
+			76,
+			85,
+			87,
+			92,
+			94,
+			104,
+			148,
+			156,
+			168,
+			182,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			247,
+			263,
+			290,
+			332,
+			351
+		]
+	},
+	{
+		"pokemonId": 138,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 110
+			},
+			{
+				"level": 1,
+				"moveId": 132
+			},
+			{
+				"level": 13,
+				"moveId": 44
+			},
+			{
+				"level": 19,
+				"moveId": 55
+			},
+			{
+				"level": 25,
+				"moveId": 341
+			},
+			{
+				"level": 31,
+				"moveId": 43
+			},
+			{
+				"level": 37,
+				"moveId": 182
+			},
+			{
+				"level": 43,
+				"moveId": 321
+			},
+			{
+				"level": 49,
+				"moveId": 246
+			},
+			{
+				"level": 55,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			290,
+			291,
+			317,
+			352
+		]
+	},
+	{
+		"pokemonId": 139,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 44
+			},
+			{
+				"level": 1,
+				"moveId": 55
+			},
+			{
+				"level": 1,
+				"moveId": 110
+			},
+			{
+				"level": 1,
+				"moveId": 132
+			},
+			{
+				"level": 13,
+				"moveId": 44
+			},
+			{
+				"level": 19,
+				"moveId": 55
+			},
+			{
+				"level": 25,
+				"moveId": 341
+			},
+			{
+				"level": 31,
+				"moveId": 43
+			},
+			{
+				"level": 37,
+				"moveId": 182
+			},
+			{
+				"level": 40,
+				"moveId": 131
+			},
+			{
+				"level": 46,
+				"moveId": 321
+			},
+			{
+				"level": 55,
+				"moveId": 246
+			},
+			{
+				"level": 65,
+				"moveId": 56
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			63,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			201,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			290,
+			291,
+			317,
+			352
+		]
+	},
+	{
+		"pokemonId": 140,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 106
+			},
+			{
+				"level": 13,
+				"moveId": 71
+			},
+			{
+				"level": 19,
+				"moveId": 43
+			},
+			{
+				"level": 25,
+				"moveId": 341
+			},
+			{
+				"level": 31,
+				"moveId": 28
+			},
+			{
+				"level": 37,
+				"moveId": 203
+			},
+			{
+				"level": 43,
+				"moveId": 319
+			},
+			{
+				"level": 49,
+				"moveId": 72
+			},
+			{
+				"level": 55,
+				"moveId": 246
+			}
+		],
+		"machines": [
+			57,
+			58,
+			59,
+			91,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			201,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			290,
+			317,
+			332,
+			352
+		]
+	},
+	{
+		"pokemonId": 141,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 10
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 71
+			},
+			{
+				"level": 1,
+				"moveId": 106
+			},
+			{
+				"level": 1,
+				"moveId": 210
+			},
+			{
+				"level": 13,
+				"moveId": 71
+			},
+			{
+				"level": 19,
+				"moveId": 43
+			},
+			{
+				"level": 25,
+				"moveId": 341
+			},
+			{
+				"level": 31,
+				"moveId": 28
+			},
+			{
+				"level": 37,
+				"moveId": 203
+			},
+			{
+				"level": 40,
+				"moveId": 163
+			},
+			{
+				"level": 46,
+				"moveId": 319
+			},
+			{
+				"level": 55,
+				"moveId": 72
+			},
+			{
+				"level": 65,
+				"moveId": 246
+			}
+		],
+		"machines": [
+			15,
+			57,
+			58,
+			59,
+			63,
+			91,
+			92,
+			104,
+			127,
+			156,
+			168,
+			182,
+			201,
+			202,
+			213,
+			216,
+			218,
+			237,
+			240,
+			249,
+			258,
+			263,
+			280,
+			290,
+			291,
+			317,
+			332,
+			352
+		]
+	},
+	{
+		"pokemonId": 142,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 17
+			},
+			{
+				"level": 8,
+				"moveId": 97
+			},
+			{
+				"level": 15,
+				"moveId": 44
+			},
+			{
+				"level": 22,
+				"moveId": 48
+			},
+			{
+				"level": 29,
+				"moveId": 246
+			},
+			{
+				"level": 36,
+				"moveId": 184
+			},
+			{
+				"level": 43,
+				"moveId": 36
+			},
+			{
+				"level": 50,
+				"moveId": 63
+			}
+		],
+		"machines": [
+			19,
+			46,
+			53,
+			63,
+			70,
+			89,
+			92,
+			104,
+			126,
+			156,
+			168,
+			182,
+			201,
+			211,
+			213,
+			216,
+			218,
+			231,
+			237,
+			240,
+			241,
+			249,
+			259,
+			263,
+			269,
+			290,
+			317,
+			332,
+			337
+		]
+	},
+	{
+		"pokemonId": 143,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 33
+			},
+			{
+				"level": 5,
+				"moveId": 133
+			},
+			{
+				"level": 9,
+				"moveId": 111
+			},
+			{
+				"level": 13,
+				"moveId": 187
+			},
+			{
+				"level": 17,
+				"moveId": 29
+			},
+			{
+				"level": 21,
+				"moveId": 281
+			},
+			{
+				"level": 25,
+				"moveId": 156
+			},
+			{
+				"level": 29,
+				"moveId": 173
+			},
+			{
+				"level": 33,
+				"moveId": 34
+			},
+			{
+				"level": 37,
+				"moveId": 214
+			},
+			{
+				"level": 41,
+				"moveId": 335
+			},
+			{
+				"level": 45,
+				"moveId": 343
+			},
+			{
+				"level": 49,
+				"moveId": 205
+			},
+			{
+				"level": 53,
+				"moveId": 63
+			}
+		],
+		"machines": [
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			89,
+			92,
+			94,
+			104,
+			126,
+			156,
+			182,
+			201,
+			213,
+			216,
+			218,
+			237,
+			240,
+			241,
+			247,
+			263,
+			264,
+			280,
+			290,
+			317,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 144,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 16
+			},
+			{
+				"level": 1,
+				"moveId": 181
+			},
+			{
+				"level": 13,
+				"moveId": 54
+			},
+			{
+				"level": 25,
+				"moveId": 97
+			},
+			{
+				"level": 37,
+				"moveId": 170
+			},
+			{
+				"level": 49,
+				"moveId": 58
+			},
+			{
+				"level": 61,
+				"moveId": 115
+			},
+			{
+				"level": 73,
+				"moveId": 59
+			},
+			{
+				"level": 85,
+				"moveId": 329
+			}
+		],
+		"machines": [
+			19,
+			46,
+			58,
+			59,
+			63,
+			92,
+			104,
+			115,
+			156,
+			182,
+			201,
+			211,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			258,
+			263,
+			290,
+			332,
+			352
+		]
+	},
+	{
+		"pokemonId": 145,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 64
+			},
+			{
+				"level": 1,
+				"moveId": 84
+			},
+			{
+				"level": 13,
+				"moveId": 86
+			},
+			{
+				"level": 25,
+				"moveId": 97
+			},
+			{
+				"level": 37,
+				"moveId": 197
+			},
+			{
+				"level": 49,
+				"moveId": 65
+			},
+			{
+				"level": 61,
+				"moveId": 268
+			},
+			{
+				"level": 73,
+				"moveId": 113
+			},
+			{
+				"level": 85,
+				"moveId": 87
+			}
+		],
+		"machines": [
+			19,
+			46,
+			63,
+			85,
+			87,
+			92,
+			104,
+			113,
+			148,
+			156,
+			182,
+			201,
+			211,
+			216,
+			218,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			332,
+			351
+		]
+	},
+	{
+		"pokemonId": 146,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 17
+			},
+			{
+				"level": 1,
+				"moveId": 52
+			},
+			{
+				"level": 13,
+				"moveId": 83
+			},
+			{
+				"level": 25,
+				"moveId": 97
+			},
+			{
+				"level": 37,
+				"moveId": 203
+			},
+			{
+				"level": 49,
+				"moveId": 53
+			},
+			{
+				"level": 61,
+				"moveId": 219
+			},
+			{
+				"level": 73,
+				"moveId": 257
+			},
+			{
+				"level": 85,
+				"moveId": 143
+			}
+		],
+		"machines": [
+			19,
+			46,
+			53,
+			63,
+			92,
+			104,
+			126,
+			156,
+			182,
+			201,
+			211,
+			216,
+			218,
+			219,
+			237,
+			240,
+			241,
+			249,
+			263,
+			290,
+			315,
+			332
+		]
+	},
+	{
+		"pokemonId": 147,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 35
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 8,
+				"moveId": 86
+			},
+			{
+				"level": 15,
+				"moveId": 239
+			},
+			{
+				"level": 22,
+				"moveId": 82
+			},
+			{
+				"level": 29,
+				"moveId": 21
+			},
+			{
+				"level": 36,
+				"moveId": 97
+			},
+			{
+				"level": 43,
+				"moveId": 219
+			},
+			{
+				"level": 50,
+				"moveId": 200
+			},
+			{
+				"level": 57,
+				"moveId": 63
+			}
+		],
+		"machines": [
+			53,
+			57,
+			58,
+			59,
+			63,
+			85,
+			87,
+			92,
+			104,
+			126,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			258,
+			263,
+			290,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 148,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 35
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 86
+			},
+			{
+				"level": 1,
+				"moveId": 239
+			},
+			{
+				"level": 8,
+				"moveId": 86
+			},
+			{
+				"level": 15,
+				"moveId": 239
+			},
+			{
+				"level": 22,
+				"moveId": 82
+			},
+			{
+				"level": 29,
+				"moveId": 21
+			},
+			{
+				"level": 38,
+				"moveId": 97
+			},
+			{
+				"level": 47,
+				"moveId": 219
+			},
+			{
+				"level": 56,
+				"moveId": 200
+			},
+			{
+				"level": 65,
+				"moveId": 63
+			}
+		],
+		"machines": [
+			53,
+			57,
+			58,
+			59,
+			63,
+			85,
+			87,
+			92,
+			104,
+			126,
+			127,
+			156,
+			182,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			258,
+			263,
+			290,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 149,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 35
+			},
+			{
+				"level": 1,
+				"moveId": 43
+			},
+			{
+				"level": 1,
+				"moveId": 86
+			},
+			{
+				"level": 1,
+				"moveId": 239
+			},
+			{
+				"level": 8,
+				"moveId": 86
+			},
+			{
+				"level": 15,
+				"moveId": 239
+			},
+			{
+				"level": 22,
+				"moveId": 82
+			},
+			{
+				"level": 29,
+				"moveId": 21
+			},
+			{
+				"level": 38,
+				"moveId": 97
+			},
+			{
+				"level": 47,
+				"moveId": 219
+			},
+			{
+				"level": 55,
+				"moveId": 17
+			},
+			{
+				"level": 61,
+				"moveId": 200
+			},
+			{
+				"level": 75,
+				"moveId": 63
+			}
+		],
+		"machines": [
+			15,
+			19,
+			46,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			85,
+			87,
+			89,
+			92,
+			104,
+			126,
+			127,
+			156,
+			182,
+			201,
+			211,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			249,
+			258,
+			263,
+			264,
+			280,
+			290,
+			291,
+			317,
+			332,
+			337,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 150,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 50
+			},
+			{
+				"level": 1,
+				"moveId": 93
+			},
+			{
+				"level": 11,
+				"moveId": 112
+			},
+			{
+				"level": 22,
+				"moveId": 54
+			},
+			{
+				"level": 33,
+				"moveId": 129
+			},
+			{
+				"level": 44,
+				"moveId": 105
+			},
+			{
+				"level": 55,
+				"moveId": 219
+			},
+			{
+				"level": 66,
+				"moveId": 94
+			},
+			{
+				"level": 77,
+				"moveId": 244
+			},
+			{
+				"level": 88,
+				"moveId": 248
+			},
+			{
+				"level": 99,
+				"moveId": 133
+			}
+		],
+		"machines": [
+			53,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			89,
+			92,
+			94,
+			104,
+			113,
+			115,
+			126,
+			148,
+			156,
+			182,
+			201,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			258,
+			259,
+			263,
+			264,
+			269,
+			280,
+			285,
+			289,
+			290,
+			317,
+			332,
+			339,
+			347,
+			351,
+			352
+		]
+	},
+	{
+		"pokemonId": 151,
+		"levelUp": [
+			{
+				"level": 1,
+				"moveId": 1
+			},
+			{
+				"level": 10,
+				"moveId": 144
+			},
+			{
+				"level": 20,
+				"moveId": 5
+			},
+			{
+				"level": 30,
+				"moveId": 118
+			},
+			{
+				"level": 40,
+				"moveId": 94
+			},
+			{
+				"level": 50,
+				"moveId": 246
+			}
+		],
+		"machines": [
+			15,
+			19,
+			46,
+			53,
+			57,
+			58,
+			59,
+			63,
+			70,
+			76,
+			85,
+			87,
+			89,
+			91,
+			92,
+			94,
+			104,
+			113,
+			115,
+			126,
+			127,
+			148,
+			156,
+			168,
+			182,
+			188,
+			201,
+			202,
+			211,
+			213,
+			216,
+			218,
+			219,
+			231,
+			237,
+			240,
+			241,
+			247,
+			249,
+			258,
+			259,
+			263,
+			264,
+			269,
+			280,
+			285,
+			289,
+			290,
+			291,
+			315,
+			317,
+			331,
+			332,
+			337,
+			339,
+			347,
+			351,
+			352
+		]
+	}
+]

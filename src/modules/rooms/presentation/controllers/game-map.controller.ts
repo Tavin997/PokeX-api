@@ -29,7 +29,13 @@ import {
 	BattleTurnResponse,
 	RoguelikeBattleUseCase,
 } from '../../application/use-cases/roguelike-battle.use-case';
-import { BattleTurnDto, CaptureBattlePokemonDto, ChooseShopPerkDto, StartBattleDto } from '../dto/battle.dto';
+import {
+	BattleTurnDto,
+	CaptureBattlePokemonDto,
+	ChooseShopPerkDto,
+	StartBattleDto,
+	UseBattleItemDto,
+} from '../dto/battle.dto';
 import {
 	ChooseShopPerkUseCase,
 	ShopPerkChoiceResponse,
@@ -150,6 +156,16 @@ export class GameMapController {
 		@Req() request: { user: AuthenticatedUser },
 	): Promise<BattleTurnResponse> {
 		return this.roguelikeBattleUseCase.turn(request.user.sub, body.moveId);
+	}
+
+	// An item from the bag instead of a move (the wild Pokémon still attacks).
+	@Post('battle/item')
+	@HttpCode(HttpStatus.OK)
+	useBattleItem(
+		@Body() body: UseBattleItemDto,
+		@Req() request: { user: AuthenticatedUser },
+	): Promise<BattleTurnResponse> {
+		return this.roguelikeBattleUseCase.useItem(request.user.sub, body.itemId, body.userPokemonId ?? null, body.moveId ?? null);
 	}
 
 	@Post('battle/capture')

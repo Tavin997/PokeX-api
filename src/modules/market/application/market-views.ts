@@ -6,6 +6,9 @@ import {
 } from '@nestjs/common';
 import {
 	InsufficientCoinsError,
+	ItemListingNotFoundError,
+	ItemNotFoundError,
+	ItemNotInBagError,
 	LastPokemonError,
 	MarketEntryUnavailableError,
 	MarketPokemonInPartyError,
@@ -149,6 +152,15 @@ export function toMarketHttpException(error: unknown): unknown {
 	}
 	if (error instanceof OwnMarketEntryError) {
 		return new BadRequestException(error.message);
+	}
+	if (error instanceof ItemNotFoundError) {
+		return new NotFoundException('Item não encontrado na loja');
+	}
+	if (error instanceof ItemNotInBagError) {
+		return new BadRequestException('Você não tem essa quantidade do item na mochila');
+	}
+	if (error instanceof ItemListingNotFoundError) {
+		return new NotFoundException('Anúncio de item não encontrado');
 	}
 	if (error instanceof TradePokemonUnavailableError) {
 		return new BadRequestException('Você não possui a espécie pedida fora da party');

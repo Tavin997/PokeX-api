@@ -26,6 +26,9 @@ model User {
   matchesLost     OnlineMatch[]     @relation("OnlineMatchLoser")
   saleListings    SaleListing[]     @relation("SaleListingSeller")
   purchases       SaleListing[]     @relation("SaleListingBuyer")
+  items           UserItem[]
+  itemListings    ItemListing[]     @relation("ItemListingSeller")
+  itemPurchases   ItemListing[]     @relation("ItemListingBuyer")
   gymBadges       GymBadge[]
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
@@ -123,7 +126,7 @@ model Pokemon {
   stats            Json
   createdAt        DateTime           @default(now()) @map("created_at")
   updatedAt        DateTime           @updatedAt @map("updated_at")
-  moves            PokemonMove[]
+  learnset         PokemonLearnset[]
   evolutionsFrom   PokemonEvolution[] @relation("PokemonEvolutionFrom")
   evolutionsTo     PokemonEvolution[] @relation("PokemonEvolutionTo")
   owners           UserPokemon[]      @relation("UserPokemonSpecies")
@@ -138,8 +141,11 @@ model Pokemon {
 model PokemonEvolution {
   fromPokemonId Int     @map("from_pokemon_id")
   toPokemonId   Int     @map("to_pokemon_id")
+  // Set for evolutions by stone: those species only evolve by using the item, never by level.
+  itemId        Int?    @map("item_id")
   fromPokemon   Pokemon @relation("PokemonEvolutionFrom", fields: [fromPokemonId], references: [id], onDelete: Cascade)
   toPokemon     Pokemon @relation("PokemonEvolutionTo", fields: [toPokemonId], references: [id], onDelete: Cascade)
+  item          Item?   @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
   @@id([fromPokemonId, toPokemonId])
   @@index([toPokemonId])
@@ -200,30 +206,108 @@ model CampaignHistory {
   @@map("campaign_history")
 }
 
+// Moves with their FireRed values (prisma/firered-moves.json).
 model Move {
-  id          Int           @id
+  id          Int               @id
   name        String
   power       Int?
   accuracy    Int?
   pp          Int?
   type        String
-  damageClass String        @map("damage_class")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
-  pokemon     PokemonMove[]
+  damageClass String            @map("damage_class")
+  // MoveEffect derived from the PokéAPI metadata; battles/domain/move-effects.ts overrides it by name.
+  effect      Json              @default("{}")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  learnsets   PokemonLearnset[]
 
   @@map("moves")
 }
 
-model PokemonMove {
-  pokemonId           Int
-  moveId              Int
-  versionGroupDetails Json
-  pokemon             Pokemon @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
-  move                Move    @relation(fields: [moveId], references: [id], onDelete: Cascade)
+enum MoveLearnMethod {
+  LEVEL_UP
+  MACHINE
+}
 
-  @@id([pokemonId, moveId])
-  @@map("pokemon_moves")
+// What each species learns in FireRed: by level (`level`) or by TM/HM (`level` 0).
+model PokemonLearnset {
+  pokemonId Int             @map("pokemon_id")
+  moveId    Int             @map("move_id")
+  method    MoveLearnMethod
+  level     Int             @default(0)
+  pokemon   Pokemon         @relation(fields: [pokemonId], references: [id], onDelete: Cascade)
+  move      Move            @relation(fields: [moveId], references: [id], onDelete: Cascade)
+
+  @@id([pokemonId, method, moveId, level])
+  @@index([moveId])
+  @@map("pokemon_learnsets")
+}
+
+enum ItemCategory {
+  POKE_BALL
+  MEDICINE
+  BATTLE
+  LEVEL
+  EVOLUTION
+  HELD
+  MACHINE
+}
+
+// FireRed items adapted to the game (prisma/firered-items.json); `id` is the PokéAPI id.
+model Item {
+  id          Int                @id
+  name        String             @unique
+  displayName String             @map("display_name")
+  category    ItemCategory
+  // Price in coins at the game's shop.
+  price       Int
+  description String
+  spriteUrl   String?            @map("sprite_url")
+  // ItemEffect (items/domain/entities/item-effect.ts).
+  effect      Json
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+  inventories UserItem[]
+  listings    ItemListing[]
+  heldBy      UserPokemon[]
+  evolutions  PokemonEvolution[]
+
+  @@map("items")
+}
+
+// The trainer's bag.
+model UserItem {
+  userId    String   @map("user_id")
+  itemId    Int      @map("item_id")
+  quantity  Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([userId, itemId])
+  @@map("user_items")
+}
+
+// A lot of items a trainer sells to the others; the items leave the bag while it is open.
+model ItemListing {
+  id        String            @id @default(uuid())
+  sellerId  String            @map("seller_id")
+  itemId    Int               @map("item_id")
+  quantity  Int
+  // Price of the whole lot.
+  price     Int
+  status    SaleListingStatus @default(OPEN)
+  buyerId   String?           @map("buyer_id")
+  seller    User              @relation("ItemListingSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  buyer     User?             @relation("ItemListingBuyer", fields: [buyerId], references: [id], onDelete: SetNull)
+  item      Item              @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  createdAt DateTime          @default(now()) @map("created_at")
+  soldAt    DateTime?         @map("sold_at")
+
+  @@index([status, createdAt])
+  @@index([sellerId, status])
+  @@map("item_listings")
 }
 
 model UserPokemon {
@@ -235,6 +319,11 @@ model UserPokemon {
   experience           Int               @default(0)
   level                Int               @default(1)
   currentHp            Int?              @map("current_hp")
+  // Up to four moves used in battle, all of them in `knownMoveIds` (every move it has learned).
+  moveIds              Int[]             @default([]) @map("move_ids")
+  knownMoveIds         Int[]             @default([]) @map("known_move_ids")
+  heldItemId           Int?              @map("held_item_id")
+  heldItem             Item?             @relation(fields: [heldItemId], references: [id], onDelete: SetNull)
   user                 User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   pokemon              Pokemon           @relation("UserPokemonSpecies", fields: [pokemonId], references: [id], onDelete: Cascade)
   // Levels drawn when the Pokémon is created: it evolves on reaching them (15–25 and 26–50).

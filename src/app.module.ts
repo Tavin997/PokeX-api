@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './modules/auth/auth.module';
 import { BattlesModule } from './modules/battles/battles.module';
+import { ItemsModule } from './modules/items/items.module';
 import { MarketModule } from './modules/market/market.module';
 import { PlayersModule } from './modules/players/players.module';
 import { PokemonModule } from './modules/pokemon/pokemon.module';
@@ -23,6 +24,7 @@ import jwtConfig from './config/jwt.config';
 		RoomsModule,
 		PlayersModule,
 		MarketModule,
+		ItemsModule,
 	],
 })
 export class AppModule {}

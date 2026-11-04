@@ -1,4 +1,4 @@
-import { OnlineMatchEndReason, Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
+import { Item, Move, OnlineMatchEndReason, Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
 import { StatTable } from '../../../battles/domain/battle-stats';
 
 type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
@@ -32,10 +32,16 @@ type PokemonWithEvolutions = Omit<PokemonWithEvolutionRelations, 'evolutionsFrom
 export type UserPokemonWithPokemon = Prisma.UserPokemonGetPayload<{
 	include: { pokemon: true };
 }>;
+export type MoveSummary = Pick<Move, 'id' | 'name' | 'type' | 'power' | 'accuracy' | 'pp' | 'damageClass'>;
+export type HeldItemSummary = Pick<Item, 'id' | 'name' | 'displayName' | 'description' | 'spriteUrl'>;
 export type UserPokemonWithEvolutions = Omit<UserPokemonWithPokemon, 'pokemon' | 'firstEvolutionLevel' | 'secondEvolutionLevel'> & {
 	pokemon: PokemonWithEvolutions;
 	// Battle attributes at the current level (HP is the maximum HP).
 	battleStats: StatTable;
+	// The moves used in battle (up to four) and every move it has learned.
+	moves: MoveSummary[];
+	knownMoves: MoveSummary[];
+	heldItem: HeldItemSummary | null;
 };
 export type PokemonHealth = UserPokemonWithPokemon;
 
@@ -98,4 +104,6 @@ export abstract class UsersRepository {
 	abstract addPokemonToParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract removePokemonFromParty(userId: string, userPokemonId: string): Promise<UserPokemon>;
 	abstract movePartyPokemon(userId: string, userPokemonId: string, slot: number): Promise<void>;
+	// Chooses the battle moves among the learned ones.
+	abstract setBattleMoves(userId: string, userPokemonId: string, moveIds: number[]): Promise<UserPokemonWithEvolutions>;
 }

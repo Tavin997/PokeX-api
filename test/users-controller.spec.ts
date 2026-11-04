@@ -8,6 +8,7 @@ import { GetUserPokedexUseCase } from '../src/modules/users/application/use-case
 import { GetUserPokemonUseCase } from '../src/modules/users/application/use-cases/get-user-pokemon.use-case';
 import { GetUserProfileUseCase } from '../src/modules/users/application/use-cases/get-user-profile.use-case';
 import { MovePartyPokemonUseCase } from '../src/modules/users/application/use-cases/move-party-pokemon.use-case';
+import { SetPokemonMovesUseCase } from '../src/modules/users/application/use-cases/set-pokemon-moves.use-case';
 import { RemovePokemonFromPartyUseCase } from '../src/modules/users/application/use-cases/remove-pokemon-from-party.use-case';
 import { JwtAuthGuard } from '../src/shared/guards/jwt-auth.guard';
 import { UsersController } from '../src/modules/users/presentation/controllers/users.controller';
@@ -36,6 +37,7 @@ describe('UsersController party routes', () => {
 				{ provide: AddPokemonToPartyUseCase, useValue: {} },
 				{ provide: RemovePokemonFromPartyUseCase, useValue: { execute } },
 				{ provide: MovePartyPokemonUseCase, useValue: {} },
+				{ provide: SetPokemonMovesUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -89,6 +91,7 @@ describe('UsersController party routes', () => {
 				{ provide: AddPokemonToPartyUseCase, useValue: {} },
 				{ provide: RemovePokemonFromPartyUseCase, useValue: {} },
 				{ provide: MovePartyPokemonUseCase, useValue: { execute } },
+				{ provide: SetPokemonMovesUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)

@@ -56,5 +56,23 @@
     [138, 139],
     [140, 141],
     [147, 148, 149]
+  ],
+  "stones": [
+    {"fromPokemonId": 25, "toPokemonId": 26, "item": "thunder-stone"},
+    {"fromPokemonId": 30, "toPokemonId": 31, "item": "moon-stone"},
+    {"fromPokemonId": 33, "toPokemonId": 34, "item": "moon-stone"},
+    {"fromPokemonId": 35, "toPokemonId": 36, "item": "moon-stone"},
+    {"fromPokemonId": 39, "toPokemonId": 40, "item": "moon-stone"},
+    {"fromPokemonId": 37, "toPokemonId": 38, "item": "fire-stone"},
+    {"fromPokemonId": 58, "toPokemonId": 59, "item": "fire-stone"},
+    {"fromPokemonId": 44, "toPokemonId": 45, "item": "leaf-stone"},
+    {"fromPokemonId": 70, "toPokemonId": 71, "item": "leaf-stone"},
+    {"fromPokemonId": 102, "toPokemonId": 103, "item": "leaf-stone"},
+    {"fromPokemonId": 61, "toPokemonId": 62, "item": "water-stone"},
+    {"fromPokemonId": 90, "toPokemonId": 91, "item": "water-stone"},
+    {"fromPokemonId": 120, "toPokemonId": 121, "item": "water-stone"},
+    {"fromPokemonId": 133, "toPokemonId": 134, "item": "water-stone"},
+    {"fromPokemonId": 133, "toPokemonId": 135, "item": "thunder-stone"},
+    {"fromPokemonId": 133, "toPokemonId": 136, "item": "fire-stone"}
   ]
 }

@@ -7,19 +7,16 @@ import {
 import { CampaignPerks, readCampaignPerks, readShopOffer } from '../../domain/entities/campaign-perks.entity';
 import { isRoguelikeMap, RoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import { ShopOfferResponse } from './enter-map-node.use-case';
-import { UserMapRepository } from '../../domain/repositories/user-map.repository';
+import { BallCounts, UserMapRepository } from '../../domain/repositories/user-map.repository';
 
-export interface MapProgressResponse {
+export interface MapProgressResponse extends BallCounts {
 	mapId: string;
 	currentNodeId: string | null;
 	visitedNodeIds: string[];
 	availableNodeIds: string[];
 	captureAvailable: boolean;
 	capturePokemonId: number | null;
-	// Balls left for capture attempts in this campaign.
-	pokeBalls: number;
-	greatBalls: number;
-	masterBalls: number;
+	// (BallCounts) Balls for capture attempts: the campaign's plus the bag's.
 	// Shop perks that last until the campaign ends.
 	perks: CampaignPerks;
 	// The offer of the SHOP node the player is on.
@@ -48,7 +45,7 @@ export class GetMapProgressUseCase {
 				availableNodeIds: [map.startNodeId],
 				captureAvailable: false,
 				capturePokemonId: null,
-				...this.campaignItems(progress),
+				...await this.campaignItems(userId, progress),
 				shop: null,
 			};
 		}
@@ -65,16 +62,14 @@ export class GetMapProgressUseCase {
 			availableNodeIds: currentNode.nextNodeIds,
 			captureAvailable: progress.pendingCapturePokemonId !== null,
 			capturePokemonId: progress.pendingCapturePokemonId,
-			...this.campaignItems(progress),
+			...await this.campaignItems(userId, progress),
 			shop: offer && offer.nodeId === progress.currentNodeId ? { options: offer.options, chosen: offer.chosen } : null,
 		};
 	}
 
-	private campaignItems(progress: UserMapProgress) {
+	private async campaignItems(userId: string, progress: UserMapProgress) {
 		return {
-			pokeBalls: progress.pokeBalls,
-			greatBalls: progress.greatBalls,
-			masterBalls: progress.masterBalls,
+			...await this.userMapRepository.findBallCounts(userId),
 			perks: readCampaignPerks(progress.perks),
 		};
 	}

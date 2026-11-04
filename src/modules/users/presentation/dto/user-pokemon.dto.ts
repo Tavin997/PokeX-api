@@ -25,6 +25,23 @@ export class UserPokemonDto {
 	campaignSleepTurns!: number | null;
 	// Battle attributes at the current level, set by the level formula; `hp` is the maximum HP.
 	battleStats!: Record<'hp' | 'attack' | 'defense' | 'special-attack' | 'special-defense' | 'speed', number>;
+	// Moves used in battle (up to four, in order) and every move it has learned.
+	moveIds!: number[];
+	knownMoveIds!: number[];
+	moves!: MoveSummaryDto[];
+	knownMoves!: MoveSummaryDto[];
+	heldItemId!: number | null;
+	heldItem!: { id: number; name: string; displayName: string; description: string; spriteUrl: string | null } | null;
+}
+
+export class MoveSummaryDto {
+	id!: number;
+	name!: string;
+	type!: string;
+	power!: number | null;
+	accuracy!: number | null;
+	pp!: number | null;
+	damageClass!: string;
 }
 
 export class UserPokemonWithPokemonDto extends UserPokemonDto {

@@ -103,6 +103,9 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 			currentHp: 10,
 			firstEvolutionLevel: 18,
 			secondEvolutionLevel: 33,
+			moveIds: [33],
+			knownMoveIds: [33],
+			heldItem: null,
 			createdAt: new Date(),
 			updatedAt: new Date(),
 			pokemon: {
@@ -130,13 +133,24 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				PrismaUsersRepository,
-				{ provide: PrismaService, useValue: { userPokemon: { findMany } } },
+				{
+					provide: PrismaService,
+					useValue: {
+						userPokemon: { findMany },
+						move: { findMany: jest.fn().mockResolvedValue([{ id: 33, name: 'tackle', type: 'normal', power: 35, accuracy: 95, pp: 35, damageClass: 'physical' }]) },
+					},
+				},
 			],
 		}).compile();
 		const repository = moduleRef.get(PrismaUsersRepository);
 
 		await expect(repository.findPokemon('user-1')).resolves.toMatchObject([
-			{ pokemon: { isEvolution: false, evolutions: [{ id: 2, name: 'ivysaur' }] } },
+			{
+				pokemon: { isEvolution: false, evolutions: [{ id: 2, name: 'ivysaur' }] },
+				moves: [{ id: 33, name: 'tackle' }],
+				knownMoves: [{ id: 33, name: 'tackle' }],
+				heldItem: null,
+			},
 		]);
 		await expect(repository.findParty('user-1')).resolves.toMatchObject([
 			{ pokemon: { evolutions: [{ id: 2, name: 'ivysaur' }] } },

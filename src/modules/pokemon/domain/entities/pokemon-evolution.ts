@@ -13,6 +13,8 @@ export interface EvolutionLevels {
 export interface EvolutionLink {
 	fromPokemonId: number;
 	toPokemonId: number;
+	// Evolutions by stone happen only by using that item (never by level).
+	itemId?: number | null;
 }
 
 type Draw = (min: number, maxExclusive: number) => number;
@@ -39,7 +41,7 @@ export function evolutionStage(pokemonId: number, links: EvolutionLink[]): numbe
 }
 
 // Species the Pokémon evolves into at this level, in order (empty when it does not evolve).
-// A level past both drawn levels evolves twice; branching species (Eevee) pick a random branch.
+// A level past both drawn levels evolves twice; evolutions by stone are left to the item.
 export function resolveEvolutions(
 	pokemonId: number,
 	level: number,
@@ -50,7 +52,7 @@ export function resolveEvolutions(
 	const reached: number[] = [];
 	let current = pokemonId;
 	for (;;) {
-		const options = links.filter(({ fromPokemonId }) => fromPokemonId === current);
+		const options = links.filter(({ fromPokemonId, itemId }) => fromPokemonId === current && !itemId);
 		if (options.length === 0) {
 			return reached;
 		}
@@ -66,4 +68,9 @@ export function resolveEvolutions(
 		current = options[pick(options.length)].toPokemonId;
 		reached.push(current);
 	}
+}
+
+// The species a stone turns this one into (Eevee: one per stone), or null when it has no effect.
+export function stoneEvolution(pokemonId: number, itemId: number, links: EvolutionLink[]): number | null {
+	return links.find((link) => link.fromPokemonId === pokemonId && link.itemId === itemId)?.toPokemonId ?? null;
 }

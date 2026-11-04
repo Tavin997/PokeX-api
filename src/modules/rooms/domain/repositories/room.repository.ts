@@ -1,4 +1,5 @@
 import { OnlineMatchEndReason, Prisma, RoomStatus } from '@prisma/client';
+import { BattleMove } from '../../../battles/domain/battle-rules';
 
 export type RoomWithMembers = Prisma.RoomGetPayload<{
 	include: {
@@ -9,9 +10,10 @@ export type RoomWithMembers = Prisma.RoomGetPayload<{
 	};
 }>;
 
+// A party Pokémon with the moves the trainer chose for it (`battleMoves`) and its held item.
 export type BattlePartyPokemon = Prisma.UserPokemonGetPayload<{
-	include: { pokemon: { include: { moves: { include: { move: true } } } } };
-}>;
+	include: { pokemon: true; heldItem: true };
+}> & { battleMoves: BattleMove[] };
 
 export interface OnlineMatchFinish {
 	winnerId: string;
