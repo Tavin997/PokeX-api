@@ -1,6 +1,7 @@
 import { PokemonRarity } from '@prisma/client';
 import { randomInt } from 'node:crypto';
 import { RARITY_RULES } from '../../../pokemon/domain/entities/pokemon-rarity';
+import { RARE_INCENSE_WEIGHT_MULTIPLIERS } from './campaign-perks.entity';
 import { Gym, GYM_TYPES } from './gym.entity';
 
 export type EncounterNodeType = 'BATTLE' | 'EVENT' | 'BOSS';
@@ -33,10 +34,12 @@ export function filterEncounterPool(
 }
 
 // Draws a rarity by weight among the rarities present in the pool, then a species of it.
+// The Rare Incense (`incense`) favors the rarer species.
 export function pickEncounterSpecies(
 	candidates: EncounterCandidate[],
 	gym: Gym,
 	nodeType: EncounterNodeType,
+	incense = false,
 ): number | null {
 	const pool = filterEncounterPool(candidates, gym, nodeType);
 	const byRarity = new Map<PokemonRarity, EncounterCandidate[]>();
@@ -46,7 +49,8 @@ export function pickEncounterSpecies(
 	const weighted = [...byRarity.entries()]
 		.map(([rarity, species]) => ({
 			species,
-			weight: nodeType === 'BOSS' ? RARITY_RULES[rarity].bossWeight : RARITY_RULES[rarity].encounterWeight,
+			weight: (nodeType === 'BOSS' ? RARITY_RULES[rarity].bossWeight : RARITY_RULES[rarity].encounterWeight)
+				* (incense ? RARE_INCENSE_WEIGHT_MULTIPLIERS[rarity] : 1),
 		}))
 		.filter(({ weight }) => weight > 0);
 	const totalWeight = weighted.reduce((total, { weight }) => total + weight, 0);

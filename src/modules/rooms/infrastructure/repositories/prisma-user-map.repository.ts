@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CampaignHistory, CampaignResult, PokemonCondition, Prisma, UserMapProgress } from '@prisma/client';
+import { CampaignHistory, CampaignResult, PokemonCondition, Prisma, UserMapProgress, UserPokemon } from '@prisma/client';
 import { pokemonStats } from '../../../battles/domain/battle-stats';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import {
@@ -8,8 +8,17 @@ import {
 	rollEvolutionLevels,
 } from '../../../pokemon/domain/entities/pokemon-evolution';
 import { isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
-import { calculateLevelFromExperience } from '../../../users/domain/entities/pokemon-experience';
-import { CAMPAIGN_VICTORY_COINS } from '../../domain/entities/match-rewards';
+import { calculateLevelFromExperience, MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
+import { CAMPAIGN_VICTORY_COINS, STARTING_POKE_BALLS } from '../../domain/entities/match-rewards';
+import {
+	lastingPerkFlag,
+	POKE_BALL_PACK,
+	RARE_CANDY_LEVELS,
+	RARE_INCENSE_ENCOUNTERS,
+	readCampaignPerks,
+	readShopOffer,
+	ShopPerk,
+} from '../../domain/entities/campaign-perks.entity';
 import { getMapGym, isRoguelikeMap } from '../../domain/entities/roguelike-map.entity';
 import {
 	addCampaignExperience,
@@ -18,17 +27,29 @@ import {
 	readStartingParty,
 } from '../../domain/entities/campaign-summary.entity';
 import {
+	BallCounts,
 	BattleCaptureResolution,
 	BattleUpdateResult,
+	CaptureBall,
 	CampaignFinishResult,
 	CampaignPartyPokemon,
 	BattleExperienceAward,
 	EvolvedSpecies,
+	NodeEntryUpdate,
+	PerkChoiceResult,
 	PokemonEvolutionEvent,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
 
 class CampaignUpdateRejectedError extends Error {}
+
+const BALL_COLUMNS: Record<CaptureBall, keyof BallCounts> = {
+	POKE_BALL: 'pokeBalls',
+	GREAT_BALL: 'greatBalls',
+	MASTER_BALL: 'masterBalls',
+};
+
+type PokemonWithSpeciesStats = UserPokemon & { pokemon: { stats: Prisma.JsonValue } };
 
 const campaignPartyInclude = { pokemon: true } as const;
 
@@ -75,7 +96,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 
 			return transaction.userMapProgress.upsert({
 				where: { userId },
-				create: { userId, mapData: map, partyData: party, createdAt: startedAt, expiresAt },
+				create: { userId, mapData: map, partyData: party, createdAt: startedAt, expiresAt, pokeBalls: STARTING_POKE_BALLS },
 				update: {
 					mapData: map,
 					partyData: party,
@@ -87,6 +108,11 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					pendingCapturePokemonId: null,
 					pendingCaptureLevel: null,
 					activeBattleData: Prisma.DbNull,
+					pokeBalls: STARTING_POKE_BALLS,
+					greatBalls: 0,
+					masterBalls: 0,
+					perks: {},
+					shopOffer: Prisma.DbNull,
 				},
 			});
 		});
@@ -210,6 +236,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		visitedNodeIds: string[],
 		encounterPokemonId: number | null,
 		healParty: boolean,
+		update?: NodeEntryUpdate,
 	): Promise<boolean> {
 		return this.prisma.$transaction(async (transaction) => {
 			const result = await transaction.userMapProgress.updateMany({
@@ -225,6 +252,9 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					pendingCapturePokemonId: null,
 					pendingCaptureLevel: null,
 					activeBattleData: Prisma.DbNull,
+					// Leaving a shop closes its offer, chosen or not.
+					shopOffer: update?.shopOffer ? JSON.parse(JSON.stringify(update.shopOffer)) : Prisma.DbNull,
+					...(update?.perks ? { perks: JSON.parse(JSON.stringify(update.perks)) } : {}),
 				},
 			});
 			if (result.count === 0) {
@@ -238,20 +268,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				});
 			}
 			if (healParty) {
-				const party = await transaction.userPokemon.findMany({
-					where: { userId, inParty: true },
-					include: { pokemon: { select: { stats: true } } },
-				});
-				for (const pokemon of party) {
-					await transaction.userPokemon.update({
-						where: { id: pokemon.id },
-						data: {
-							currentHp: pokemonStats(pokemon.pokemon.stats, pokemon.level).hp,
-							campaignStatus: null,
-							campaignSleepTurns: null,
-						},
-					});
-				}
+				await this.healParty(transaction, userId);
 			}
 			return true;
 		});
@@ -419,27 +436,13 @@ export class PrismaUserMapRepository implements UserMapRepository {
 						throw new Error('Um Pokémon participante da batalha não pertence à party do usuário');
 					}
 
-					const experience = pokemon.experience + award.experience;
-					const level = calculateLevelFromExperience(experience);
-					// Reaching a drawn level evolves it: same level, the new species' attributes and moves.
-					const reached = resolveEvolutions(pokemon.pokemonId, level, pokemon, links);
-					const evolved = await this.recordEvolutions(transaction, userId, pokemon.pokemonId, reached);
-					evolutions.push(...evolved.steps.map((step) => ({ userPokemonId: pokemon.id, level, ...step })));
-					const oldMaxHp = pokemonStats(pokemon.pokemon.stats, pokemon.level).hp;
-					const newMaxHp = pokemonStats(evolved.stats ?? pokemon.pokemon.stats, level).hp;
-					const currentPokemonHp = pokemon.currentHp ?? oldMaxHp;
-					await transaction.userPokemon.update({
-						where: { id: pokemon.id },
-						data: {
-							experience,
-							level,
-							...(reached.length > 0 ? { pokemonId: reached[reached.length - 1] } : {}),
-							currentHp: Math.min(
-								newMaxHp,
-								Math.max(0, currentPokemonHp + newMaxHp - oldMaxHp),
-							),
-						},
-					});
+					evolutions.push(...await this.gainExperience(
+						transaction,
+						userId,
+						pokemon,
+						pokemon.experience + award.experience,
+						links,
+					));
 				}
 				return { evolutions };
 			});
@@ -455,7 +458,9 @@ export class PrismaUserMapRepository implements UserMapRepository {
 		userId: string,
 		captureSucceeded: boolean,
 		expectedPokemonId: number,
+		ball: CaptureBall = 'POKE_BALL',
 	): Promise<BattleCaptureResolution> {
+		const column = BALL_COLUMNS[ball];
 		return this.prisma.$transaction(async (transaction) => {
 			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
 			await transaction.$queryRaw`
@@ -476,6 +481,9 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			) {
 				throw new Error('O estado salvo da captura após batalha é inválido');
 			}
+			if (progress[column] <= 0) {
+				return { status: 'NO_BALL' };
+			}
 
 			const resolved = await transaction.userMapProgress.updateMany({
 				where: {
@@ -484,11 +492,14 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					pendingCaptureLevel: progress.pendingCaptureLevel,
 					activeBattleData: { equals: Prisma.DbNull },
 					activeEncounterPokemonId: null,
+					[column]: { gt: 0 },
 					expiresAt: { gt: new Date() },
 				},
+				// Every attempt spends the ball thrown, caught or not.
 				data: {
 					pendingCapturePokemonId: null,
 					pendingCaptureLevel: null,
+					[column]: { decrement: 1 },
 				},
 			});
 			if (resolved.count !== 1) {
@@ -503,8 +514,14 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					? { seen: true, caught: true }
 					: { seen: true },
 			});
+			const balls: BallCounts = {
+				pokeBalls: progress.pokeBalls,
+				greatBalls: progress.greatBalls,
+				masterBalls: progress.masterBalls,
+				[column]: progress[column] - 1,
+			};
 			if (!captureSucceeded) {
-				return { status: 'FAILED' };
+				return { status: 'FAILED', balls };
 			}
 
 			// A wild Pokémon past its drawn levels arrives evolved, as if it had leveled up with the trainer.
@@ -543,8 +560,139 @@ export class PrismaUserMapRepository implements UserMapRepository {
 				pokemon,
 				alreadyOwned: sameSpecies !== null,
 				evolutions: evolved.steps.map((step) => ({ userPokemonId: pokemon.id, level, ...step })),
+				balls,
 			};
 		});
+	}
+
+	async choosePerk(
+		userId: string,
+		nodeId: string,
+		perk: ShopPerk,
+		userPokemonId: string | null,
+	): Promise<PerkChoiceResult> {
+		return this.prisma.$transaction(async (transaction) => {
+			await transaction.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+			await transaction.$queryRaw`SELECT id FROM user_map_progress WHERE user_id = ${userId} FOR UPDATE`;
+			const progress = await transaction.userMapProgress.findUnique({ where: { userId } });
+			const offer = readShopOffer(progress?.shopOffer ?? null);
+			if (
+				!progress ||
+				progress.expiresAt <= new Date() ||
+				progress.currentNodeId !== nodeId ||
+				progress.activeBattleData !== null ||
+				!offer ||
+				offer.nodeId !== nodeId
+			) {
+				return { status: 'UNAVAILABLE' };
+			}
+			if (offer.chosen !== null) {
+				return { status: 'ALREADY_CHOSEN' };
+			}
+			if (!offer.options.includes(perk)) {
+				return { status: 'NOT_OFFERED' };
+			}
+
+			const perks = readCampaignPerks(progress.perks);
+			const data: Prisma.UserMapProgressUpdateInput = { shopOffer: { ...offer, chosen: perk } };
+			let evolutions: PokemonEvolutionEvent[] = [];
+			switch (perk) {
+				case 'POKE_BALLS':
+					data.pokeBalls = { increment: POKE_BALL_PACK };
+					break;
+				case 'GREAT_BALL':
+					data.greatBalls = { increment: 1 };
+					break;
+				case 'MASTER_BALL':
+					data.masterBalls = { increment: 1 };
+					break;
+				case 'FULL_RESTORE':
+					await this.healParty(transaction, userId);
+					break;
+				case 'REVIVE':
+					await this.reviveParty(transaction, userId);
+					break;
+				case 'RARE_CANDY': {
+					if (userPokemonId === null) {
+						return { status: 'POKEMON_REQUIRED' };
+					}
+					const pokemon = await transaction.userPokemon.findFirst({
+						where: { id: userPokemonId, userId, inParty: true },
+						include: { pokemon: { select: { stats: true } } },
+					});
+					if (!pokemon) {
+						return { status: 'POKEMON_NOT_IN_PARTY' };
+					}
+					if (pokemon.level >= MAX_POKEMON_LEVEL) {
+						return { status: 'MAX_LEVEL' };
+					}
+					const level = Math.min(MAX_POKEMON_LEVEL, pokemon.level + RARE_CANDY_LEVELS);
+					evolutions = await this.gainExperience(
+						transaction,
+						userId,
+						pokemon,
+						Math.max(pokemon.experience, level ** 3),
+						await this.findEvolutionLinks(transaction),
+					);
+					break;
+				}
+				case 'RARE_INCENSE':
+					data.perks = {
+						...perks,
+						rareIncenseEncounters: (perks.rareIncenseEncounters ?? 0) + RARE_INCENSE_ENCOUNTERS,
+					};
+					break;
+				default: {
+					const flag = lastingPerkFlag(perk);
+					if (flag) {
+						data.perks = { ...perks, [flag]: true };
+					}
+				}
+			}
+			const updated = await transaction.userMapProgress.update({ where: { userId }, data });
+			return { status: 'APPLIED', progress: updated, evolutions };
+		});
+	}
+
+	// New XP for a party Pokémon: reaching a drawn level evolves it (same level, the new species'
+	// attributes and moves), and the current HP grows by the maximum HP gained. A fainted one stays fainted.
+	private async gainExperience(
+		transaction: Prisma.TransactionClient,
+		userId: string,
+		pokemon: PokemonWithSpeciesStats,
+		experience: number,
+		links: EvolutionLink[],
+	): Promise<PokemonEvolutionEvent[]> {
+		const level = calculateLevelFromExperience(experience);
+		const reached = resolveEvolutions(pokemon.pokemonId, level, pokemon, links);
+		const evolved = await this.recordEvolutions(transaction, userId, pokemon.pokemonId, reached);
+		const oldMaxHp = pokemonStats(pokemon.pokemon.stats, pokemon.level).hp;
+		const newMaxHp = pokemonStats(evolved.stats ?? pokemon.pokemon.stats, level).hp;
+		const currentHp = pokemon.currentHp ?? oldMaxHp;
+		await transaction.userPokemon.update({
+			where: { id: pokemon.id },
+			data: {
+				experience,
+				level,
+				...(reached.length > 0 ? { pokemonId: reached[reached.length - 1] } : {}),
+				currentHp: currentHp <= 0 ? 0 : Math.min(newMaxHp, currentHp + newMaxHp - oldMaxHp),
+			},
+		});
+		return evolved.steps.map((step) => ({ userPokemonId: pokemon.id, level, ...step }));
+	}
+
+	// Revive: fainted party Pokémon come back with half of their maximum HP.
+	private async reviveParty(transaction: Prisma.TransactionClient, userId: string): Promise<void> {
+		const fainted = await transaction.userPokemon.findMany({
+			where: { userId, inParty: true, currentHp: { lte: 0 } },
+			include: { pokemon: { select: { stats: true } } },
+		});
+		for (const pokemon of fainted) {
+			await transaction.userPokemon.update({
+				where: { id: pokemon.id },
+				data: { currentHp: Math.floor(pokemonStats(pokemon.pokemon.stats, pokemon.level).hp / 2) },
+			});
+		}
 	}
 
 	private async recordHistory(

@@ -13,6 +13,7 @@ import { GetUserMapUseCase } from '../src/modules/rooms/application/use-cases/ge
 import { RoguelikeBattleUseCase } from '../src/modules/rooms/application/use-cases/roguelike-battle.use-case';
 import { GameMapController } from '../src/modules/rooms/presentation/controllers/game-map.controller';
 import { ListGymsUseCase } from '../src/modules/rooms/application/use-cases/list-gyms.use-case';
+import { ChooseShopPerkUseCase } from '../src/modules/rooms/application/use-cases/choose-shop-perk.use-case';
 import { JwtAuthGuard } from '../src/shared/guards/jwt-auth.guard';
 
 describe('GameMapController campaign completion', () => {
@@ -32,6 +33,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
 				{ provide: ListGymsUseCase, useValue: {} },
+				{ provide: ChooseShopPerkUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -77,6 +79,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
 				{ provide: ListGymsUseCase, useValue: {} },
+				{ provide: ChooseShopPerkUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -122,6 +125,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
 				{ provide: ListGymsUseCase, useValue: {} },
+				{ provide: ChooseShopPerkUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -175,6 +179,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
 				{ provide: ListGymsUseCase, useValue: {} },
+				{ provide: ChooseShopPerkUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)
@@ -221,6 +226,7 @@ describe('GameMapController campaign completion', () => {
 				{ provide: EnterMapNodeUseCase, useValue: {} },
 				{ provide: RoguelikeBattleUseCase, useValue: {} },
 				{ provide: ListGymsUseCase, useValue: {} },
+				{ provide: ChooseShopPerkUseCase, useValue: {} },
 			],
 		})
 			.overrideGuard(JwtAuthGuard)

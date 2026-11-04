@@ -9,6 +9,13 @@ import { PokemonRepository } from '../../../pokemon/domain/repositories/pokemon.
 import { isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { UserMapRepository } from '../../domain/repositories/user-map.repository';
 import { PokemonRarity } from '@prisma/client';
+import {
+	CampaignPerks,
+	drawShopOffer,
+	readCampaignPerks,
+	readShopOffer,
+	ShopOffer,
+} from '../../domain/entities/campaign-perks.entity';
 import { EncounterNodeType, pickEncounterSpecies } from '../../domain/entities/encounter-rules';
 import { Gym } from '../../domain/entities/gym.entity';
 import {
@@ -39,10 +46,14 @@ interface BattlePokemonResponse {
 	moves: BattleMoveResponse[];
 }
 
+// The perks a SHOP node offers (`chosen` stays null until the player takes one).
+export type ShopOfferResponse = Pick<ShopOffer, 'options' | 'chosen'>;
+
 export interface EnterMapNodeResponse {
 	mapId: string;
 	node: MapNode;
 	encounter: BattlePokemonResponse | null;
+	shop: ShopOfferResponse | null;
 }
 
 @Injectable()
@@ -78,14 +89,16 @@ export class EnterMapNodeUseCase {
 			if (!started) {
 				throw new ConflictException('O progresso do mapa foi atualizado em outra requisição');
 			}
-			return { mapId: map.mapId, node, encounter: null };
+			return { mapId: map.mapId, node, encounter: null, shop: null };
 		}
 
 		if (progress.currentNodeId === node.id) {
 			const encounter = progress.activeEncounterPokemonId === null
 				? null
 				: await this.findEncounter(progress.activeEncounterPokemonId);
-			return { mapId: map.mapId, node, encounter };
+			const offer = readShopOffer(progress.shopOffer);
+			const shop = offer && offer.nodeId === node.id ? { options: offer.options, chosen: offer.chosen } : null;
+			return { mapId: map.mapId, node, encounter, shop };
 		}
 
 		if (progress.activeBattleData !== null || progress.activeEncounterPokemonId !== null) {
@@ -108,8 +121,14 @@ export class EnterMapNodeUseCase {
 			);
 		}
 
+		// The Rare Incense boosts the next encounters, one per node with a wild Pokémon.
+		const perks = readCampaignPerks(progress.perks);
+		const incense = this.isEncounterNode(node.type) && (perks.rareIncenseEncounters ?? 0) > 0;
 		const encounter = this.isEncounterNode(node.type)
-			? await this.getRandomEncounter(getMapGym(map), node.type)
+			? await this.getRandomEncounter(getMapGym(map), node.type, incense)
+			: null;
+		const shopOffer: ShopOffer | null = node.type === 'SHOP'
+			? { nodeId: node.id, options: drawShopOffer(perks), chosen: null }
 			: null;
 
 		const updated = await this.userMapRepository.advanceProgress(
@@ -119,12 +138,23 @@ export class EnterMapNodeUseCase {
 			[...progress.visitedNodeIds, node.id],
 			encounter?.id ?? null,
 			node.type === 'HEAL',
+			{ shopOffer, ...(incense ? { perks: this.spendIncense(perks) } : {}) },
 		);
 		if (!updated) {
 			throw new ConflictException('O progresso do mapa foi atualizado em outra requisição');
 		}
 
-		return { mapId: map.mapId, node, encounter };
+		return {
+			mapId: map.mapId,
+			node,
+			encounter,
+			shop: shopOffer ? { options: shopOffer.options, chosen: null } : null,
+		};
+	}
+
+	private spendIncense({ rareIncenseEncounters, ...perks }: CampaignPerks): CampaignPerks {
+		const left = (rareIncenseEncounters ?? 0) - 1;
+		return left > 0 ? { ...perks, rareIncenseEncounters: left } : perks;
 	}
 
 	private findNode(map: RoguelikeMap, nodeId: string): MapNode | undefined {
@@ -135,9 +165,13 @@ export class EnterMapNodeUseCase {
 		return type === 'BATTLE' || type === 'EVENT' || type === 'BOSS';
 	}
 
-	private async getRandomEncounter(gym: Gym, nodeType: EncounterNodeType): Promise<BattlePokemonResponse> {
+	private async getRandomEncounter(
+		gym: Gym,
+		nodeType: EncounterNodeType,
+		incense: boolean,
+	): Promise<BattlePokemonResponse> {
 		const candidates = await this.pokemonRepository.findEncounterCandidates();
-		const pokemonId = pickEncounterSpecies(candidates, gym, nodeType);
+		const pokemonId = pickEncounterSpecies(candidates, gym, nodeType, incense);
 		const pokemon = pokemonId === null
 			? null
 			: await this.pokemonRepository.findBattleEncounterById(pokemonId);

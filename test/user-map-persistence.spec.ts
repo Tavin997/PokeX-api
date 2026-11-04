@@ -155,6 +155,9 @@ describe('pending battle capture persistence', () => {
 		const progress = {
 			pendingCapturePokemonId: 25,
 			pendingCaptureLevel: 3,
+			pokeBalls: 2,
+			greatBalls: 0,
+			masterBalls: 0,
 			activeBattleData: null,
 			activeEncounterPokemonId: null,
 			expiresAt: new Date(Date.now() + 60_000),
@@ -203,10 +206,11 @@ describe('pending battle capture persistence', () => {
 			pokemon: createdPokemon,
 			alreadyOwned: false,
 			evolutions: [],
+			balls: { pokeBalls: 1, greatBalls: 0, masterBalls: 0 },
 		});
 		expect(transaction.userMapProgress.updateMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				data: { pendingCapturePokemonId: null, pendingCaptureLevel: null },
+				data: { pendingCapturePokemonId: null, pendingCaptureLevel: null, pokeBalls: { decrement: 1 } },
 			}),
 		);
 		expect(transaction.userMapProgress.update).toHaveBeenCalledWith({
@@ -250,6 +254,9 @@ describe('pending battle capture persistence', () => {
 				findUnique: jest.fn().mockResolvedValue({
 					pendingCapturePokemonId: 25,
 					pendingCaptureLevel: 30,
+					pokeBalls: 2,
+					greatBalls: 0,
+					masterBalls: 0,
 					activeBattleData: null,
 					activeEncounterPokemonId: null,
 					expiresAt: new Date(Date.now() + 60_000),
@@ -312,6 +319,9 @@ describe('pending battle capture persistence', () => {
 				findUnique: jest.fn().mockResolvedValue({
 					pendingCapturePokemonId: 25,
 					pendingCaptureLevel: 3,
+					pokeBalls: 2,
+					greatBalls: 0,
+					masterBalls: 0,
 					activeBattleData: null,
 					activeEncounterPokemonId: null,
 					expiresAt: new Date(Date.now() + 60_000),
@@ -341,7 +351,7 @@ describe('pending battle capture persistence', () => {
 
 		await expect(
 			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true, 25),
-		).resolves.toEqual({ status: 'CAPTURED', pokemon: createdPokemon, alreadyOwned: true, evolutions: [] });
+		).resolves.toEqual({ status: 'CAPTURED', pokemon: createdPokemon, alreadyOwned: true, evolutions: [], balls: { pokeBalls: 1, greatBalls: 0, masterBalls: 0 } });
 		expect(transaction.userPokemon.create).toHaveBeenCalled();
 		expect(transaction.userMapProgress.update).toHaveBeenCalledWith({
 			where: { userId: 'user-1' },
@@ -358,6 +368,9 @@ describe('pending battle capture persistence', () => {
 					.mockResolvedValueOnce({
 						pendingCapturePokemonId: 25,
 						pendingCaptureLevel: 3,
+						pokeBalls: 2,
+						greatBalls: 0,
+						masterBalls: 0,
 						activeBattleData: null,
 						activeEncounterPokemonId: null,
 						expiresAt: new Date(Date.now() + 60_000),
@@ -389,7 +402,7 @@ describe('pending battle capture persistence', () => {
 
 		await expect(
 			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', false, 25),
-		).resolves.toEqual({ status: 'FAILED' });
+		).resolves.toEqual({ status: 'FAILED', balls: { pokeBalls: 1, greatBalls: 0, masterBalls: 0 } });
 		await expect(
 			moduleRef.get(PrismaUserMapRepository).resolvePendingCapture('user-1', true, 25),
 		).resolves.toEqual({ status: 'NOT_AVAILABLE' });

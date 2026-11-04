@@ -3,6 +3,8 @@ import { OnlineMatchEndReason } from '@prisma/client';
 export const BATTLE_VICTORY_COINS = 10;
 export const BOSS_VICTORY_COINS = 30;
 export const CAMPAIGN_VICTORY_COINS = 100;
+// Poké Balls a campaign starts with; each capture attempt spends one.
+export const STARTING_POKE_BALLS = 2;
 
 export const ONLINE_VICTORY_EXPERIENCE = 50;
 export const ONLINE_DEFEAT_EXPERIENCE = 15;

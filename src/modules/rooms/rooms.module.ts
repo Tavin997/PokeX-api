@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { PokemonModule } from '../pokemon/pokemon.module';
+import { ChooseShopPerkUseCase } from './application/use-cases/choose-shop-perk.use-case';
 import { CreateRoomUseCase } from './application/use-cases/create-room.use-case';
 import { AbandonUserMapUseCase } from './application/use-cases/abandon-user-map.use-case';
 import { CompleteUserMapUseCase } from './application/use-cases/complete-user-map.use-case';
@@ -31,6 +32,7 @@ import { UserMapProgressCleanupService } from './application/user-map-progress-c
 	controllers: [RoomsController, GameMapController],
 	providers: [
 		CreateRoomUseCase,
+		ChooseShopPerkUseCase,
 		AbandonUserMapUseCase,
 		CompleteUserMapUseCase,
 		DefeatUserMapUseCase,

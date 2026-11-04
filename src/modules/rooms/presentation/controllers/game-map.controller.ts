@@ -29,7 +29,11 @@ import {
 	BattleTurnResponse,
 	RoguelikeBattleUseCase,
 } from '../../application/use-cases/roguelike-battle.use-case';
-import { BattleTurnDto, StartBattleDto } from '../dto/battle.dto';
+import { BattleTurnDto, CaptureBattlePokemonDto, ChooseShopPerkDto, StartBattleDto } from '../dto/battle.dto';
+import {
+	ChooseShopPerkUseCase,
+	ShopPerkChoiceResponse,
+} from '../../application/use-cases/choose-shop-perk.use-case';
 import {
 	CreateMapDto,
 	EnterMapNodeResponseDto,
@@ -52,6 +56,7 @@ export class GameMapController {
 		private readonly getMapProgressUseCase: GetMapProgressUseCase,
 		private readonly enterMapNodeUseCase: EnterMapNodeUseCase,
 		private readonly roguelikeBattleUseCase: RoguelikeBattleUseCase,
+		private readonly chooseShopPerkUseCase: ChooseShopPerkUseCase,
 		private readonly listGymsUseCase: ListGymsUseCase,
 	) {}
 
@@ -149,8 +154,18 @@ export class GameMapController {
 
 	@Post('battle/capture')
 	captureBattlePokemon(
+		@Body() body: CaptureBattlePokemonDto,
 		@Req() request: { user: AuthenticatedUser },
 	): Promise<BattleCaptureResponse> {
-		return this.roguelikeBattleUseCase.captureAfterVictory(request.user.sub);
+		return this.roguelikeBattleUseCase.captureAfterVictory(request.user.sub, body?.ball);
+	}
+
+	@Post('shop/choose')
+	@HttpCode(HttpStatus.OK)
+	chooseShopPerk(
+		@Body() body: ChooseShopPerkDto,
+		@Req() request: { user: AuthenticatedUser },
+	): Promise<ShopPerkChoiceResponse> {
+		return this.chooseShopPerkUseCase.execute(request.user.sub, body.perk, body.userPokemonId ?? null);
 	}
 }

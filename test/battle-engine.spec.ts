@@ -465,6 +465,40 @@ describe('battle turns', () => {
 	});
 });
 
+describe('campaign shop perks in battle', () => {
+	it('heals 1/16 of the maximum HP with Leftovers at the end of the turn', () => {
+		const result = resolveBattleTurn(
+			{ combatant: combatant([splash], { currentHp: 50, side: { leftovers: true } }), moveId: splash.id },
+			{ combatant: combatant([splash]), moveId: splash.id },
+			{ rng: lowRolls },
+		);
+		expect(result.A.currentHp).toBe(56);
+		expect(result.events).toContainEqual({ type: 'HEAL', side: 'A', amount: 6, currentHp: 56, source: 'LEFTOVERS' });
+	});
+
+	it('lets the Focus Band hold on once per battle at 1 HP', () => {
+		const strike = move('mega-strike', { power: 250 });
+		const holder = combatant([splash], { currentHp: 30, side: { focusBand: true } });
+		const first = resolveBattleTurn(
+			{ combatant: holder, moveId: splash.id },
+			{ combatant: combatant([strike], { stats: stats({ speed: 200 }) }), moveId: strike.id },
+			{ rng: lowRolls },
+		);
+		expect(first.A.currentHp).toBe(1);
+		expect(first.A.side.focusBand).toBe(false);
+		expect(eventTypes(first.events)).toContain('FOCUS_BAND');
+		expect(first.faintOrder).toEqual([]);
+
+		const second = resolveBattleTurn(
+			{ combatant: first.A, moveId: splash.id },
+			{ combatant: combatant([strike], { stats: stats({ speed: 200 }) }), moveId: strike.id },
+			{ rng: lowRolls },
+		);
+		expect(second.A.currentHp).toBe(0);
+		expect(eventTypes(second.events)).not.toContain('FOCUS_BAND');
+	});
+});
+
 describe('wild Pokémon choices', () => {
 	it('prefers the most effective attack', () => {
 		const waterGun = move('water-gun', { type: 'water', damageClass: 'special' });

@@ -7,6 +7,7 @@ import {
 	UserPokemon,
 } from '@prisma/client';
 import { StatTable } from '../../../battles/domain/battle-stats';
+import { CampaignPerks, ShopOffer, ShopPerk } from '../entities/campaign-perks.entity';
 import { UserPokemonWithPokemon } from '../../../users/domain/repositories/users.repository';
 
 export type CampaignFinishResult =
@@ -38,12 +39,36 @@ export interface PokemonEvolutionEvent {
 export interface BattleUpdateResult {
 	evolutions: PokemonEvolutionEvent[];
 }
+export type CaptureBall = 'POKE_BALL' | 'GREAT_BALL' | 'MASTER_BALL';
+export interface BallCounts {
+	pokeBalls: number;
+	greatBalls: number;
+	masterBalls: number;
+}
 export type BattleCaptureResolution =
 	| { status: 'NOT_AVAILABLE' }
-	| { status: 'FAILED' }
+	| { status: 'NO_BALL' }
+	// `balls`: the ones left after this attempt.
+	| { status: 'FAILED'; balls: BallCounts }
 	// `alreadyOwned`: the trainer already had this species; the capture still adds a new Pokémon.
 	// A Pokémon captured past its drawn levels arrives already evolved (`evolutions`).
-	| { status: 'CAPTURED'; pokemon: UserPokemon; alreadyOwned: boolean; evolutions: PokemonEvolutionEvent[] };
+	| { status: 'CAPTURED'; pokemon: UserPokemon; alreadyOwned: boolean; evolutions: PokemonEvolutionEvent[]; balls: BallCounts };
+export type PerkChoiceResult =
+	| { status: 'APPLIED'; progress: UserMapProgress; evolutions: PokemonEvolutionEvent[] }
+	// No open offer at the current node (not a shop, already left, or a battle in progress).
+	| { status: 'UNAVAILABLE' }
+	| { status: 'NOT_OFFERED' }
+	| { status: 'ALREADY_CHOSEN' }
+	// Rare Candy needs a party Pokémon below level 100.
+	| { status: 'POKEMON_REQUIRED' }
+	| { status: 'POKEMON_NOT_IN_PARTY' }
+	| { status: 'MAX_LEVEL' };
+// Saved together with the move to a new node: the shop drawn there (null clears the previous one) and
+// the perks after spending a Rare Incense encounter.
+export interface NodeEntryUpdate {
+	shopOffer: ShopOffer | null;
+	perks?: CampaignPerks;
+}
 
 export abstract class UserMapRepository {
 	abstract findByUserId(userId: string): Promise<UserMapProgress | null>;
@@ -79,6 +104,7 @@ export abstract class UserMapRepository {
 		visitedNodeIds: string[],
 		encounterPokemonId: number | null,
 		healParty: boolean,
+		update?: NodeEntryUpdate,
 	): Promise<boolean>;
 
 	abstract findPartyPokemon(
@@ -112,5 +138,14 @@ export abstract class UserMapRepository {
 		userId: string,
 		captureSucceeded: boolean,
 		expectedPokemonId: number,
+		ball?: CaptureBall,
 	): Promise<BattleCaptureResolution>;
+
+	// Takes one of the perks offered at the current SHOP node and applies it.
+	abstract choosePerk(
+		userId: string,
+		nodeId: string,
+		perk: ShopPerk,
+		userPokemonId: string | null,
+	): Promise<PerkChoiceResult>;
 }

@@ -37,10 +37,19 @@ import {
 	isActiveBattle,
 } from '../../domain/entities/active-battle.entity';
 import { BATTLE_VICTORY_COINS, BOSS_VICTORY_COINS } from '../../domain/entities/match-rewards';
+import {
+	AMULET_COIN_MULTIPLIER,
+	CampaignPerks,
+	GREAT_BALL_BONUS,
+	LUCKY_EGG_MULTIPLIER,
+	readCampaignPerks,
+} from '../../domain/entities/campaign-perks.entity';
 import { isRoguelikeMap, MapNodeType } from '../../domain/entities/roguelike-map.entity';
 import {
+	BallCounts,
 	BattleCaptureResolution,
 	CampaignPartyPokemon,
+	CaptureBall,
 	PokemonEvolutionEvent,
 	UserMapRepository,
 } from '../../domain/repositories/user-map.repository';
@@ -96,12 +105,16 @@ export interface BattleStateResponse {
 	};
 }
 
+// `shared`: the Pokémon did not fight and got its part through the Exp. Share (half of a fighter's).
+export type ExperienceAward = { userPokemonId: string; amount: number; shared: boolean };
+
 export interface BattleTurnResponse {
 	outcome: 'ACTIVE' | 'PLAYER_FAINTED' | 'VICTORY' | 'DEFEAT';
-	experienceAwarded: Array<{ userPokemonId: string; amount: number }>;
+	experienceAwarded: ExperienceAward[];
 	coinsAwarded: number;
 	// Pokémon that reached their drawn level with this victory's XP and evolved.
 	evolutions: PokemonEvolutionEvent[];
+	// A victory offers a capture only while the campaign has Poké Balls.
 	captureAvailable: boolean;
 	capturePokemonId: number | null;
 	turn: number;
@@ -129,15 +142,34 @@ export interface BattleTurnResponse {
 	nextTurn: number | null;
 }
 
-export interface BattleCaptureResponse {
+// `pokeBalls`, `greatBalls`, `masterBalls`: the balls left in the campaign after this attempt.
+export interface BattleCaptureResponse extends BallCounts {
 	outcome: 'CAPTURED' | 'FAILED';
-	item: 'POKE_BALL';
+	// The ball thrown.
+	item: CaptureBall;
 	rarity: PokemonRarity;
 	chance: number;
 	pokemon: { userPokemonId: string; pokemonId: number; level: number } | null;
 	alreadyOwned: boolean;
 	// Set when the captured Pokémon was already past its drawn levels and arrived evolved.
 	evolutions: PokemonEvolutionEvent[];
+}
+
+const BALL_NAMES: Record<CaptureBall, string> = {
+	POKE_BALL: 'Poké Bolas',
+	GREAT_BALL: 'Grandes Bolas',
+	MASTER_BALL: 'Bolas Mestras',
+};
+
+// Leftovers, Focus Band and Protein from the shop, applied to the player's Pokémon in every battle.
+function playerBattlePerks(perks: CampaignPerks) {
+	return {
+		volatile: perks.protein ? { stages: { attack: 1, 'special-attack': 1 } } : {},
+		side: {
+			...(perks.leftovers ? { leftovers: true } : {}),
+			...(perks.focusBand ? { focusBand: true } : {}),
+		},
+	};
 }
 
 const SIDE_NAMES: Record<SideKey, CampaignBattleSide> = { A: 'PLAYER', B: 'ENEMY' };
@@ -164,6 +196,7 @@ export class RoguelikeBattleUseCase {
 		if (!node || !ENCOUNTER_NODE_TYPES.includes(node.type)) {
 			throw new BadRequestException('A casa atual não possui batalha');
 		}
+		const battlePerks = playerBattlePerks(readCampaignPerks(progress.perks));
 
 		const player = await this.getPartyPokemon(userId, userPokemonId);
 		const playerData = await this.getSpecies(player.pokemon.id);
@@ -193,13 +226,14 @@ export class RoguelikeBattleUseCase {
 				return this.toBattleResponse(existingBattle, player, playerData, enemyData);
 			}
 
-			// A new Pokémon comes in: the fainted one's stat changes and confusion leave with it.
+			// A new Pokémon comes in: the fainted one's stat changes and confusion leave with it
+			// (Protein still boosts the newcomer).
 			battle = {
 				...existingBattle,
 				status: 'ACTIVE',
 				playerUserPokemonId: userPokemonId,
 				playerMovePp: this.initialPp(playerData),
-				playerVolatile: {},
+				playerVolatile: battlePerks.volatile,
 				participatingPokemonIds: [...new Set([
 					...(existingBattle.participatingPokemonIds ?? [existingBattle.playerUserPokemonId]),
 					userPokemonId,
@@ -238,9 +272,9 @@ export class RoguelikeBattleUseCase {
 				experienceMultiplier: node.type === 'BOSS' ? 1.5 : 1,
 				enemyStatus: null,
 				enemySleepTurns: 0,
-				playerVolatile: {},
+				playerVolatile: battlePerks.volatile,
 				enemyVolatile: {},
-				playerSide: {},
+				playerSide: battlePerks.side,
 				enemySide: {},
 			};
 			const saved = await this.userMapRepository.startBattle(
@@ -269,7 +303,7 @@ export class RoguelikeBattleUseCase {
 	}
 
 	async turn(userId: string, moveId: number): Promise<BattleTurnResponse> {
-		const { battle, isBoss } = await this.findActiveBattle(userId);
+		const { battle, isBoss, balls, perks } = await this.findActiveBattle(userId);
 		if (battle.status !== 'ACTIVE') {
 			throw new BadRequestException('Escolha outro Pokémon saudável para continuar a batalha');
 		}
@@ -329,6 +363,8 @@ export class RoguelikeBattleUseCase {
 				enemySide: result.B.side,
 				participatingPokemonIds: battle.participatingPokemonIds ?? [battle.playerUserPokemonId],
 			};
+		const captureAvailable = outcome === 'VICTORY'
+			&& balls.pokeBalls + balls.greatBalls + balls.masterBalls > 0;
 		const experienceAwarded = outcome === 'VICTORY'
 			? this.calculateExperienceAwards(
 				party,
@@ -337,11 +373,11 @@ export class RoguelikeBattleUseCase {
 				battle.participatingPokemonIds ?? [battle.playerUserPokemonId],
 				enemyData.baseExperience,
 				battle.enemyLevel,
-				battle.experienceMultiplier ?? 1,
+				(battle.experienceMultiplier ?? 1) * (perks.luckyEgg ? LUCKY_EGG_MULTIPLIER : 1),
 			)
 			: [];
 		const coinsAwarded = outcome === 'VICTORY'
-			? (isBoss ? BOSS_VICTORY_COINS : BATTLE_VICTORY_COINS)
+			? (isBoss ? BOSS_VICTORY_COINS : BATTLE_VICTORY_COINS) * (perks.amuletCoin ? AMULET_COIN_MULTIPLIER : 1)
 			: 0;
 		// A fainted Pokémon loses its status, as in the games.
 		const playerStatus = playerHp === 0 ? null : result.A.status;
@@ -355,7 +391,7 @@ export class RoguelikeBattleUseCase {
 				userPokemonId,
 				experience: amount,
 			})),
-			outcome === 'VICTORY'
+			captureAvailable
 				? { pokemonId: enemyData.id, level: battle.enemyLevel }
 				: null,
 			coinsAwarded,
@@ -378,8 +414,8 @@ export class RoguelikeBattleUseCase {
 			experienceAwarded,
 			coinsAwarded,
 			evolutions: saved.evolutions,
-			captureAvailable: outcome === 'VICTORY',
-			capturePokemonId: outcome === 'VICTORY' ? enemyData.id : null,
+			captureAvailable,
+			capturePokemonId: captureAvailable ? enemyData.id : null,
 			turn: battle.turn,
 			firstSide: SIDE_NAMES[result.firstSide],
 			events,
@@ -404,45 +440,61 @@ export class RoguelikeBattleUseCase {
 	}
 
 	// The chance is drawn inside the species' rarity window on every attempt.
-	async captureAfterVictory(userId: string): Promise<BattleCaptureResponse> {
+	// The Great Ball adds GREAT_BALL_BONUS points; the Master Ball never fails, but does not work on
+	// mythical and legendary Pokémon.
+	async captureAfterVictory(userId: string, ball: CaptureBall = 'POKE_BALL'): Promise<BattleCaptureResponse> {
 		const progress = await this.userMapRepository.findByUserId(userId);
 		const pokemonId = progress?.pendingCapturePokemonId ?? null;
 		if (pokemonId === null) {
 			throw new BadRequestException('Não há captura pendente após uma vitória');
 		}
 		const species = await this.getSpecies(pokemonId);
-		const chance = drawCaptureChance(species.rarity);
+		if (ball === 'MASTER_BALL' && (species.rarity === 'MYTHICAL' || species.rarity === 'LEGENDARY')) {
+			throw new BadRequestException('A Bola Mestra não funciona em Pokémon míticos e lendários');
+		}
+		const drawn = drawCaptureChance(species.rarity);
+		const chance = ball === 'MASTER_BALL'
+			? 100
+			: ball === 'GREAT_BALL'
+				? Math.min(100, drawn + GREAT_BALL_BONUS)
+				: drawn;
 		const resolution = await this.userMapRepository.resolvePendingCapture(
 			userId,
 			randomInt(100) < chance,
 			pokemonId,
+			ball,
 		);
 		if (resolution.status === 'NOT_AVAILABLE') {
 			throw new BadRequestException('Não há captura pendente após uma vitória');
 		}
+		if (resolution.status === 'NO_BALL') {
+			throw new BadRequestException(`Você não tem ${BALL_NAMES[ball]}`);
+		}
 
-		return this.toCaptureResponse(resolution, species.rarity, chance);
+		return this.toCaptureResponse(resolution, ball, species.rarity, chance);
 	}
 
 	private toCaptureResponse(
-		resolution: Exclude<BattleCaptureResolution, { status: 'NOT_AVAILABLE' }>,
+		resolution: Extract<BattleCaptureResolution, { status: 'FAILED' | 'CAPTURED' }>,
+		ball: CaptureBall,
 		rarity: PokemonRarity,
 		chance: number,
 	): BattleCaptureResponse {
 		if (resolution.status === 'FAILED') {
 			return {
 				outcome: 'FAILED',
-				item: 'POKE_BALL',
+				item: ball,
 				rarity,
 				chance,
 				pokemon: null,
 				alreadyOwned: false,
 				evolutions: [],
+				...resolution.balls,
 			};
 		}
 		return {
 			outcome: 'CAPTURED',
-			item: 'POKE_BALL',
+			item: ball,
 			rarity,
 			chance,
 			pokemon: {
@@ -452,10 +504,12 @@ export class RoguelikeBattleUseCase {
 			},
 			alreadyOwned: resolution.alreadyOwned,
 			evolutions: resolution.evolutions,
+			...resolution.balls,
 		};
 	}
 
 	// Explosion, recoil or Leech Seed can win the battle with no participant standing: no XP then.
+	// Exp. Share: every other party Pokémon still standing gets half of a fighter's share.
 	private calculateExperienceAwards(
 		party: CampaignPartyPokemon[],
 		activePokemonId: string,
@@ -464,16 +518,14 @@ export class RoguelikeBattleUseCase {
 		baseExperience: number,
 		defeatedLevel: number,
 		multiplier: number,
-	): Array<{ userPokemonId: string; amount: number }> {
-		const participants = party.filter((member) => {
-			if (!participatingPokemonIds.includes(member.id)) {
-				return false;
-			}
+	): ExperienceAward[] {
+		const standing = party.filter((member) => {
 			const currentHp = member.id === activePokemonId
 				? activePokemonHp
 				: member.currentHp ?? member.battleStats.hp;
 			return currentHp > 0;
 		});
+		const participants = standing.filter(({ id }) => participatingPokemonIds.includes(id));
 		if (participants.length === 0) {
 			return [];
 		}
@@ -484,7 +536,13 @@ export class RoguelikeBattleUseCase {
 			participants.length,
 			multiplier,
 		);
-		return participants.map(({ id }) => ({ userPokemonId: id, amount }));
+		const sharedAmount = Math.floor(amount / 2);
+		return [
+			...participants.map(({ id }) => ({ userPokemonId: id, amount, shared: false })),
+			...standing
+				.filter(({ id }) => !participatingPokemonIds.includes(id) && sharedAmount > 0)
+				.map(({ id }) => ({ userPokemonId: id, amount: sharedAmount, shared: true })),
+		];
 	}
 
 	private toPlayerCombatant(
@@ -523,7 +581,9 @@ export class RoguelikeBattleUseCase {
 		});
 	}
 
-	private async findActiveBattle(userId: string): Promise<{ battle: ActiveBattle; isBoss: boolean }> {
+	private async findActiveBattle(
+		userId: string,
+	): Promise<{ battle: ActiveBattle; isBoss: boolean; balls: BallCounts; perks: CampaignPerks }> {
 		const progress = await this.userMapRepository.findByUserId(userId);
 		if (!progress) {
 			throw new NotFoundException('Não existe uma batalha ativa');
@@ -545,6 +605,12 @@ export class RoguelikeBattleUseCase {
 
 		return {
 			isBoss: node.type === 'BOSS',
+			balls: {
+				pokeBalls: progress.pokeBalls ?? 0,
+				greatBalls: progress.greatBalls ?? 0,
+				masterBalls: progress.masterBalls ?? 0,
+			},
+			perks: readCampaignPerks(progress.perks),
 			battle: {
 				...battle,
 				participatingPokemonIds: battle.participatingPokemonIds

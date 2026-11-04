@@ -51,7 +51,8 @@ do not need a body.
 | `GET` | `/game/map/battle` | Bearer | Retrieve the current battle |
 | `POST` | `/game/map/battle/start` | Bearer | Start/restart the battle with a party Pokémon |
 | `POST` | `/game/map/battle/turn` | Bearer | Send a move; server calculates the turn |
-| `POST` | `/game/map/battle/capture` | ****** Try to catch the defeated encounter with a Poké Ball |
+| `POST` | `/game/map/battle/capture` | Bearer | Try to catch the defeated encounter (body `{ "ball": "POKE_BALL" }`, optional) |
+| `POST` | `/game/map/shop/choose` | Bearer | Take one of the three perks of the current shop |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
 | `GET` | `/market/sales` | Bearer | List Pokémon other trainers are selling, and the user's coins |
@@ -598,7 +599,8 @@ and `damageClass`). Repeating the request for the current node returns the same
 saved encounter. Other node types return `"encounter": null`.
 
 - `BATTLE` and `BOSS`: a Pokémon of the gym's type.
-- `EVENT`: a Pokémon of a type no gym covers (Normal, Fighting, Bug, Flying,
+- `EVENT` (shown to players as **"Pokémon selvagem"**; the API value stays
+  `EVENT`): a Pokémon of a type no gym covers (Normal, Fighting, Bug, Flying,
   Dragon, Ice, and similar), such as Pidgey, Eevee, or Snorlax, following the
   same rarity rules as battles. It is fought and captured like any battle.
 - The wild Pokémon's level is the floor index (capped at 100).
@@ -637,7 +639,8 @@ saved encounter. Other node types return `"encounter": null`.
 
 Entering a `HEAL` node restores all party members' current HP to their
 level-based maximum. Fetch `GET /users/me/party` after entering to refresh HP.
-`SHOP` nodes currently have no gameplay effect.
+Entering a `SHOP` node draws three different perks (see Shop perks); the
+enter response and `GET /game/map/progress` return them in `shop`.
 
 ### Battle turn flow
 
@@ -679,12 +682,14 @@ rules in Battle rules.
 On `VICTORY`, each participating Pokémon still standing receives an equal
 share of `floor(baseExperience × defeatedLevel × multiplier ÷ (7 × standingParticipants))`.
 The base experience is stored per species; regular encounters use a multiplier
-of `1`, and bosses use `1.5`. Pokémon that fainted or did not participate do
-not receive XP. The response's `experienceAwarded` array identifies each
-collection-entry ID and the amount received. XP is cumulative; all Pokémon use
+of `1`, and bosses use `1.5`. **Exp. Share** is always on in the campaign: every
+other party Pokémon still standing that did not fight receives half of a
+fighter's share (`floor(share / 2)`). Fainted Pokémon receive nothing. The
+response's `experienceAwarded` array identifies each collection-entry ID, the
+amount received, and `shared` (`true` for the Exp. Share part). XP is cumulative; all Pokémon use
 the medium-fast level curve (`level³` total XP), with a level cap of 100.
 Level-ups increase current HP by the increase in maximum HP. Trainer, trade,
-Lucky Egg, Exp. Share, and EV bonuses are not implemented.
+Lucky Egg, and EV bonuses are not implemented.
 
 Turn response:
 
@@ -839,13 +844,27 @@ outcomes return an empty `experienceAwarded` array and `coinsAwarded: 0`. No cap
 `evolutions` lists the Pokémon that evolved with the victory's XP (empty
 otherwise); see Evolutions.
 
-After a victory, the response sets `captureAvailable` to `true` and provides
-`capturePokemonId`. The option is also restored by `GET /game/map/progress`, so
-the frontend can offer it after reconnecting. To attempt capture, call
-`POST /game/map/battle/capture` without a body. The chance is drawn at random
-on each attempt, inside the window of the species' rarity (see Pokémon rarity),
-and returned with the result. The attempt uses a Poké Ball, does not consume
-tracked inventory, and resolves only once:
+**Balls:** each campaign starts with `2` Poké Balls; Great Balls and Master Balls
+only come from the shop. `GET /game/map/progress` returns `pokeBalls`,
+`greatBalls` and `masterBalls` (how many are left), and every capture attempt
+spends the ball thrown, caught or not. Choose it with the optional body
+`{ "ball": "POKE_BALL" | "GREAT_BALL" | "MASTER_BALL" }` (no body = Poké Ball):
+
+- `POKE_BALL`: the chance drawn in the rarity window.
+- `GREAT_BALL`: that chance + 15 points (up to 100).
+- `MASTER_BALL`: always catches, but not mythical or legendary Pokémon (`400`).
+
+With no ball of any kind left, a victory offers no capture
+(`captureAvailable: false`). Throwing a ball you do not have returns `400`
+("Você não tem Poké Bolas", "Grandes Bolas" or "Bolas Mestras").
+
+After a victory with Poké Balls left, the response sets `captureAvailable` to
+`true` and provides `capturePokemonId`. The option is also restored by
+`GET /game/map/progress`, so the frontend can offer it after reconnecting. To
+attempt capture, call `POST /game/map/battle/capture` without a body. The chance
+is drawn at random on each attempt, inside the window of the species' rarity
+(see Pokémon rarity), and returned with the result, together with the Poké Balls
+left (`pokeBalls`). The attempt resolves only once:
 
 ```json
 {
@@ -855,7 +874,10 @@ tracked inventory, and resolves only once:
   "chance": 38,
   "pokemon": { "userPokemonId": "<uuid>", "pokemonId": 95, "level": 6 },
   "alreadyOwned": false,
-  "evolutions": []
+  "evolutions": [],
+  "pokeBalls": 1,
+  "greatBalls": 0,
+  "masterBalls": 0
 }
 ```
 
@@ -878,13 +900,73 @@ Example victory reward:
   "captureAvailable": true,
   "capturePokemonId": 25,
   "experienceAwarded": [
-    { "userPokemonId": "<user-pokemon-uuid>", "amount": 35 }
+    { "userPokemonId": "<user-pokemon-uuid>", "amount": 35, "shared": false },
+    { "userPokemonId": "<bench-pokemon-uuid>", "amount": 17, "shared": true }
   ]
 }
 ```
 
 Trainer XP and level come only from online battles (see Profile); the
 campaign gives Pokémon experience and coins.
+
+### Shop perks
+
+Each `SHOP` node offers **three different perks**, drawn when the player enters
+it (the Master Ball comes up less often). The player takes **one, for free**, or
+moves on without taking any; leaving the node closes the offer. Perks that last
+until the end of the campaign are not offered again once taken.
+
+```json
+{ "shop": { "options": ["POKE_BALLS", "LUCKY_EGG", "RARE_CANDY"], "chosen": null } }
+```
+
+| Perk | Effect |
+|---|---|
+| `POKE_BALLS` | +2 Poké Balls |
+| `GREAT_BALL` | +1 Great Ball (+15 points of capture chance) |
+| `MASTER_BALL` | +1 Master Ball (always catches; not mythical or legendary) |
+| `FULL_RESTORE` | Restores HP and status of the whole party now |
+| `REVIVE` | Fainted party Pokémon come back with half of their maximum HP |
+| `RARE_CANDY` | +2 levels for one party Pokémon (may evolve it); needs `userPokemonId` |
+| `LUCKY_EGG` | +50% XP in every victory until the campaign ends |
+| `AMULET_COIN` | Double coins from battles until the campaign ends (not the completion bonus) |
+| `LEFTOVERS` | The player's Pokémon heals 1/16 of its maximum HP at the end of every turn |
+| `FOCUS_BAND` | Once per battle, a move that would knock the player's Pokémon out leaves it at 1 HP |
+| `PROTEIN` | Every Pokémon entering a battle starts with +1 Attack and +1 Special Attack stage |
+| `RARE_INCENSE` | The next 3 wild encounters favor the rarer species (stacks) |
+
+```http
+POST /api/game/map/shop/choose
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{ "perk": "RARE_CANDY", "userPokemonId": "<party-pokemon-uuid>" }
+```
+
+The response `200` has the perk, the balls left (`pokeBalls`, `greatBalls`,
+`masterBalls`), the lasting `perks`, and `evolutions` (from a Rare Candy):
+
+```json
+{
+  "perk": "RARE_CANDY",
+  "pokeBalls": 2,
+  "greatBalls": 0,
+  "masterBalls": 0,
+  "perks": { "luckyEgg": true, "rareIncenseEncounters": 2 },
+  "evolutions": []
+}
+```
+
+`perks` (also in `GET /game/map/progress`) has `luckyEgg`, `amuletCoin`,
+`leftovers`, `focusBand`, `protein` (`true` when owned) and
+`rareIncenseEncounters` (encounters still boosted). Errors: `400` when there is
+no open shop on the current node, a perk was already taken there, the perk was
+not offered, or the Rare Candy has no party Pokémon (or it is level 100); `404`
+for a Pokémon that is not in the party.
+
+In battle, the Leftovers heal appears as a `HEAL` event with
+`"source": "LEFTOVERS"`, and the Focus Band as a `FOCUS_BAND` event right after
+the hit it softened.
 
 ### Evolutions
 
@@ -1371,6 +1453,5 @@ database is unavailable.
 These features do not have routes yet and cannot be integrated by the frontend
 against the current backend:
 
-- effects for event and shop nodes;
 - trainer/trade/item/EV bonuses and critical hits;
 - turn timers for online battles.

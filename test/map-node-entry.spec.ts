@@ -84,6 +84,7 @@ describe('entering roguelike map nodes', () => {
 			mapId: map.mapId,
 			node: startNode,
 			encounter: null,
+			shop: null,
 		});
 		expect(context.userMapRepository.startProgress).toHaveBeenCalledWith(
 			'user-1',
@@ -133,6 +134,7 @@ describe('entering roguelike map nodes', () => {
 			[startNode.id, battleNode.id],
 			25,
 			false,
+			{ shopOffer: null },
 		);
 		await context.close();
 	});

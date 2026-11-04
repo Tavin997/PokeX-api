@@ -163,6 +163,14 @@ model UserMapProgress {
   // userPokemonId -> experience earned in this campaign.
   experienceData           Json     @default("{}") @map("experience_data")
   capturedPokemonIds       String[] @default([]) @map("captured_pokemon_ids")
+  // Every capture attempt spends one ball; the campaign starts with 2 Poké Balls.
+  pokeBalls                Int      @default(2) @map("poke_balls")
+  greatBalls               Int      @default(0) @map("great_balls")
+  masterBalls              Int      @default(0) @map("master_balls")
+  // Shop perks that last until the campaign ends (CampaignPerks).
+  perks                    Json     @default("{}")
+  // The three perks drawn for the current SHOP node and the one chosen (ShopOffer).
+  shopOffer                Json?    @map("shop_offer")
   expiresAt                DateTime @map("expires_at")
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeEncounterPokemon   Pokemon? @relation("ActiveEncounterPokemon", fields: [activeEncounterPokemonId], references: [id], onDelete: SetNull)

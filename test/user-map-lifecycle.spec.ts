@@ -269,6 +269,7 @@ describe('campaign map lifecycle', () => {
 				partyData: party,
 				createdAt: startedAt,
 				expiresAt,
+				pokeBalls: 2,
 			},
 			update: {
 				mapData: map,
@@ -281,6 +282,11 @@ describe('campaign map lifecycle', () => {
 				pendingCapturePokemonId: null,
 				pendingCaptureLevel: null,
 				activeBattleData: Prisma.DbNull,
+				pokeBalls: 2,
+				greatBalls: 0,
+				masterBalls: 0,
+				perks: {},
+				shopOffer: Prisma.DbNull,
 			},
 		});
 		await moduleRef.close();

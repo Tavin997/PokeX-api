@@ -36,10 +36,15 @@ export interface VolatileState {
 	transform?: { types: string[]; stats: StatTable; moves: BattleMove[]; pp: Record<string, number> };
 }
 
-// Reflect and Light Screen protect the side, whoever is in battle.
+// Reflect and Light Screen protect the side, whoever is in battle. Leftovers and Focus Band are
+// campaign shop perks of the player's side.
 export interface SideConditions {
 	reflectTurns?: number;
 	lightScreenTurns?: number;
+	// Heals 1/16 of the maximum HP at the end of every turn.
+	leftovers?: boolean;
+	// Still unused this battle: the next move that would knock the Pokémon out leaves it at 1 HP.
+	focusBand?: boolean;
 }
 
 export interface Combatant {
@@ -73,7 +78,7 @@ export type BattleEvent =
 		effectiveness?: number;
 		hits?: number;
 	}
-	| { type: 'HEAL'; side: SideKey; amount: number; currentHp: number }
+	| { type: 'HEAL'; side: SideKey; amount: number; currentHp: number; source?: 'LEFTOVERS' }
 	| { type: 'MISS'; side: SideKey }
 	| { type: 'NO_EFFECT'; side: SideKey }
 	| { type: 'FAILED'; side: SideKey }
@@ -89,6 +94,7 @@ export type BattleEvent =
 	| { type: 'SCREEN'; side: SideKey; screen: 'REFLECT' | 'LIGHT_SCREEN' }
 	| { type: 'TRANSFORM'; side: SideKey; into: string }
 	| { type: 'NOTHING_HAPPENED'; side: SideKey }
+	| { type: 'FOCUS_BAND'; side: SideKey }
 	| { type: 'FAINT'; side: SideKey };
 
 // One executed attack, kept for the turn animation: who used what and how much damage it dealt.
@@ -193,6 +199,7 @@ class TurnContext {
 	readonly events: BattleEvent[] = [];
 	readonly actions: TurnAction[] = [];
 	readonly faintOrder: SideKey[] = [];
+	private readonly focusBandSides: SideKey[] = [];
 
 	constructor(
 		readonly sides: Record<SideKey, Combatant>,
@@ -213,14 +220,32 @@ class TurnContext {
 		return dealt;
 	}
 
-	heal(side: SideKey, amount: number) {
+	heal(side: SideKey, amount: number, source?: 'LEFTOVERS') {
 		const combatant = this.sides[side];
 		const healed = Math.min(combatant.stats.hp - combatant.currentHp, Math.max(0, amount));
 		if (healed > 0) {
 			combatant.currentHp += healed;
-			this.events.push({ type: 'HEAL', side, amount: healed, currentHp: combatant.currentHp });
+			this.events.push({ type: 'HEAL', side, amount: healed, currentHp: combatant.currentHp, ...(source ? { source } : {}) });
 		}
 		return healed;
+	}
+
+	// Focus Band: a move that would knock out a Pokémon with more than 1 HP leaves it at 1, once per battle.
+	holdOn(side: SideKey, amount: number): number {
+		const target = this.sides[side];
+		if (!target.side.focusBand || target.currentHp <= 1 || amount < target.currentHp) {
+			return amount;
+		}
+		target.side.focusBand = false;
+		this.focusBandSides.push(side);
+		return target.currentHp - 1;
+	}
+
+	// The Focus Band events go right after the hit they softened.
+	flushFocusBand() {
+		for (const side of this.focusBandSides.splice(0)) {
+			this.events.push({ type: 'FOCUS_BAND', side });
+		}
 	}
 
 	checkFaint(side: SideKey) {
@@ -531,7 +556,8 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 			context.events.push({ type: target.level > user.level ? 'FAILED' : 'MISS', side });
 			return;
 		}
-		dealt = context.damage(targetSide, target.currentHp, 'MOVE', { effectiveness: 1 });
+		dealt = context.damage(targetSide, context.holdOn(targetSide, target.currentHp), 'MOVE', { effectiveness: 1 });
+		context.flushFocusBand();
 	} else {
 		const count = hitCount(context, effect);
 		let landed = 0;
@@ -540,7 +566,7 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 				? fixedDamage(context, user, effect)
 				: calculateDamage(context, user, target, move, effectiveness, effect.power ?? move.power ?? 0);
 			const before = target.currentHp;
-			target.currentHp = Math.max(0, target.currentHp - amount);
+			target.currentHp = Math.max(0, target.currentHp - context.holdOn(targetSide, amount));
 			dealt += before - target.currentHp;
 			landed += 1;
 		}
@@ -553,6 +579,7 @@ function damagingMove(context: TurnContext, side: SideKey, move: BattleMove, eff
 			effectiveness: effect.fixedDamage !== undefined ? 1 : effectiveness,
 			...(landed > 1 ? { hits: landed } : {}),
 		});
+		context.flushFocusBand();
 		context.checkFaint(targetSide);
 	}
 	context.actions.push({ side, moveId: move.id, moveName: move.name, damage: dealt });
@@ -797,6 +824,9 @@ function endOfTurn(context: TurnContext, side: SideKey): void {
 	if (context.alive(side) && (combatant.volatile.trapTurns ?? 0) > 0) {
 		context.damage(side, Math.max(1, Math.floor(maxHp / 8)), 'TRAP');
 		combatant.volatile.trapTurns = (combatant.volatile.trapTurns ?? 1) - 1 || undefined;
+	}
+	if (context.alive(side) && combatant.side.leftovers) {
+		context.heal(side, Math.max(1, Math.floor(maxHp / 16)), 'LEFTOVERS');
 	}
 }
 

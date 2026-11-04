@@ -36,6 +36,7 @@ export class EnterMapNodeResponseDto {
 	mapId!: string;
 	node!: MapNode;
 	encounter!: BattlePokemonDto | null;
+	shop!: { options: string[]; chosen: string | null } | null;
 }
 
 export class MapProgressDto {
@@ -45,6 +46,11 @@ export class MapProgressDto {
 	availableNodeIds!: string[];
 	captureAvailable!: boolean;
 	capturePokemonId!: number | null;
+	pokeBalls!: number;
+	greatBalls!: number;
+	masterBalls!: number;
+	perks!: Record<string, boolean | number>;
+	shop!: { options: string[]; chosen: string | null } | null;
 }
 
 export class CreateMapDto {
