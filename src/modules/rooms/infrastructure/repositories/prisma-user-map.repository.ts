@@ -147,14 +147,16 @@ export class PrismaUserMapRepository implements UserMapRepository {
 			) {
 				return { status: 'NOT_COMPLETE' };
 			}
-			if (result === 'DEFEAT') {
-				const party = await transaction.userPokemon.findMany({
-					where: { userId, inParty: true },
-					select: { currentHp: true },
-				});
-				if (party.some(isAbleToBattle)) {
-					return { status: 'NOT_DEFEATED' };
-				}
+			// A boss defeat also clears the encounter, so a victory needs someone still standing.
+			const party = await transaction.userPokemon.findMany({
+				where: { userId, inParty: true },
+				select: { currentHp: true },
+			});
+			if (result === 'VICTORY' && !party.some(isAbleToBattle)) {
+				return { status: 'NOT_COMPLETE' };
+			}
+			if (result === 'DEFEAT' && party.some(isAbleToBattle)) {
+				return { status: 'NOT_DEFEATED' };
 			}
 
 			const history = await this.recordHistory(transaction, userId, progress, result, finishedAt);

@@ -481,9 +481,13 @@ Campaign lifecycle routes (all require the authenticated user's token):
   finish the campaign as a defeat; it returns the history entry (see below). While the party
   has no Pokémon able to battle, entering a new node returns `400`. Calling
   `defeat` while any party Pokémon still has HP also returns `400`. After the user
-  defeats the final boss, call `POST /game/map/complete`. It also returns
+  defeats the final boss, call `POST /game/map/complete`, right after the capture
+  or, when the victory offers none (no balls left), right after the battle: the boss
+  node has no next node, so nothing else moves the campaign forward. It also returns
   the history entry and deletes the map, node progress, and active encounter or
-  battle state. Starting a new map also replaces the old campaign.
+  battle state. `complete` returns `400` while the boss battle is not over and also
+  after losing it (no party Pokémon able to battle; use `defeat`). Starting a new map
+  also replaces the old campaign.
 
 Expired campaigns are unavailable and are removed from storage automatically.
 If the user does not complete the run, its saved state is deleted after 24

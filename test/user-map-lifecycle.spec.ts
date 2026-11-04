@@ -645,7 +645,7 @@ describe('campaign map lifecycle', () => {
 						{ id: 'party-pokemon-1', pokemonId: 74, level: 5, pokemon: { name: 'geodude', frontSpriteUrl: 'geodude.png' } },
 						{ id: 'captured-1', pokemonId: 95, level: 8, pokemon: { name: 'onix', frontSpriteUrl: 'onix.png' } },
 					]
-					: [{ id: 'party-pokemon-1', level: 1, pokemon: { stats: [{ name: 'hp', baseStat: 45 }] } }])),
+					: [{ id: 'party-pokemon-1', level: 1, currentHp: null, pokemon: { stats: [{ name: 'hp', baseStat: 45 }] } }])),
 				update: updatePokemon,
 			},
 		};
@@ -714,6 +714,47 @@ describe('campaign map lifecycle', () => {
 			create: { userId: 'user-1', gym: 1 },
 			update: {},
 		});
+		await moduleRef.close();
+	});
+
+	it('does not count a lost boss battle as a victory', async () => {
+		const create = jest.fn();
+		const transaction = {
+			$queryRaw: jest.fn().mockResolvedValue([]),
+			userMapProgress: {
+				findUnique: jest.fn().mockResolvedValue({
+					mapData: {
+						mapId: 'map-1',
+						startNodeId: 'start',
+						bossNodeId: 'boss',
+						floors: [{ index: 1, nodes: [{ id: 'boss', type: 'BOSS', x: 50, nextNodeIds: [] }] }],
+					},
+					currentNodeId: 'boss',
+					activeEncounterPokemonId: null,
+					activeBattleData: null,
+					expiresAt: new Date(Date.now() + 60_000),
+				}),
+			},
+			userPokemon: { findMany: jest.fn().mockResolvedValue([{ currentHp: 0 }, { currentHp: 0 }]) },
+			campaignHistory: { create },
+		};
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUserMapRepository,
+				{
+					provide: PrismaService,
+					useValue: {
+						$transaction: (callback: (tx: typeof transaction) => unknown) =>
+							callback(transaction),
+					},
+				},
+			],
+		}).compile();
+
+		await expect(
+			moduleRef.get(PrismaUserMapRepository).finishCampaign('user-1', 'VICTORY', new Date()),
+		).resolves.toEqual({ status: 'NOT_COMPLETE' });
+		expect(create).not.toHaveBeenCalled();
 		await moduleRef.close();
 	});
 
