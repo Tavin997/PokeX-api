@@ -16,6 +16,8 @@ export interface MapProgressResponse extends BallCounts {
 	availableNodeIds: string[];
 	captureAvailable: boolean;
 	capturePokemonId: number | null;
+	// Level of the Pokémon offered for capture (the one just defeated).
+	captureLevel: number | null;
 	// (BallCounts) Balls for capture attempts: the campaign's plus the bag's.
 	// Shop perks that last until the campaign ends.
 	perks: CampaignPerks;
@@ -45,6 +47,7 @@ export class GetMapProgressUseCase {
 				availableNodeIds: [map.startNodeId],
 				captureAvailable: false,
 				capturePokemonId: null,
+				captureLevel: null,
 				...await this.campaignItems(userId, progress),
 				shop: null,
 			};
@@ -62,6 +65,7 @@ export class GetMapProgressUseCase {
 			availableNodeIds: currentNode.nextNodeIds,
 			captureAvailable: progress.pendingCapturePokemonId !== null,
 			capturePokemonId: progress.pendingCapturePokemonId,
+			captureLevel: progress.pendingCapturePokemonId === null ? null : progress.pendingCaptureLevel,
 			...await this.campaignItems(userId, progress),
 			shop: offer && offer.nodeId === progress.currentNodeId ? { options: offer.options, chosen: offer.chosen } : null,
 		};

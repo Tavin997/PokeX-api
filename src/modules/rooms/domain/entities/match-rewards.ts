@@ -5,6 +5,9 @@ export const BOSS_VICTORY_COINS = 30;
 export const CAMPAIGN_VICTORY_COINS = 100;
 // Poké Balls a campaign starts with; each capture attempt spends one.
 export const STARTING_POKE_BALLS = 2;
+// Campaign battles give the party twice the games' XP: a run is much shorter than a route, and the
+// gym's levels assume a party that grew at this pace.
+export const CAMPAIGN_EXPERIENCE_MULTIPLIER = 2;
 
 export const ONLINE_VICTORY_EXPERIENCE = 50;
 export const ONLINE_DEFEAT_EXPERIENCE = 15;

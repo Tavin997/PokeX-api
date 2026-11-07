@@ -3,6 +3,7 @@ import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import { pokemonStats } from '../../../battles/domain/battle-stats';
 import { createTrainerPokemon } from '../../../pokemon/infrastructure/pokemon-progression';
+import { STARTER_LEVEL } from '../../domain/entities/pokemon-experience';
 import { hideEvolutionLevels } from '../../domain/entities/hidden-evolution-levels';
 import {
 	BattleInProgressError,
@@ -231,7 +232,7 @@ export class PrismaUsersRepository implements UsersRepository {
 				nextPartySlot += 1;
 			}
 
-			await createTrainerPokemon(transaction, userId, pokemonId, 1, { inParty: true, partySlot: nextPartySlot });
+			await createTrainerPokemon(transaction, userId, pokemonId, STARTER_LEVEL, { inParty: true, partySlot: nextPartySlot });
 			const updatedUser = await transaction.user.findUniqueOrThrow({ where: { id: userId } });
 
 			await transaction.pokedexEntry.upsert({

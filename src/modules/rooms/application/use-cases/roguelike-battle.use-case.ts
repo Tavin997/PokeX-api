@@ -43,14 +43,18 @@ import {
 	readItemEffect,
 	toHeldItem,
 } from '../../../items/domain/entities/item-effect';
-import { calculateBattleExperience, MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
+import { calculateBattleExperience } from '../../../users/domain/entities/pokemon-experience';
 import { drawCaptureChance } from '../../../pokemon/domain/entities/pokemon-rarity';
 import {
 	ActiveBattle,
 	BattleStatus,
 	isActiveBattle,
 } from '../../domain/entities/active-battle.entity';
-import { BATTLE_VICTORY_COINS, BOSS_VICTORY_COINS } from '../../domain/entities/match-rewards';
+import {
+	BATTLE_VICTORY_COINS,
+	BOSS_VICTORY_COINS,
+	CAMPAIGN_EXPERIENCE_MULTIPLIER,
+} from '../../domain/entities/match-rewards';
 import {
 	AMULET_COIN_MULTIPLIER,
 	CampaignPerks,
@@ -58,6 +62,7 @@ import {
 	readCampaignPerks,
 } from '../../domain/entities/campaign-perks.entity';
 import { BALL_BONUS, BALL_NAMES } from '../../domain/entities/capture-balls';
+import { encounterLevel, topPartyLevel } from '../../domain/entities/encounter-level';
 import { isRoguelikeMap, MapNodeType } from '../../domain/entities/roguelike-map.entity';
 import {
 	BallCounts,
@@ -270,10 +275,13 @@ export class RoguelikeBattleUseCase {
 			}
 		} else {
 			const enemyData = await this.getSpecies(progress.activeEncounterPokemonId);
-			const floor = progress.mapData.floors.find((item) =>
-				item.nodes.some(({ id }) => id === node.id),
+			// The level drawn on entering the node (the one shown to the player); encounters saved
+			// before it was stored use the current rule.
+			const enemyLevel = progress.activeEncounterLevel ?? encounterLevel(
+				progress.mapData,
+				node.id,
+				topPartyLevel(await this.userMapRepository.findParty(userId)),
 			);
-			const enemyLevel = Math.min(MAX_POKEMON_LEVEL, Math.max(1, floor?.index ?? 1));
 			const enemyMoves = this.requireMoves(enemyData.name, wildMoves(enemyData, enemyLevel));
 			const enemyMaxHp = pokemonStats(enemyData.stats, enemyLevel).hp;
 			battle = {
@@ -518,7 +526,7 @@ export class RoguelikeBattleUseCase {
 				battle.participatingPokemonIds ?? [battle.playerUserPokemonId],
 				enemyData.baseExperience,
 				battle.enemyLevel,
-				(battle.experienceMultiplier ?? 1) * (perks.luckyEgg ? LUCKY_EGG_MULTIPLIER : 1),
+				CAMPAIGN_EXPERIENCE_MULTIPLIER * (battle.experienceMultiplier ?? 1) * (perks.luckyEgg ? LUCKY_EGG_MULTIPLIER : 1),
 			)
 			: [];
 		// The shop's Amulet Coin, or one held by a Pokémon that fought, doubles the coins (not both).

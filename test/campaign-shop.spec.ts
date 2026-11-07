@@ -47,7 +47,7 @@ describe('campaign shop', () => {
 				shopOffer: null,
 				perks,
 			}),
-			findParty: jest.fn().mockResolvedValue([{ currentHp: 10 }]),
+			findParty: jest.fn().mockResolvedValue([{ currentHp: 10, level: 5 }]),
 			advanceProgress: jest.fn().mockResolvedValue(true),
 		};
 		const pokemonRepository = {
@@ -84,6 +84,7 @@ describe('campaign shop', () => {
 		expect(userMapRepository.advanceProgress.mock.calls[0][6]).toEqual({
 			shopOffer: null,
 			perks: { luckyEgg: true },
+			encounterLevel: 3,
 		});
 	});
 
@@ -328,8 +329,8 @@ describe('shop perks in campaign battles', () => {
 		const normal = await plain.useCase.turn('user-1', 101);
 		const withPerks = await boosted.useCase.turn('user-1', 101);
 
-		expect(normal.experienceAwarded[0].amount).toBe(7);
-		expect(withPerks.experienceAwarded[0].amount).toBe(10);
+		expect(normal.experienceAwarded[0].amount).toBe(14);
+		expect(withPerks.experienceAwarded[0].amount).toBe(21);
 		expect(normal.coinsAwarded).toBe(10);
 		expect(withPerks.coinsAwarded).toBe(20);
 	});

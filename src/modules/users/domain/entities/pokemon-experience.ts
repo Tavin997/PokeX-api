@@ -1,4 +1,6 @@
 export const MAX_POKEMON_LEVEL = 100;
+// Starters arrive at level 5, as in the games.
+export const STARTER_LEVEL = 5;
 
 export function calculateLevelFromExperience(experience: number): number {
 	let level = 1;

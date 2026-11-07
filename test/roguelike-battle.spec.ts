@@ -170,6 +170,8 @@ describe('roguelike server-authoritative battles', () => {
 			mapData: map,
 			currentNodeId: battleNode.id,
 			activeEncounterPokemonId: 25,
+			// Drawn when the node was entered: the battle keeps it.
+			activeEncounterLevel: 1,
 			activeBattleData: null,
 		};
 		const userMapRepository = {
@@ -208,7 +210,7 @@ describe('roguelike server-authoritative battles', () => {
 		});
 		expect(userMapRepository.startBattle).toHaveBeenCalledWith(
 			'user-1',
-			expect.objectContaining({ status: 'ACTIVE', playerUserPokemonId: player.id }),
+			expect.objectContaining({ status: 'ACTIVE', playerUserPokemonId: player.id, enemyLevel: 1 }),
 			player.id,
 			player.currentHp,
 		);
@@ -258,7 +260,7 @@ describe('roguelike server-authoritative battles', () => {
 		const response = await moduleRef.get(RoguelikeBattleUseCase).turn('user-1', 101);
 		expect(response).toMatchObject({
 			outcome: 'VICTORY',
-			experienceAwarded: [{ userPokemonId: player.id, amount: 7 }],
+			experienceAwarded: [{ userPokemonId: player.id, amount: 14 }],
 			coinsAwarded: 10,
 			turn: 3,
 			enemy: { currentHp: 0 },
@@ -270,7 +272,7 @@ describe('roguelike server-authoritative battles', () => {
 			null,
 			player.id,
 			expect.any(Number),
-			[{ userPokemonId: player.id, experience: 7 }],
+			[{ userPokemonId: player.id, experience: 14 }],
 			{ pokemonId: 25, level: 1 },
 			10,
 			{ status: null, sleepTurns: null },
@@ -439,14 +441,14 @@ describe('roguelike server-authoritative battles', () => {
 		const response = await moduleRef.get(RoguelikeBattleUseCase).turn('user-1', 101);
 
 		expect(response.experienceAwarded).toEqual([
-			{ userPokemonId: player.id, amount: 5, shared: false },
-			{ userPokemonId: secondPlayer.id, amount: 5, shared: false },
-			{ userPokemonId: benchPokemon.id, amount: 2, shared: true },
+			{ userPokemonId: player.id, amount: 10, shared: false },
+			{ userPokemonId: secondPlayer.id, amount: 10, shared: false },
+			{ userPokemonId: benchPokemon.id, amount: 5, shared: true },
 		]);
 		expect(userMapRepository.updateBattle.mock.calls[0][5]).toEqual([
-			{ userPokemonId: player.id, experience: 5 },
-			{ userPokemonId: secondPlayer.id, experience: 5 },
-			{ userPokemonId: benchPokemon.id, experience: 2 },
+			{ userPokemonId: player.id, experience: 10 },
+			{ userPokemonId: secondPlayer.id, experience: 10 },
+			{ userPokemonId: benchPokemon.id, experience: 5 },
 		]);
 		await moduleRef.close();
 	});

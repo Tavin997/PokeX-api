@@ -10,7 +10,6 @@ import {
 	PokemonRepository,
 	wildMoves,
 } from '../../../pokemon/domain/repositories/pokemon.repository';
-import { MAX_POKEMON_LEVEL } from '../../../users/domain/entities/pokemon-experience';
 import { isAbleToBattle } from '../../../users/domain/entities/pokemon-health';
 import { UserMapRepository } from '../../domain/repositories/user-map.repository';
 import { PokemonRarity } from '@prisma/client';
@@ -21,6 +20,7 @@ import {
 	readShopOffer,
 	ShopOffer,
 } from '../../domain/entities/campaign-perks.entity';
+import { encounterLevel, topPartyLevel } from '../../domain/entities/encounter-level';
 import { EncounterNodeType, pickEncounterSpecies } from '../../domain/entities/encounter-rules';
 import { Gym } from '../../domain/entities/gym.entity';
 import {
@@ -48,6 +48,7 @@ interface BattlePokemonResponse {
 	backSpriteUrl: string | null;
 	types: unknown;
 	stats: unknown;
+	level: number;
 	moves: BattleMoveResponse[];
 }
 
@@ -98,9 +99,14 @@ export class EnterMapNodeUseCase {
 		}
 
 		if (progress.currentNodeId === node.id) {
+			// Encounters saved before levels were stored fall back to the current rule.
 			const encounter = progress.activeEncounterPokemonId === null
 				? null
-				: await this.findEncounter(progress.activeEncounterPokemonId, this.encounterLevel(map, node.id));
+				: await this.findEncounter(
+					progress.activeEncounterPokemonId,
+					progress.activeEncounterLevel ??
+						encounterLevel(map, node.id, topPartyLevel(await this.userMapRepository.findParty(userId))),
+				);
 			const offer = readShopOffer(progress.shopOffer);
 			const shop = offer && offer.nodeId === node.id ? { options: offer.options, chosen: offer.chosen } : null;
 			return { mapId: map.mapId, node, encounter, shop };
@@ -129,8 +135,9 @@ export class EnterMapNodeUseCase {
 		// The Rare Incense boosts the next encounters, one per node with a wild Pokémon.
 		const perks = readCampaignPerks(progress.perks);
 		const incense = this.isEncounterNode(node.type) && (perks.rareIncenseEncounters ?? 0) > 0;
+		const level = encounterLevel(map, node.id, topPartyLevel(party));
 		const encounter = this.isEncounterNode(node.type)
-			? await this.getRandomEncounter(getMapGym(map), node.type, incense, this.encounterLevel(map, node.id))
+			? await this.getRandomEncounter(getMapGym(map), node.type, incense, level)
 			: null;
 		const shopOffer: ShopOffer | null = node.type === 'SHOP'
 			? { nodeId: node.id, options: drawShopOffer(perks), chosen: null }
@@ -143,7 +150,11 @@ export class EnterMapNodeUseCase {
 			[...progress.visitedNodeIds, node.id],
 			encounter?.id ?? null,
 			node.type === 'HEAL',
-			{ shopOffer, ...(incense ? { perks: this.spendIncense(perks) } : {}) },
+			{
+				shopOffer,
+				...(incense ? { perks: this.spendIncense(perks) } : {}),
+				...(encounter ? { encounterLevel: level } : {}),
+			},
 		);
 		if (!updated) {
 			throw new ConflictException('O progresso do mapa foi atualizado em outra requisição');
@@ -160,12 +171,6 @@ export class EnterMapNodeUseCase {
 	private spendIncense({ rareIncenseEncounters, ...perks }: CampaignPerks): CampaignPerks {
 		const left = (rareIncenseEncounters ?? 0) - 1;
 		return left > 0 ? { ...perks, rareIncenseEncounters: left } : perks;
-	}
-
-	// The wild Pokémon's level is the floor index (as the battle uses).
-	private encounterLevel(map: RoguelikeMap, nodeId: string): number {
-		const floor = map.floors.find(({ nodes }) => nodes.some(({ id }) => id === nodeId));
-		return Math.min(MAX_POKEMON_LEVEL, Math.max(1, floor?.index ?? 1));
 	}
 
 	private findNode(map: RoguelikeMap, nodeId: string): MapNode | undefined {
@@ -216,6 +221,7 @@ export class EnterMapNodeUseCase {
 			backSpriteUrl: pokemon.backSpriteUrl,
 			types: pokemon.types,
 			stats: pokemon.stats,
+			level,
 			moves: moves.map((move) => ({
 				id: move.id,
 				name: move.name,

@@ -159,6 +159,8 @@ model UserMapProgress {
   currentNodeId            String?  @map("current_node_id")
   visitedNodeIds           String[] @default([]) @map("visited_node_ids")
   activeEncounterPokemonId Int?     @map("active_encounter_pokemon_id")
+  // Level drawn for the encounter when the node was entered (gym band capped by the party).
+  activeEncounterLevel     Int?     @map("active_encounter_level")
   pendingCapturePokemonId  Int?     @map("pending_capture_pokemon_id")
   pendingCaptureLevel      Int?     @map("pending_capture_level")
   activeBattleData         Json?    @map("active_battle_data")

@@ -1,4 +1,5 @@
 import { GenerateRoguelikeMapUseCase } from '../src/modules/rooms/application/use-cases/generate-roguelike-map.use-case';
+import { encounterLevel, topPartyLevel } from '../src/modules/rooms/domain/entities/encounter-level';
 import { GYMS } from '../src/modules/rooms/domain/entities/gym.entity';
 import { MapNode, RoguelikeMap } from '../src/modules/rooms/domain/entities/roguelike-map.entity';
 
@@ -63,11 +64,12 @@ describe('gym campaign map generation', () => {
 	});
 
 	it.each(GYMS.map((gym) => [gym.number, gym]))(
-		'puts exactly %i0 battles on every path of the gym map',
+		'puts exactly the minimum battles of gym %i on every path of the map',
 		(_, gym) => {
 			const map = new GenerateRoguelikeMapUseCase().execute(gym);
 
-			expect(countBattlesOnEveryPath(map)).toEqual({ min: gym.number * 10, max: gym.number * 10 });
+			const battles = 10 + (gym.number - 1) * 2;
+			expect(countBattlesOnEveryPath(map)).toEqual({ min: battles, max: battles });
 		},
 	);
 
@@ -75,5 +77,30 @@ describe('gym campaign map generation', () => {
 		const generator = new GenerateRoguelikeMapUseCase();
 
 		expect(generator.execute().mapId).not.toBe(generator.execute().mapId);
+	});
+});
+
+describe('campaign encounter levels', () => {
+	const levelsOf = (gymNumber: number, topLevel: number) => {
+		const map = new GenerateRoguelikeMapUseCase().execute(GYMS[gymNumber - 1]);
+		const battleFloors = map.floors.filter(({ nodes }) => nodes.every(({ type }) => type === 'BATTLE'));
+		return {
+			first: encounterLevel(map, battleFloors[0].nodes[0].id, topLevel),
+			last: encounterLevel(map, battleFloors[battleFloors.length - 1].nodes[0].id, topLevel),
+			boss: encounterLevel(map, map.bossNodeId, topLevel),
+		};
+	};
+
+	it('spreads the gym band over the map and puts the boss at its own level', () => {
+		expect(levelsOf(1, 100)).toEqual({ first: 3, last: 12, boss: 14 });
+		expect(levelsOf(8, 100)).toEqual({ first: 43, last: 50, boss: 55 });
+	});
+
+	it('never puts a wild Pokémon more than 2 levels (the boss 4) above the strongest party member', () => {
+		expect(levelsOf(3, 15)).toEqual({ first: 17, last: 17, boss: 19 });
+	});
+
+	it('takes the strongest party member as the reference', () => {
+		expect(topPartyLevel([{ level: 5 }, { level: 12 }, { level: 7 }])).toBe(12);
 	});
 });

@@ -245,7 +245,8 @@ Store the access token securely and attach it to every protected request.
 
 Only IDs `1`, `4`, and `7` are accepted. A user can select a starter only if
 their collection is empty; selecting another starter returns `400`. The chosen
-starter is also marked as captured and placed in the party.
+starter is also marked as captured and placed in the party. Starters arrive at
+level 5.
 
 Starter and species responses contain an `evolutions` array of directly
 reachable species. For example, Bulbasaur lists Ivysaur; Ivysaur in turn lists
@@ -478,7 +479,7 @@ one gym, and only Pokémon of that gym's type appear in its battles and boss.
       "city": "Cerulean City",
       "type": "water",
       "badge": "Cascade",
-      "minimumBattles": 20,
+      "minimumBattles": 12,
       "unlocked": true,
       "completed": false,
       "badgeEarnedAt": null
@@ -642,8 +643,9 @@ that was already running when they were added only counts what happened after.
 The map has a `gym` field and these floors, from top to bottom:
 
 1. Floor `0`: the `START` node.
-2. Battle floors, with 2–4 `BATTLE` nodes each. A gym has `10 × gym number`
-   battle floors, so every path crosses exactly that many battles.
+2. Battle floors, with 2–4 `BATTLE` nodes each. A gym has `minimumBattles`
+   battle floors (10 in gym 1, two more per gym: 24 in gym 8), so every path
+   crosses exactly that many battles.
 3. After every three battle floors, and right before the boss, a rest floor
    with 2–4 nodes: the first is always `HEAL`, the others are `EVENT`, `SHOP`,
    or `HEAL`.
@@ -669,7 +671,25 @@ saved encounter. Other node types return `"encounter": null`.
   `EVENT`): a Pokémon of a type no gym covers (Normal, Fighting, Bug, Flying,
   Dragon, Ice, and similar), such as Pidgey, Eevee, or Snorlax, following the
   same rarity rules as battles. It is fought and captured like any battle.
-- The wild Pokémon's level is the floor index (capped at 100).
+- `encounter.level` is the wild Pokémon's level, drawn when the node is entered
+  and kept for the battle. Each gym has a level band in the style of FireRed,
+  spread over the map from the first battle floor to the last one, and the boss
+  has its own level:
+
+  | Gym | Wild levels | Boss |
+  | --- | --- | --- |
+  | 1 Brock | 3–12 | 14 |
+  | 2 Misty | 12–18 | 21 |
+  | 3 Lt. Surge | 18–24 | 26 |
+  | 4 Erika | 23–29 | 32 |
+  | 5 Koga | 28–35 | 38 |
+  | 6 Sabrina | 33–40 | 43 |
+  | 7 Blaine | 38–45 | 48 |
+  | 8 Giovanni | 43–50 | 55 |
+
+  A party that fell behind never meets a wall: a wild Pokémon is at most 2
+  levels above the party's strongest Pokémon when the node is entered, and the
+  boss at most 4.
 
 ```json
 {
@@ -688,6 +708,7 @@ saved encounter. Other node types return `"encounter": null`.
     "backSpriteUrl": "<url-or-null>",
     "types": ["rock", "ground"],
     "stats": [],
+    "level": 7,
     "moves": [
       {
         "id": 84,
@@ -747,8 +768,9 @@ rules in Battle rules.
 
 On `VICTORY`, each participating Pokémon still standing receives an equal
 share of `floor(baseExperience × defeatedLevel × multiplier ÷ (7 × standingParticipants))`.
-The base experience is stored per species; regular encounters use a multiplier
-of `1`, and bosses use `1.5`. **Exp. Share** is always on in the campaign: every
+The base experience is stored per species; the multiplier is `2` for every
+campaign battle (the runs are short and the gym levels assume this pace), times
+`1.5` for bosses. **Exp. Share** is always on in the campaign: every
 other party Pokémon still standing that did not fight receives half of a
 fighter's share (`floor(share / 2)`). Fainted Pokémon receive nothing. The
 response's `experienceAwarded` array identifies each collection-entry ID, the
@@ -976,7 +998,8 @@ Content-Type: application/json
 
 After a victory with Poké Balls left, the response sets `captureAvailable` to
 `true` and provides `capturePokemonId`. The option is also restored by
-`GET /game/map/progress`, so the frontend can offer it after reconnecting. To
+`GET /game/map/progress` (with `captureLevel`, the level of the Pokémon on
+offer), so the frontend can offer it after reconnecting. To
 attempt capture, call `POST /game/map/battle/capture` without a body. The chance
 is drawn at random on each attempt, inside the window of the species' rarity
 (see Pokémon rarity), and returned with the result, together with the Poké Balls

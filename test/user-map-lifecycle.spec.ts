@@ -200,9 +200,9 @@ describe('campaign map lifecycle', () => {
 			completed: true,
 			badgeEarnedAt: earnedAt,
 		});
-		expect(gyms[1]).toMatchObject({ leader: 'Misty', minimumBattles: 20, unlocked: true, completed: false });
+		expect(gyms[1]).toMatchObject({ leader: 'Misty', minimumBattles: 12, unlocked: true, completed: false });
 		expect(gyms[2]).toMatchObject({ leader: 'Lt. Surge', unlocked: false });
-		expect(gyms[7]).toMatchObject({ leader: 'Giovanni', type: 'ground', minimumBattles: 80 });
+		expect(gyms[7]).toMatchObject({ leader: 'Giovanni', type: 'ground', minimumBattles: 24 });
 		await moduleRef.close();
 	});
 
@@ -279,6 +279,7 @@ describe('campaign map lifecycle', () => {
 				currentNodeId: null,
 				visitedNodeIds: [],
 				activeEncounterPokemonId: null,
+				activeEncounterLevel: null,
 				pendingCapturePokemonId: null,
 				pendingCaptureLevel: null,
 				activeBattleData: Prisma.DbNull,

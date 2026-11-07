@@ -71,11 +71,12 @@ export type PerkChoiceResult =
 	| { status: 'POKEMON_REQUIRED' }
 	| { status: 'POKEMON_NOT_IN_PARTY' }
 	| { status: 'MAX_LEVEL' };
-// Saved together with the move to a new node: the shop drawn there (null clears the previous one) and
-// the perks after spending a Rare Incense encounter.
+// Saved together with the move to a new node: the shop drawn there (null clears the previous one),
+// the perks after spending a Rare Incense encounter and the level of the wild Pokémon met there.
 export interface NodeEntryUpdate {
 	shopOffer: ShopOffer | null;
 	perks?: CampaignPerks;
+	encounterLevel?: number;
 }
 
 export abstract class UserMapRepository {

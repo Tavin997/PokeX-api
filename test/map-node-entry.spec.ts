@@ -40,13 +40,16 @@ describe('entering roguelike map nodes', () => {
 			currentNodeId: string | null;
 			visitedNodeIds: string[];
 			activeEncounterPokemonId: number | null;
+			activeEncounterLevel?: number | null;
 			activeBattleData?: null;
 		} | null,
-		party: Array<{ currentHp: number | null }> = [{ currentHp: 10 }],
+		party: Array<{ currentHp: number | null; level: number }> = [{ currentHp: 10, level: 5 }],
 	) {
 		const userMapRepository = {
 			findByUserId: jest.fn().mockResolvedValue(
-				mapProgress === null ? null : { activeBattleData: null, ...mapProgress, mapData: map },
+				mapProgress === null
+				? null
+				: { activeBattleData: null, activeEncounterLevel: null, ...mapProgress, mapData: map },
 			),
 			startProgress: jest.fn().mockResolvedValue(true),
 			advanceProgress: jest.fn().mockResolvedValue(true),
@@ -116,6 +119,8 @@ describe('entering roguelike map nodes', () => {
 			backSpriteUrl: 'back.png',
 			types: ['electric'],
 			stats: [],
+			// The first floor of Brock's gym starts the band at level 3.
+			level: 3,
 		});
 		expect(result.encounter?.moves).toEqual(
 			expect.arrayContaining([
@@ -138,7 +143,7 @@ describe('entering roguelike map nodes', () => {
 			[startNode.id, battleNode.id],
 			25,
 			false,
-			{ shopOffer: null },
+			{ shopOffer: null, encounterLevel: 3 },
 		);
 		await context.close();
 	});
@@ -164,11 +169,12 @@ describe('entering roguelike map nodes', () => {
 			currentNodeId: battleNode.id,
 			visitedNodeIds: [startNode.id, battleNode.id],
 			activeEncounterPokemonId: encounterPokemon.id,
+			activeEncounterLevel: 9,
 		});
 
 		const result = await context.useCase.execute('user-1', battleNode.id);
 
-		expect(result.encounter?.id).toBe(encounterPokemon.id);
+		expect(result.encounter).toMatchObject({ id: encounterPokemon.id, level: 9 });
 		expect(context.pokemonRepository.findEncounterCandidates).not.toHaveBeenCalled();
 		expect(context.pokemonRepository.findBattleEncounterById).toHaveBeenCalledWith(
 			encounterPokemon.id,
@@ -183,7 +189,7 @@ describe('entering roguelike map nodes', () => {
 				visitedNodeIds: [startNode.id],
 				activeEncounterPokemonId: null,
 			},
-			[{ currentHp: 0 }, { currentHp: 0 }],
+			[{ currentHp: 0, level: 5 }, { currentHp: 0, level: 5 }],
 		);
 
 		await expect(

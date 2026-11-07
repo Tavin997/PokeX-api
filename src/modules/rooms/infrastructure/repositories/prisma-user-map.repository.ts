@@ -105,6 +105,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					currentNodeId: null,
 					visitedNodeIds: [],
 					activeEncounterPokemonId: null,
+					activeEncounterLevel: null,
 					pendingCapturePokemonId: null,
 					pendingCaptureLevel: null,
 					activeBattleData: Prisma.DbNull,
@@ -251,6 +252,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 					currentNodeId: nodeId,
 					visitedNodeIds,
 					activeEncounterPokemonId: encounterPokemonId,
+					activeEncounterLevel: encounterPokemonId === null ? null : update?.encounterLevel ?? null,
 					pendingCapturePokemonId: null,
 					pendingCaptureLevel: null,
 					activeBattleData: Prisma.DbNull,
@@ -407,6 +409,7 @@ export class PrismaUserMapRepository implements UserMapRepository {
 						...(battleState === null
 							? {
 								activeEncounterPokemonId: null,
+								activeEncounterLevel: null,
 								pendingCapturePokemonId: pendingCapture?.pokemonId ?? null,
 								pendingCaptureLevel: pendingCapture?.level ?? null,
 							}
