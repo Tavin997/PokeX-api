@@ -21,8 +21,8 @@ The token is returned by registration and login. The backend derives the user
 identity from the token; never send a user ID to select the account.
 
 Send JSON with `Content-Type: application/json` when a route has a JSON body.
-Party-add, room-create, map-create, node-entry, and post-victory capture routes
-do not need a body.
+Party-add, room-create, and node-entry routes have no body; map-create
+(`{ "gym" }`) and post-victory capture (`{ "ball" }`) take an optional one.
 
 ## Route catalog
 
@@ -59,6 +59,11 @@ do not need a body.
 | `POST` | `/game/map/battle/item` | Bearer | Use a bag item instead of a move (takes the turn) |
 | `POST` | `/game/map/battle/capture` | Bearer | Try to catch the defeated encounter (body `{ "ball": "POKE_BALL" }`, optional) |
 | `POST` | `/game/map/shop/choose` | Bearer | Take one of the three perks of the current shop |
+| `POST` | `/game/map/complete` | Bearer | Finish the campaign as a victory after the boss (earns the badge) |
+| `POST` | `/game/map/abandon` | Bearer | Give up the active campaign |
+| `POST` | `/game/map/defeat` | Bearer | Finish the campaign as a defeat (no party Pokémon able to battle) |
+| `GET` | `/game/map/history` | Bearer | The user's finished campaigns with their summaries |
+| `GET` | `/game/map/pending` | Bearer | Whether the user has an active campaign |
 | `POST` | `/rooms` | Bearer | Create an online room as host |
 | `GET` | `/rooms/{roomCode}` | Bearer | Get room and members (room members only) |
 | `GET` | `/market/sales` | Bearer | List Pokémon other trainers are selling, and the user's coins |
@@ -261,9 +266,9 @@ Evolutions).
 - `GET /users/me/party` returns `{ "party": [...] }`, filtered to party members
   and ordered by `partySlot`.
 - `GET /users/me/pokedex` returns an array of species and `seen`/`caught`
-  booleans. Unseen species have both values `false`. Entering a `BATTLE` or
-  `BOSS` node marks the encountered species as `seen`, whatever the battle
-  outcome; `caught` only changes on a starter choice or successful capture.
+  booleans. Unseen species have both values `false`. Entering a `BATTLE`,
+  `EVENT`, or `BOSS` node marks the encountered species as `seen`, whatever the
+  battle outcome; `caught` only changes on a starter choice or successful capture.
 
 Collection item shape:
 
@@ -274,12 +279,12 @@ Collection item shape:
   "pokemonId": 25,
   "inParty": true,
   "partySlot": 1,
-  "experience": 0,
-  "level": 1,
-  "currentHp": 11,
+  "experience": 125,
+  "level": 5,
+  "currentHp": 18,
   "campaignStatus": null,
   "campaignSleepTurns": null,
-  "battleStats": { "hp": 11, "attack": 6, "defense": 5, "special-attack": 6, "special-defense": 6, "speed": 6 },
+  "battleStats": { "hp": 18, "attack": 10, "defense": 9, "special-attack": 10, "special-defense": 10, "speed": 14 },
   "moveIds": [84, 45],
   "knownMoveIds": [84, 45],
   "moves": [
@@ -427,9 +432,9 @@ progress and coins. Password hashes are never returned.
   `level` is `floor(experience / 100) + 1`, and `experienceToNextLevel` is how
   much XP is missing for the next level. Pokémon keep their own separate
   experience and level.
-- `coins` come from the campaign and change hands in the market's Sales tab.
-  Fetch the profile again after a campaign victory, a purchase, or a sale to
-  refresh the balance.
+- `coins` come from the campaign, are spent in the game's item shop, and change
+  hands in the market (Pokémon sales and item listings). Fetch the profile again
+  after a campaign victory, a purchase, or a sale to refresh the balance.
 
 ## Single-player campaign
 
@@ -710,22 +715,18 @@ saved encounter. Other node types return `"encounter": null`.
     "stats": [],
     "level": 7,
     "moves": [
-      {
-        "id": 84,
-        "name": "thunder-shock",
-        "power": 40,
-        "accuracy": 100,
-        "pp": 30,
-        "type": "electric",
-        "damageClass": "special"
-      }
+      { "id": 33, "name": "tackle", "power": 35, "accuracy": 95, "pp": 35, "type": "normal", "damageClass": "physical" },
+      { "id": 111, "name": "defense-curl", "power": null, "accuracy": null, "pp": 40, "type": "normal", "damageClass": "status" },
+      { "id": 300, "name": "mud-sport", "power": null, "accuracy": null, "pp": 15, "type": "ground", "damageClass": "status" }
     ]
-  }
+  },
+  "shop": null
 }
 ```
 
 Entering a `HEAL` node restores all party members' current HP to their
-level-based maximum. Fetch `GET /users/me/party` after entering to refresh HP.
+level-based maximum (fainted ones included) and cures their status conditions.
+Fetch `GET /users/me/party` after entering to refresh HP.
 Entering a `SHOP` node draws three different perks (see Shop perks); the
 enter response and `GET /game/map/progress` return them in `shop`.
 
@@ -787,6 +788,7 @@ Turn response:
   "experienceAwarded": [],
   "coinsAwarded": 0,
   "evolutions": [],
+  "learnedMoves": [],
   "captureAvailable": false,
   "capturePokemonId": null,
   "turn": 1,
@@ -1646,7 +1648,7 @@ Using items (`item.effect.kind`):
 
 | Kind | Where | Effect |
 |---|---|---|
-| `BALL` | Capture after a campaign victory | Adds to the campaign's balls (`bonus` points; `guaranteed` for the Master Ball) |
+| `BALL` | Capture after a campaign victory | Counted in the balls of `GET /game/map/progress` and thrown after the campaign's own (`bonus` points; `guaranteed` for the Master Ball) |
 | `HEAL_HP`, `REVIVE`, `CURE_STATUS` | Campaign: on the map (`POST /users/me/items/{itemId}/use`) or in battle (`/game/map/battle/item`) | HP (`amount` or `FULL`), revive (`fraction`), status (`cures`, `confusion`) |
 | `RESTORE_PP`, `STAT_BOOST` | Campaign battle only | PP of one move (`allMoves: false`, needs `moveId`) or all; +`stages` to `stat` |
 | `RARE_CANDY` | `POST /users/me/items/{itemId}/use` | +1 level (may evolve and learn moves) |
