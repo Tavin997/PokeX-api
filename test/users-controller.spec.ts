@@ -129,4 +129,52 @@ describe('UsersController party routes', () => {
 			await app.close();
 		}
 	});
+
+	it('reads the collection query with defaults and rejects invalid filters', async () => {
+		const page = { pokemon: [], page: 1, pageSize: 20, total: 0, totalPages: 0 };
+		const execute = jest.fn().mockResolvedValue(page);
+		const moduleRef = await Test.createTestingModule({
+			controllers: [UsersController],
+			providers: [
+				{ provide: AssignStarterPokemonUseCase, useValue: {} },
+				{ provide: GetUserPokemonUseCase, useValue: { execute } },
+				{ provide: GetUserPartyUseCase, useValue: {} },
+				{ provide: GetUserProfileUseCase, useValue: {} },
+				{ provide: GetUserPokedexUseCase, useValue: {} },
+				{ provide: AddPokemonToPartyUseCase, useValue: {} },
+				{ provide: RemovePokemonFromPartyUseCase, useValue: {} },
+				{ provide: MovePartyPokemonUseCase, useValue: {} },
+				{ provide: SetPokemonMovesUseCase, useValue: {} },
+			],
+		})
+			.overrideGuard(JwtAuthGuard)
+			.useValue({
+				canActivate: (context: ExecutionContext) => {
+					context.switchToHttp().getRequest().user = { sub: 'user-1' };
+					return true;
+				},
+			})
+			.compile();
+		const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+		app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+		await app.init();
+
+		try {
+			const defaults = await app.inject({ method: 'GET', url: '/users/me/pokemon' });
+			expect(defaults.statusCode).toBe(200);
+			expect(defaults.json()).toEqual(page);
+			expect(execute).toHaveBeenLastCalledWith('user-1', { page: 1, pageSize: 20, sort: 'POKEDEX_ASC' });
+
+			await app.inject({ method: 'GET', url: '/users/me/pokemon?page=2&pageSize=50&sort=rarity_desc&type=Fire' });
+			expect(execute).toHaveBeenLastCalledWith('user-1', { page: 2, pageSize: 50, sort: 'RARITY_DESC', type: 'fire' });
+
+			for (const query of ['page=0', 'pageSize=101', 'sort=NAME_ASC', 'type=shadow', 'page=first']) {
+				const invalid = await app.inject({ method: 'GET', url: `/users/me/pokemon?${query}` });
+				expect(invalid.statusCode).toBe(400);
+			}
+			expect(execute).toHaveBeenCalledTimes(2);
+		} finally {
+			await app.close();
+		}
+	});
 });

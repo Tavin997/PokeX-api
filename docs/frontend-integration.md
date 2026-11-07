@@ -36,7 +36,7 @@ Party-add, room-create, and node-entry routes have no body; map-create
 | `GET` | `/ranking/{userId}` | No | Get a trainer's public ranking profile and current party |
 | `GET` | `/ranking/{userId}/matches` | No | Get a trainer's last 10 online matches |
 | `GET` | `/users/me` | Bearer | Read authenticated profile |
-| `GET` | `/users/me/pokemon` | Bearer | List the user's captured Pokémon |
+| `GET` | `/users/me/pokemon?page=&pageSize=&sort=&type=` | Bearer | One page of the user's Pokémon, sorted and filtered by type |
 | `GET` | `/users/me/party` | Bearer | List only the party |
 | `GET` | `/users/me/pokedex` | Bearer | Read Pokédex seen/caught state |
 | `POST` | `/users/me/starter-pokemon` | Bearer | Choose the one allowed starter |
@@ -261,14 +261,56 @@ Evolutions).
 
 ### Collection, party, and Pokédex
 
-- `GET /users/me/pokemon` returns `{ "pokemon": [...] }` with all captured
-  Pokémon, including each entry's `inParty`, `partySlot`, and `currentHp` values.
+- `GET /users/me/pokemon` returns one page of the user's Pokémon (see
+  Collection pages below), including each entry's `inParty`, `partySlot`, and
+  `currentHp` values.
 - `GET /users/me/party` returns `{ "party": [...] }`, filtered to party members
   and ordered by `partySlot`.
 - `GET /users/me/pokedex` returns an array of species and `seen`/`caught`
   booleans. Unseen species have both values `false`. Entering a `BATTLE`,
   `EVENT`, or `BOSS` node marks the encountered species as `seen`, whatever the
   battle outcome; `caught` only changes on a starter choice or successful capture.
+
+#### Collection pages
+
+`GET /users/me/pokemon` is paginated. Every query parameter is optional:
+
+| Parameter | Values | Default |
+|---|---|---|
+| `page` | Integer from `1` | `1` |
+| `pageSize` | Integer from `1` to `100` | `20` |
+| `sort` | `POKEDEX_ASC`, `POKEDEX_DESC`, `RARITY_ASC`, `RARITY_DESC`, `LEVEL_ASC`, `LEVEL_DESC` (case-insensitive) | `POKEDEX_ASC` |
+| `type` | One of the 18 types in English, as the API returns them (`fire`, `water`, `grass`...; case-insensitive) | All types |
+
+- `POKEDEX_*` orders by the species' Pokédex number (`pokemonId`), `RARITY_*`
+  by rarity (`ASC`: common → rare → super rare → epic → mythical → legendary),
+  and `LEVEL_*` by level.
+- Ties are broken by Pokédex number, then the highest level, then the oldest
+  capture, so pages never overlap.
+- `type` keeps the Pokémon that have that type, as their first or second type
+  (`type=flying` includes Pidgey and Charizard).
+- An invalid value returns `400`. A page past the last one returns an empty
+  `pokemon` list with the real `total`.
+
+```http
+GET /api/users/me/pokemon?page=2&pageSize=12&sort=LEVEL_DESC&type=water
+```
+
+```json
+{
+  "pokemon": ["<collection items>"],
+  "page": 2,
+  "pageSize": 12,
+  "total": 30,
+  "totalPages": 3
+}
+```
+
+`total` counts every Pokémon that matches `type`, and `totalPages` is
+`ceil(total / pageSize)` (`0` for an empty collection). To get the whole
+collection (for example to find the party or the Pokémon that can be
+announced in the market), request `pageSize=100` and walk the pages, or use
+`GET /users/me/party` for the party alone.
 
 Collection item shape:
 

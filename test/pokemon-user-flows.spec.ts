@@ -162,6 +162,43 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
+	it('pages, sorts and filters the collection in the database', async () => {
+		const findMany = jest.fn().mockResolvedValue([]);
+		const count = jest.fn().mockResolvedValue(0);
+		const moduleRef = await Test.createTestingModule({
+			providers: [
+				PrismaUsersRepository,
+				{ provide: PrismaService, useValue: { userPokemon: { findMany, count } } },
+			],
+		}).compile();
+		const repository = moduleRef.get(PrismaUsersRepository);
+
+		await repository.findPokemonPage('user-1', { page: 3, pageSize: 10, sort: 'RARITY_DESC', type: 'water' });
+		const where = { userId: 'user-1', pokemon: { types: { array_contains: ['water'] } } };
+		expect(count).toHaveBeenCalledWith({ where });
+		expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+			where,
+			orderBy: [
+				{ pokemon: { rarity: 'desc' } },
+				{ pokemonId: 'asc' },
+				{ level: 'desc' },
+				{ createdAt: 'asc' },
+				{ id: 'asc' },
+			],
+			skip: 20,
+			take: 10,
+		}));
+
+		await repository.findPokemonPage('user-1', { page: 1, pageSize: 20, sort: 'LEVEL_ASC' });
+		expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+			where: { userId: 'user-1' },
+			orderBy: [{ level: 'asc' }, { pokemonId: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+			skip: 0,
+			take: 20,
+		}));
+		await moduleRef.close();
+	});
+
 	it('includes direct evolutions in Pokédex species', async () => {
 		const findMany = jest.fn().mockResolvedValue([{
 			id: 1,
@@ -241,7 +278,7 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 		await moduleRef.close();
 	});
 
-	it('returns all captured Pokémon without duplicating the party list', async () => {
+	it('returns a page of the collection with its totals', async () => {
 		const starter = {
 			id: 'user-pokemon-1',
 			userId: 'user-1',
@@ -252,19 +289,25 @@ describe('starter Pokémon and captured Pokémon flows', () => {
 			level: 1,
 			pokemon: { id: 1, name: 'bulbasaur' },
 		};
-		const findPokemon = jest.fn().mockResolvedValue([starter]);
+		const findPokemonPage = jest.fn().mockResolvedValue({ total: 41, pokemon: [starter] });
 		const moduleRef = await Test.createTestingModule({
 			providers: [
 				GetUserPokemonUseCase,
-				{ provide: UsersRepository, useValue: { findPokemon } },
+				{ provide: UsersRepository, useValue: { findPokemonPage } },
 			],
 		}).compile();
+		const query = { page: 3, pageSize: 20, sort: 'LEVEL_DESC' as const, type: 'grass' };
 
 		await expect(
-			moduleRef.get(GetUserPokemonUseCase).execute('user-1'),
+			moduleRef.get(GetUserPokemonUseCase).execute('user-1', query),
 		).resolves.toEqual({
 			pokemon: [expect.objectContaining(starter)],
+			page: 3,
+			pageSize: 20,
+			total: 41,
+			totalPages: 3,
 		});
+		expect(findPokemonPage).toHaveBeenCalledWith('user-1', query);
 		await moduleRef.close();
 	});
 

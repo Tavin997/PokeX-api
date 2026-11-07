@@ -3,6 +3,7 @@ import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../../../database/prisma/prisma.service';
 import { pokemonStats } from '../../../battles/domain/battle-stats';
 import { createTrainerPokemon } from '../../../pokemon/infrastructure/pokemon-progression';
+import { CollectionQuery, CollectionSort } from '../../domain/entities/collection-query';
 import { STARTER_LEVEL } from '../../domain/entities/pokemon-experience';
 import { hideEvolutionLevels } from '../../domain/entities/hidden-evolution-levels';
 import {
@@ -81,6 +82,17 @@ const moveSummarySelect = {
 } as const;
 
 type CollectionRow = Prisma.UserPokemonGetPayload<{ include: typeof collectionInclude }>;
+
+// Ties fall back to the Pokédex number, the highest level and the oldest capture, so every page is
+// stable. The rarity enum sorts in its declared order (common → legendary).
+const COLLECTION_ORDER: Record<CollectionSort, Prisma.UserPokemonOrderByWithRelationInput[]> = {
+	POKEDEX_ASC: [{ pokemonId: 'asc' }, { level: 'desc' }],
+	POKEDEX_DESC: [{ pokemonId: 'desc' }, { level: 'desc' }],
+	RARITY_ASC: [{ pokemon: { rarity: 'asc' } }, { pokemonId: 'asc' }, { level: 'desc' }],
+	RARITY_DESC: [{ pokemon: { rarity: 'desc' } }, { pokemonId: 'asc' }, { level: 'desc' }],
+	LEVEL_ASC: [{ level: 'asc' }, { pokemonId: 'asc' }],
+	LEVEL_DESC: [{ level: 'desc' }, { pokemonId: 'asc' }],
+};
 
 // Adds the battle attributes, which follow the level, and the moves, and keeps the drawn evolution
 // levels hidden.
@@ -252,6 +264,24 @@ export class PrismaUsersRepository implements UsersRepository {
 			orderBy: [{ inParty: 'desc' }, { partySlot: 'asc' }, { createdAt: 'asc' }],
 		});
 		return this.withMoves(entries);
+	}
+
+	async findPokemonPage(userId: string, { page, pageSize, sort, type }: CollectionQuery) {
+		const where: Prisma.UserPokemonWhereInput = {
+			userId,
+			...(type ? { pokemon: { types: { array_contains: [type] } } } : {}),
+		};
+		const [total, entries] = await Promise.all([
+			this.prisma.userPokemon.count({ where }),
+			this.prisma.userPokemon.findMany({
+				where,
+				include: collectionInclude,
+				orderBy: [...COLLECTION_ORDER[sort], { createdAt: 'asc' }, { id: 'asc' }],
+				skip: (page - 1) * pageSize,
+				take: pageSize,
+			}),
+		]);
+		return { total, pokemon: await this.withMoves(entries) };
 	}
 
 	async findParty(userId: string) {

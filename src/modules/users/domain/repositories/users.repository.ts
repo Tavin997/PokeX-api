@@ -1,5 +1,6 @@
 import { Item, Move, OnlineMatchEndReason, Pokemon, Prisma, User, UserPokemon } from '@prisma/client';
 import { StatTable } from '../../../battles/domain/battle-stats';
+import { CollectionQuery } from '../entities/collection-query';
 
 type PokemonWithEvolutionRelations = Prisma.PokemonGetPayload<{
 	include: {
@@ -56,6 +57,12 @@ export interface TrainerRankingEntry {
 	score: number;
 }
 
+// One page of the trainer's collection and how many Pokémon match the filter in all.
+export interface UserPokemonPage {
+	total: number;
+	pokemon: UserPokemonWithEvolutions[];
+}
+
 export interface TrainerRankingPage {
 	total: number;
 	trainers: TrainerRankingEntry[];
@@ -86,6 +93,7 @@ export abstract class UsersRepository {
 	abstract findOnlineMatches(userId: string, limit: number): Promise<OnlineMatchRecord[]>;
 	abstract assignStarterPokemon(userId: string, pokemonId: number): Promise<User>;
 	abstract findPokemon(userId: string): Promise<UserPokemonWithEvolutions[]>;
+	abstract findPokemonPage(userId: string, query: CollectionQuery): Promise<UserPokemonPage>;
 	abstract findParty(userId: string): Promise<UserPokemonWithEvolutions[]>;
 	abstract findPokedex(userId: string): Promise<
 		Array<{

@@ -48,8 +48,13 @@ export class UserPokemonWithPokemonDto extends UserPokemonDto {
 	pokemon!: PokemonSummaryDto;
 }
 
-export class UserPokemonCollectionResponseDto {
+// One page of the collection (`GET /users/me/pokemon`); `total` counts every Pokémon matching the filter.
+export class UserPokemonPageResponseDto {
 	pokemon!: UserPokemonWithPokemonDto[];
+	page!: number;
+	pageSize!: number;
+	total!: number;
+	totalPages!: number;
 }
 
 export class UserPartyResponseDto {

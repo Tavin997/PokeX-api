@@ -6,6 +6,7 @@ import {
 	Param,
 	Patch,
 	Post,
+	Query,
 	Req,
 	UseGuards,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { AuthenticatedUser, JwtAuthGuard } from '../../../../shared/guards/jwt-a
 import { AssignStarterPokemonDto } from '../dto/assign-starter-pokemon.dto';
 import { MovePartyPokemonDto } from '../dto/move-party-pokemon.dto';
 import { SetPokemonMovesDto } from '../dto/set-pokemon-moves.dto';
+import { UserPokemonQueryDto } from '../dto/user-pokemon-query.dto';
 
 @Controller('users/me')
 export class UsersController {
@@ -45,8 +47,8 @@ export class UsersController {
 
 	@Get('pokemon')
 	@UseGuards(JwtAuthGuard)
-	getPokemon(@Req() request: { user: AuthenticatedUser }) {
-		return this.getUserPokemonUseCase.execute(request.user.sub);
+	getPokemon(@Req() request: { user: AuthenticatedUser }, @Query() query: UserPokemonQueryDto) {
+		return this.getUserPokemonUseCase.execute(request.user.sub, query);
 	}
 
 	@Get('party')

@@ -27,6 +27,9 @@ const TYPE_CHART: Record<string, Record<string, number>> = {
 	fairy: { fire: 0.5, fighting: 2, poison: 0.5, dragon: 2, dark: 2, steel: 0.5 },
 };
 
+// The 18 types, as the species and moves store them (lowercase).
+export const POKEMON_TYPES = Object.keys(TYPE_CHART);
+
 export type Matchup = 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL';
 
 export function readTypes(types: unknown): string[] {
