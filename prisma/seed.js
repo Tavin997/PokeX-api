@@ -5,6 +5,7 @@ const pokemonRarities = require('./pokemon-gen1-rarities.json');
 const moves = require('./firered-moves.json');
 const learnsets = require('./firered-learnsets.json');
 const items = require('./firered-items.json');
+const gameUpdates = require('./game-updates.json');
 
 const prisma = new PrismaClient();
 const FIRST_GENERATION_SIZE = 151;
@@ -113,6 +114,33 @@ async function backfillUserMoves() {
 	}
 }
 
+const GAME_UPDATE_CHANGE_TYPES = ['NEW', 'IMPROVEMENT', 'FIX'];
+
+// The "Novidades" panel: the table always mirrors prisma/game-updates.json (versions removed from the
+// file are removed here; the ids of the others stay, since clients page with them).
+async function syncGameUpdates() {
+	const versions = new Set();
+	for (const update of gameUpdates) {
+		const valid = typeof update.version === 'string' && !versions.has(update.version) &&
+			/^\d{4}-\d{2}-\d{2}$/.test(update.date) && !Number.isNaN(Date.parse(update.date)) &&
+			typeof update.title === 'string' && typeof update.summary === 'string' &&
+			Array.isArray(update.changes) && update.changes.length > 0 &&
+			update.changes.every(({ type, text }) => GAME_UPDATE_CHANGE_TYPES.includes(type) && typeof text === 'string' && text.length > 0);
+		if (!valid) {
+			throw new Error(`Novidade inválida em game-updates.json: ${update.version}`);
+		}
+		versions.add(update.version);
+	}
+	await prisma.$transaction([
+		prisma.gameUpdate.deleteMany({ where: { version: { notIn: [...versions] } } }),
+		...gameUpdates.map(({ version, date, title, summary, changes }) => {
+			const data = { title, summary, changes, publishedAt: new Date(`${date}T00:00:00.000Z`) };
+			return prisma.gameUpdate.upsert({ where: { version }, create: { version, ...data }, update: data });
+		}),
+	]);
+	console.log(`${gameUpdates.length} novidades sincronizadas.`);
+}
+
 async function seed() {
 	const seedData = loadPokemonSeedData().pokemon.slice(0, FIRST_GENERATION_SIZE);
 	const evolutionLinks = loadPokemonEvolutionLinks(seedData);
@@ -123,6 +151,7 @@ async function seed() {
 	if (await currentSignature(pokemonIds) === expectedSignature(seedData, rarityByPokemonId, evolutionLinks, itemIdByName)) {
 		console.log('Seed do FireRed já está completo; nenhuma alteração necessária.');
 		await backfillUserMoves();
+		await syncGameUpdates();
 		return;
 	}
 
@@ -193,6 +222,7 @@ async function seed() {
 	console.log(`${evolutionLinks.length} relações de evolução sincronizadas.`);
 
 	await backfillUserMoves();
+	await syncGameUpdates();
 }
 
 seed()

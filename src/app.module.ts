@@ -4,6 +4,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { BattlesModule } from './modules/battles/battles.module';
 import { ItemsModule } from './modules/items/items.module';
 import { MarketModule } from './modules/market/market.module';
+import { NewsModule } from './modules/news/news.module';
 import { PlayersModule } from './modules/players/players.module';
 import { PokemonModule } from './modules/pokemon/pokemon.module';
 import { RoomsModule } from './modules/rooms/rooms.module';
@@ -25,6 +26,7 @@ import jwtConfig from './config/jwt.config';
 		PlayersModule,
 		MarketModule,
 		ItemsModule,
+		NewsModule,
 	],
 })
 export class AppModule {}

@@ -66,6 +66,7 @@ Módulos:
   - `type-chart.ts`: tabela de tipos moderna (com Fairy/Steel/Dark), `typeEffectiveness` e `typeMatchup` (vantagem/desvantagem).
   - `battle-stats.ts`: atributos de batalha pela fórmula dos jogos no nível (`calculateStats`, `pokemonStats(stats, level)`), iguais para selvagem e jogador.
   - `battle-rules.ts`: `BattleMove` (com `effect` opcional), `MAX_BATTLE_MOVES = 4`, `toBattleMove(s)`, `initialPp`.
+- **news** — `GET /api/news` (público): novidades do jogo (`GameUpdate`: versão, título, resumo, data e `changes` com `type` `NEW`/`IMPROVEMENT`/`FIX`), da mais nova para a mais antiga, paginadas por cursor (`limit` 1–20, padrão 5; `cursor` = `nextCursor` da página anterior, o `id` da última). Os dados ficam em `prisma/game-updates.json`: **ao lançar uma versão, adicione a entrada no topo do arquivo** (data `AAAA-MM-DD`); o seed (`syncGameUpdates`) deixa a tabela igual ao arquivo, mantendo os ids das versões que já existiam.
 - **players** — módulo vazio (placeholder).
 - `health/` — `GET /api/health` (503 se o banco cair; usado pelo Render).
 
@@ -103,7 +104,7 @@ Autenticação HTTP: `@UseGuards(JwtAuthGuard)` (`src/shared/guards/jwt-auth.gua
 
 - Schema em `prisma/schema.prisma`: models em PascalCase/camelCase mapeados para tabelas/colunas **snake_case** (`@map`/`@@map`) — mantenha esse padrão.
 - Nunca edite migrations já aplicadas; crie uma nova. Migrations criam estrutura; dados vêm do seed.
-- Seed (`prisma/seed.js`, CommonJS puro, roda em produção sem ts-node): 151 Pokémon da Gen 1 de `prisma/pokemon-seed-data.json`, raridades de `prisma/pokemon-gen1-rarities.json`, golpes/learnsets/itens do FireRed de `prisma/firered-moves.json`, `firered-learnsets.json` e `firered-items.json`, evoluções (e pedras) de `evolucoes_pokemon_geracao_1.json` (na raiz — o `Dockerfile` copia explicitamente; se mover/adicionar arquivos de dados usados no runtime, atualize o Dockerfile). É idempotente (compara uma assinatura do banco com os arquivos) e não consulta a PokéAPI; também define golpes para `UserPokemon` sem `moveIds`.
+- Seed (`prisma/seed.js`, CommonJS puro, roda em produção sem ts-node): 151 Pokémon da Gen 1 de `prisma/pokemon-seed-data.json`, raridades de `prisma/pokemon-gen1-rarities.json`, golpes/learnsets/itens do FireRed de `prisma/firered-moves.json`, `firered-learnsets.json` e `firered-items.json`, as novidades do lobby de `prisma/game-updates.json` (sincronizadas em toda execução), evoluções (e pedras) de `evolucoes_pokemon_geracao_1.json` (na raiz — o `Dockerfile` copia explicitamente; se mover/adicionar arquivos de dados usados no runtime, atualize o Dockerfile). É idempotente (compara uma assinatura do banco com os arquivos) e não consulta a PokéAPI; também define golpes para `UserPokemon` sem `moveIds`.
 - Os JSON do FireRed vêm de `node prisma/fetch-firered-data.js` (rodar à mão; consulta a PokéAPI, version group `firered-leafgreen`, com os valores que os golpes tinham no FireRed). A adaptação dos itens (nome pt-BR, efeito, preço em moedas) está no próprio script: mude lá e gere de novo.
 - Startup sempre roda `prisma migrate deploy` (e seed em dev/prod).
 

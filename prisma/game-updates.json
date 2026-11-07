@@ -1,0 +1,84 @@
+[
+	{
+		"version": "0.6.0",
+		"date": "2026-11-07",
+		"title": "Ginásios no ritmo do FireRed",
+		"summary": "A campanha ficou mais curta e com níveis por ginásio, e a sua coleção ganhou ordenação, filtro por tipo e páginas.",
+		"changes": [
+			{ "type": "IMPROVEMENT", "text": "Cada ginásio tem a sua faixa de níveis, como no FireRed: de 3 a 12 no ginásio do Brock até 43 a 50 no do Giovanni, com o líder um pouco acima." },
+			{ "type": "IMPROVEMENT", "text": "Um Pokémon selvagem nunca fica mais de 2 níveis acima do seu Pokémon mais forte (o líder do ginásio, no máximo 4)." },
+			{ "type": "IMPROVEMENT", "text": "Mapas mais curtos: 10 batalhas no primeiro ginásio e 2 a mais em cada ginásio seguinte." },
+			{ "type": "IMPROVEMENT", "text": "As batalhas da campanha dão o dobro de experiência." },
+			{ "type": "NEW", "text": "O Pokémon inicial chega no nível 5." },
+			{ "type": "NEW", "text": "\"Meus Pokémon\" pode ser ordenado por Pokédex, raridade ou nível e filtrado por tipo." },
+			{ "type": "NEW", "text": "Painel de novidades no lobby, com o que mudou em cada versão." },
+			{ "type": "FIX", "text": "A batalha e a captura mostram o nível real do Pokémon selvagem." }
+		]
+	},
+	{
+		"version": "0.5.0",
+		"date": "2026-11-04",
+		"title": "Itens e golpes do FireRed",
+		"summary": "Os golpes, os itens e as evoluções por pedra do FireRed chegaram, com mochila, loja de itens e itens de segurar.",
+		"changes": [
+			{ "type": "NEW", "text": "Golpes do FireRed: cada espécie aprende golpes por nível e por TM/HM, e você escolhe os 4 que usa na batalha." },
+			{ "type": "NEW", "text": "Mochila com remédios, Doce Raro, pedras de evolução, TMs e HMs." },
+			{ "type": "NEW", "text": "Loja de itens do jogo com preços fixos, e anúncios de itens entre treinadores no mercado." },
+			{ "type": "NEW", "text": "Itens de segurar: Leftovers, Focus Band, Quick Claw, Choice Band, Lucky Egg, Amulet Coin e outros." },
+			{ "type": "NEW", "text": "Pikachu, Eevee, Vulpix e outras espécies evoluem com pedras." },
+			{ "type": "NEW", "text": "Use itens no meio das batalhas da campanha e capture com a Ultra Bola." },
+			{ "type": "NEW", "text": "Clima, Protect, Counter e outros efeitos de golpes do FireRed nas batalhas." }
+		]
+	},
+	{
+		"version": "0.4.0",
+		"date": "2026-11-03",
+		"title": "Status, evoluções e loja da campanha",
+		"summary": "Batalhas com status e efetividade de tipos, evoluções por nível e uma campanha com Poké Bolas, loja e Exp. Share.",
+		"changes": [
+			{ "type": "NEW", "text": "Sono, paralisia, veneno, queimadura, congelamento, confusão e efetividade de tipos nas batalhas." },
+			{ "type": "NEW", "text": "Os Pokémon evoluem ao atingir um nível secreto, sorteado para cada um." },
+			{ "type": "NEW", "text": "Exp. Share na campanha: quem não lutou ganha metade da experiência." },
+			{ "type": "NEW", "text": "A campanha começa com 2 Poké Bolas, e as lojas do mapa oferecem vantagens grátis, como Grande Bola, Lucky Egg e Doce Raro." },
+			{ "type": "IMPROVEMENT", "text": "Qualquer Pokémon pode ir ao mercado, menos o único que você tem." },
+			{ "type": "FIX", "text": "Concluir a campanha depois do líder exige um Pokémon de pé." }
+		]
+	},
+	{
+		"version": "0.3.0",
+		"date": "2026-11-02",
+		"title": "Batalhas online e ginásios",
+		"summary": "Desafie outros treinadores em salas online e enfrente os 8 ginásios do FireRed na campanha.",
+		"changes": [
+			{ "type": "NEW", "text": "Salas online: batalhe por turnos contra outro treinador, com desistência e revanche." },
+			{ "type": "NEW", "text": "A campanha segue os 8 ginásios do FireRed, de Brock a Giovanni, e cada vitória dá uma insígnia." },
+			{ "type": "NEW", "text": "Raridades de Pokémon, de comum a lendário, com chances de captura diferentes." },
+			{ "type": "NEW", "text": "Mercado entre treinadores: venda e troque Pokémon." },
+			{ "type": "NEW", "text": "Resumo no fim da campanha com moedas, níveis ganhos e capturas." },
+			{ "type": "NEW", "text": "Troque a posição dos Pokémon na equipe." },
+			{ "type": "FIX", "text": "Correções nas regras de derrota, expiração da campanha e equipe." }
+		]
+	},
+	{
+		"version": "0.2.0",
+		"date": "2026-11-01",
+		"title": "Ranking e capturas",
+		"summary": "Ranking global de treinadores, captura depois das vitórias e experiência para os Pokémon.",
+		"changes": [
+			{ "type": "NEW", "text": "Ranking global de treinadores." },
+			{ "type": "NEW", "text": "Capture o Pokémon depois de vencer uma batalha." },
+			{ "type": "NEW", "text": "Experiência e níveis para os Pokémon." },
+			{ "type": "NEW", "text": "A Pokédex mostra as evoluções de cada espécie." }
+		]
+	},
+	{
+		"version": "0.1.0",
+		"date": "2026-10-26",
+		"title": "Primeira versão",
+		"summary": "O começo da jornada: escolha o seu inicial, monte a equipe e explore a campanha.",
+		"changes": [
+			{ "type": "NEW", "text": "Contas de treinador, escolha do inicial (Bulbasaur, Charmander ou Squirtle), equipe e Pokédex." },
+			{ "type": "NEW", "text": "Campanha com mapa de andares, batalhas por turnos, casas de cura e um chefe no fim." }
+		]
+	}
+]

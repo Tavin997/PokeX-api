@@ -9,8 +9,8 @@ The HTTP API uses the `/api` prefix. For local development, set the API base
 URL to `http://localhost:3000/api`; in production, use the deployed backend
 origin followed by `/api`.
 
-Public routes are healthcheck, register, login, starter listing, and trainer
-ranking (including a trainer's match history). All `/users/me/*`,
+Public routes are healthcheck, register, login, starter listing, trainer
+ranking (including a trainer's match history), and game news. All `/users/me/*`,
 `/game/map*`, `/rooms`, and `/market/*` routes require:
 
 ```http
@@ -35,6 +35,7 @@ Party-add, room-create, and node-entry routes have no body; map-create
 | `GET` | `/ranking?page={page}` | No | Get one page of the global trainer ranking (10 per page, max 5 pages) |
 | `GET` | `/ranking/{userId}` | No | Get a trainer's public ranking profile and current party |
 | `GET` | `/ranking/{userId}/matches` | No | Get a trainer's last 10 online matches |
+| `GET` | `/news?limit=&cursor=` | No | Game versions and what changed, newest first, by cursor |
 | `GET` | `/users/me` | Bearer | Read authenticated profile |
 | `GET` | `/users/me/pokemon?page=&pageSize=&sort=&type=` | Bearer | One page of the user's Pokémon, sorted and filtered by type |
 | `GET` | `/users/me/party` | Bearer | List only the party |
@@ -196,6 +197,45 @@ returns `404` for an unknown trainer:
 - `opponent` is `null` if the opponent's account no longer exists.
 - Only online battles appear here; campaigns are listed by
   `GET /game/map/history`.
+
+### Game news
+
+The lobby's **Novidades** panel lists the game versions, newest first, with
+the date and what changed. `GET /news` is public and paged by cursor, so the
+panel loads more as the player scrolls:
+
+| Parameter | Values | Default |
+|---|---|---|
+| `limit` | Integer from `1` to `20` | `5` |
+| `cursor` | The `nextCursor` of the previous page (a UUID) | From the newest |
+
+```json
+{
+  "updates": [
+    {
+      "id": "<uuid>",
+      "version": "0.6.0",
+      "title": "Ginásios no ritmo do FireRed",
+      "summary": "A campanha ficou mais curta e com níveis por ginásio...",
+      "changes": [
+        { "type": "IMPROVEMENT", "text": "Mapas mais curtos: 10 batalhas no primeiro ginásio..." },
+        { "type": "NEW", "text": "O Pokémon inicial chega no nível 5." },
+        { "type": "FIX", "text": "A batalha e a captura mostram o nível real do Pokémon selvagem." }
+      ],
+      "publishedAt": "2026-11-07T00:00:00.000Z"
+    }
+  ],
+  "nextCursor": "<uuid-or-null>"
+}
+```
+
+- Send `nextCursor` as `cursor` to get the next updates; it is `null` on the
+  last page. A cursor that no longer exists returns an empty `updates` list.
+- `changes[].type` is `NEW`, `IMPROVEMENT`, or `FIX` (in the panel: Novo,
+  Melhoria, Correção), in the order to show them.
+- `publishedAt` is the release day at midnight UTC: show only the date,
+  formatted in UTC, or it may fall on the previous day.
+- An invalid `limit` or a `cursor` that is not a UUID returns `400`.
 
 ## Account and Pokémon
 

@@ -428,3 +428,20 @@ model GymBadge {
   @@id([userId, gym])
   @@map("gym_badges")
 }
+
+// Game version notes shown in the lobby ("Novidades"). The data lives in prisma/game-updates.json
+// and the seed keeps this table equal to it.
+model GameUpdate {
+  id          String   @id @default(uuid())
+  version     String   @unique
+  title       String
+  summary     String
+  // [{ "type": "NEW" | "IMPROVEMENT" | "FIX", "text": "..." }]
+  changes     Json
+  // Release date (midnight UTC).
+  publishedAt DateTime @map("published_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([publishedAt, id])
+  @@map("game_updates")
+}
