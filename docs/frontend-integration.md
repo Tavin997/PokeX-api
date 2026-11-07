@@ -444,13 +444,13 @@ one gym, and only Pokémon of that gym's type appear in its battles and boss.
 | Gym | Leader | City | Type | Badge | Minimum battles |
 |---|---|---|---|---|---|
 | 1 | Brock | Pewter City | `rock` | Boulder | 10 |
-| 2 | Misty | Cerulean City | `water` | Cascade | 20 |
-| 3 | Lt. Surge | Vermilion City | `electric` | Thunder | 30 |
-| 4 | Erika | Celadon City | `grass` | Rainbow | 40 |
-| 5 | Koga | Fuchsia City | `poison` | Soul | 50 |
-| 6 | Sabrina | Saffron City | `psychic` | Marsh | 60 |
-| 7 | Blaine | Cinnabar Island | `fire` | Volcano | 70 |
-| 8 | Giovanni | Viridian City | `ground` | Earth | 80 |
+| 2 | Misty | Cerulean City | `water` | Cascade | 12 |
+| 3 | Lt. Surge | Vermilion City | `electric` | Thunder | 14 |
+| 4 | Erika | Celadon City | `grass` | Rainbow | 16 |
+| 5 | Koga | Fuchsia City | `poison` | Soul | 18 |
+| 6 | Sabrina | Saffron City | `psychic` | Marsh | 20 |
+| 7 | Blaine | Cinnabar Island | `fire` | Volcano | 22 |
+| 8 | Giovanni | Viridian City | `ground` | Earth | 24 |
 
 - Gym 1 is always open. Each later gym opens once the previous gym's badge was
   earned, and a badge is earned by completing that gym's campaign with
@@ -776,8 +776,8 @@ fighter's share (`floor(share / 2)`). Fainted Pokémon receive nothing. The
 response's `experienceAwarded` array identifies each collection-entry ID, the
 amount received, and `shared` (`true` for the Exp. Share part). XP is cumulative; all Pokémon use
 the medium-fast level curve (`level³` total XP), with a level cap of 100.
-Level-ups increase current HP by the increase in maximum HP. Trainer, trade,
-Lucky Egg, and EV bonuses are not implemented.
+Level-ups increase current HP by the increase in maximum HP. The Lucky Egg (shop perk or
+held item) adds 50%; trainer, trade, and EV bonuses are not implemented.
 
 Turn response:
 
@@ -1000,10 +1000,11 @@ After a victory with Poké Balls left, the response sets `captureAvailable` to
 `true` and provides `capturePokemonId`. The option is also restored by
 `GET /game/map/progress` (with `captureLevel`, the level of the Pokémon on
 offer), so the frontend can offer it after reconnecting. To
-attempt capture, call `POST /game/map/battle/capture` without a body. The chance
+attempt capture, call `POST /game/map/battle/capture` with the optional body
+`{ "ball": ... }` (see Balls; no body = Poké Ball). The chance
 is drawn at random on each attempt, inside the window of the species' rarity
-(see Pokémon rarity), and returned with the result, together with the Poké Balls
-left (`pokeBalls`). The attempt resolves only once:
+(see Pokémon rarity), and returned with the result, together with the balls
+left (`pokeBalls`, `greatBalls`, `ultraBalls`, `masterBalls`). The attempt resolves only once:
 
 ```json
 {
@@ -1690,7 +1691,8 @@ NestJS errors use the standard JSON response shape, for example:
 
 Handle `400` as invalid input or an invalid game action, `401` by asking the
 user to authenticate again, `404` as a missing resource/run/collection entry,
-and `409` as a registration conflict. Healthcheck returns `503` if the
+and `409` as a conflict (duplicate registration, or a market listing or offer
+that is no longer available). Healthcheck returns `503` if the
 database is unavailable.
 
 ## Current API gaps
@@ -1698,5 +1700,5 @@ database is unavailable.
 These features do not have routes yet and cannot be integrated by the frontend
 against the current backend:
 
-- trainer/trade/item/EV bonuses and critical hits;
+- trainer/trade/EV bonuses and critical hits;
 - turn timers for online battles.
